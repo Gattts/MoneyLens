@@ -96,3 +96,29 @@ class LimitAlertKind(StrEnum):
     REACHED_90 = "reached_90"
     REACHED_100 = "reached_100"
     FORECAST = "forecast"
+
+
+class NoticeKind(StrEnum):
+    """Aviso do sino: lembrete de vencimento (fatura ou fixa) ou uma detecção de cobrança."""
+
+    INVOICE_DUE_SOON = "invoice_due_soon"
+    INVOICE_DUE_TODAY = "invoice_due_today"
+    INVOICE_OVERDUE = "invoice_overdue"
+    RECURRING_DUE_SOON = "recurring_due_soon"
+    RECURRING_DUE_TODAY = "recurring_due_today"
+    RECURRING_OVERDUE = "recurring_overdue"
+    DUPLICATE_CHARGE = "duplicate_charge"
+    PRICE_INCREASE = "price_increase"
+    NEW_RECURRING = "new_recurring"
+
+
+class NoticeClosing(StrEnum):
+    """Por que o aviso fechou.
+
+    Resolvido (pagou, confirmou, apagou...), expirado (o momento ou a janela passou) ou fechado pela
+    pessoa ("Não é", "Agora não").
+    """
+
+    RESOLVED = "resolved"
+    EXPIRED = "expired"
+    DISMISSED = "dismissed"

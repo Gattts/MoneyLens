@@ -2,8 +2,10 @@
 
 import datetime as dt
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     CheckConstraint,
     DateTime,
@@ -26,6 +28,8 @@ from financeiro.domain.enums import (
     LimitAlertKind,
     LineStatus,
     MatchType,
+    NoticeClosing,
+    NoticeKind,
     PaymentMethod,
     PaymentSource,
     RuleSource,
@@ -413,6 +417,26 @@ class LimitAlert(CreatedAtMixin, Base):
     forecast_cents: Mapped[int | None] = mapped_column(BigInteger)  # só no aviso "vai estourar"
     silent: Mapped[bool] = mapped_column(default=False)  # registrado sem avisar (pulo de marcos)
     read_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Notice(CreatedAtMixin, Base):
+    """Aviso do sino, um por chave e usuário.
+
+    Fecha sozinho quando deixa de valer e volta se voltar a valer, salvo se a pessoa o fechou
+    (`closed_reason`).
+    """
+
+    __tablename__ = "notices"
+    __table_args__ = (UniqueConstraint("user_id", "key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[NoticeKind] = mapped_column(str_enum(NoticeKind, "notice_kind", length=24))
+    key: Mapped[str] = mapped_column(String(200))
+    data: Mapped[dict[str, Any]] = mapped_column(JSON)  # o que o texto e as ações precisam (NoticeData)
+    read_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_reason: Mapped[NoticeClosing | None] = mapped_column(str_enum(NoticeClosing, "notice_closing"))
 
 
 def _card_cycle(owner: "Transaction | RecurringRule") -> cash.CardCycle | None:
