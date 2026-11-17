@@ -1,9 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 
-import { useAlerts } from '@/lib/queries'
-
-import { alertMessage } from './limit-labels'
+import { bellMessage, useBellItems } from './bell-items'
 
 const STORAGE_KEY = 'alertas-avisados'
 let warnedWithoutStorage = false // quando o navegador bloqueia o sessionStorage
@@ -25,23 +23,24 @@ function markWarned(): void {
 }
 
 /**
- * Aviso rápido dos alertas de teto: ao entrar no app (uma vez por sessão, se houver não lidos) e sempre que um
- * alerta novo aparece durante a sessão (por exemplo, logo depois de um lançamento), com o texto dele.
+ * Aviso rápido do que pede atenção (alertas de teto e lembretes de hoje ou vencidos): ao entrar no app, uma vez por
+ * sessão, com a contagem; e sempre que um item novo aparece durante a sessão (por exemplo, logo depois de um
+ * lançamento), com o texto dele.
  */
 export function useAlertToast(): void {
-  const data = useAlerts().data
-  const previous = useRef<number | null>(null)
+  const { highlighted, ready } = useBellItems()
+  const seen = useRef<Set<string> | null>(null)
   useEffect(() => {
-    if (!data) return
-    const before = previous.current
-    previous.current = data.unread
+    if (!ready) return
+    const before = seen.current
+    seen.current = new Set(highlighted.map((item) => item.key))
     if (before === null) {
-      if (data.unread === 0 || alreadyWarned()) return
+      if (highlighted.length === 0 || alreadyWarned()) return
       markWarned()
-      toast(data.unread === 1 ? 'Você tem 1 alerta de teto' : `Você tem ${data.unread} alertas de teto`)
+      toast(highlighted.length === 1 ? 'Você tem 1 aviso' : `Você tem ${highlighted.length} avisos`)
       return
     }
-    const newest = data.items.find((item) => item.read_at === null)
-    if (data.unread > before && newest) toast(alertMessage(newest))
-  }, [data])
+    const newest = highlighted.find((item) => !before.has(item.key))
+    if (newest) toast(bellMessage(newest))
+  }, [highlighted, ready])
 }

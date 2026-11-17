@@ -24,6 +24,7 @@ export const keys = {
   limits: ['limits'] as const,
   limitSuggestion: (categoryId: number | null) => ['limits', 'suggestion', categoryId] as const,
   alerts: ['alerts'] as const,
+  notices: ['notices'] as const,
 }
 
 export const useMe = () =>
@@ -53,6 +54,7 @@ export const useLimitSuggestion = (categoryId: number | null) =>
     enabled: categoryId !== null,
   })
 export const useAlerts = () => useQuery({ queryKey: keys.alerts, queryFn: api.alerts.list })
+export const useNotices = () => useQuery({ queryKey: keys.notices, queryFn: api.notices.list })
 export const useForecastModels = () => useQuery({ queryKey: keys.forecastModels, queryFn: api.forecast.models })
 
 export const useInvoice = (cardId: number, month: string | undefined) =>

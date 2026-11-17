@@ -1,5 +1,5 @@
 import { currentMonth } from '@/lib/dates'
-import type { Category, LimitAlert, LimitAlerts, LimitSuggestion, SpendingLimit } from '@/lib/types'
+import type { Category, LimitAlert, LimitAlerts, LimitSuggestion, Notice, Notices, SpendingLimit } from '@/lib/types'
 
 export function limit(overrides: Partial<SpendingLimit> = {}): SpendingLimit {
   return {
@@ -64,4 +64,30 @@ export function alert(overrides: Partial<LimitAlert> = {}): LimitAlert {
 
 export function alerts(items: LimitAlert[]): LimitAlerts {
   return { unread: items.filter((item) => item.read_at === null).length, items }
+}
+
+type NoticeOverrides = Partial<Omit<Notice, 'data'>> & { data?: Notice['data'] }
+
+/** Fatura do Nubank vencida em 05/11 com R$ 78,80 a pagar; `data` substitui os campos que vierem. */
+export function notice({ data, ...overrides }: NoticeOverrides = {}): Notice {
+  return {
+    id: 1,
+    kind: 'invoice_overdue',
+    data: {
+      card_id: 1,
+      card_name: 'Nubank',
+      invoice_month: '2026-11',
+      due_date: '2026-11-05',
+      amount_cents: 7_880,
+      ...data,
+    },
+    created_at: '2026-10-27T11:00:00Z',
+    read_at: null,
+    closed_at: null,
+    ...overrides,
+  }
+}
+
+export function notices(items: Notice[]): Notices {
+  return { unread: items.filter((item) => item.read_at === null && item.closed_at === null).length, items }
 }

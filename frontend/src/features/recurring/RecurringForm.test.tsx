@@ -70,6 +70,46 @@ describe('RecurringForm', () => {
     })
   })
 
+  it('com draft, o formulário começa preenchido e salva o que veio dele', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    const draft = {
+      description: 'Spotify',
+      amount_cents: 2_190,
+      category_id: 1,
+      bucket: 'wants' as const,
+      day_of_month: 12,
+      payment_method: 'pix' as const,
+      start_month: '2026-12',
+    }
+    render(
+      <RecurringForm
+        categories={categories}
+        cards={[]}
+        draft={draft}
+        defaultMonth="2026-10"
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    )
+    expect(screen.getByLabelText('Descrição')).toHaveValue('Spotify')
+    expect(screen.getByLabelText('Começa em')).toHaveValue('12/2026')
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(onSubmit).toHaveBeenCalledWith({
+      description: 'Spotify',
+      kind: 'expense',
+      amount_cents: 2_190,
+      category_id: 1,
+      bucket: 'wants',
+      day_of_month: 12,
+      payment_method: 'pix',
+      card_id: null,
+      start_month: '2026-12',
+      end_month: null,
+      notes: '',
+    })
+  })
+
   it('aceita o mês no formato brasileiro (MM/AAAA) e não descarta o mês final', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn().mockResolvedValue(undefined)

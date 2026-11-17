@@ -119,7 +119,7 @@ test('tour pelo MoneyLens com dados inventados', async ({ page }) => {
   )
 
   await navigate(page, 'Tetos')
-  const bell = page.locator('aside').getByRole('button', { name: 'Alertas de teto' })
+  const bell = page.locator('aside').getByRole('button', { name: 'Avisos' })
   await expect(bell).toContainText(/\d/)
   await stop(
     'Tetos de gasto por valor ou por % da renda, com alertas antes de estourar.',
