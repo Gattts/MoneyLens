@@ -419,12 +419,44 @@ porcentagem.
   últimos meses, arredondado para cima de R$ 10 em R$ 10) e mostra quanto você costuma gastar. No modo porcentagem,
   a sugestão vem em % da renda prevista, arredondada para cima. Categoria sem histórico: você informa o valor, e a
   sugestão vem depois do primeiro mês.
-- **Onde aparecem:** no sino (menu lateral no computador, cabeçalho no celular), num aviso no topo do Painel, no card
-  "Tetos do mês" e num aviso rápido: ao entrar no app (uma vez por sessão) e quando surge um alerta novo, como logo
-  depois de um lançamento.
+- **Onde aparecem:** no sino **Avisos** (menu lateral no computador, cabeçalho no celular), junto com os outros
+  [avisos](#avisos), num aviso no topo do Painel, no card "Tetos do mês" e num aviso rápido: ao entrar no app (uma vez
+  por sessão) e quando surge um alerta novo, como logo depois de um lançamento.
 - **Quando o app confere:** depois de lançar, editar ou excluir, confirmar uma fixa, confirmar ou desfazer uma
   importação, e ao abrir o Painel ou o sino (para pegar a virada do dia). Se a previsão estiver indisponível, os
   marcos de percentual continuam valendo.
+
+## Avisos
+
+O sino **Avisos** junta os alertas dos tetos com lembretes de vencimento e com cobranças que merecem uma conferida.
+Tudo é calculado quando o app é aberto e depois de cada lançamento, edição, exclusão ou importação. Nesta versão não há
+notificação no celular.
+
+**Lembretes de vencimento**
+- **Faturas:** de cartões ativos com algo a pagar (fechada, vencida ou paga em parte). Avisam 1 ou 2 dias antes ("vence
+  amanhã"), no dia e depois do vencimento ("venceu em 05/11 sem pagamento: faltam R$ 78,80"). O vencido fica aberto
+  até pagar. Faturas que venceram antes do marco do cartão contam como pagas e não avisam. "Marcar como paga" abre a
+  fatura do aviso.
+- **Fixas de despesa** pagas fora do cartão (boleto, Pix, débito, transferência, dinheiro): avisam nos mesmos
+  momentos, pela data da ocorrência. O aviso de vencida vale para ocorrências dos últimos 31 dias. "Confirmar" faz a
+  mesma confirmação de "Fixas a confirmar". Fixa no cartão é cobrada pela fatura e receitas não ganham lembrete.
+
+**Cobranças para conferir** (nas despesas do mês atual e dos dois anteriores; "mesmo estabelecimento" é o mesmo nome,
+sem diferença de maiúsculas, acentos e "(Parcela k de N)"):
+- **Possível cobrança duplicada:** mesmo estabelecimento e mesmo valor com até 3 dias de diferença. "É duplicada"
+  exclui o lançamento mais novo (com confirmação); "Não é" fecha o aviso. Parcelas da mesma compra nunca contam.
+- **Assinatura que subiu:** uma cobrança em cada um dos dois meses anteriores, com valores a até 10% um do outro, e
+  neste mês pelo menos 5% e R$ 1 mais cara ("Streaming subiu: R$ 39,90 em out → R$ 44,90 em nov").
+- **Cobrança nova que se repete:** uma cobrança parecida (até 10%) em cada um de 3 meses seguidos, sem fixa com o mesmo
+  nome. "Virar fixa" abre o formulário de fixa preenchido para conferir e salvar; "Agora não" fecha o aviso.
+
+**O que fecha cada aviso:** pagar a fatura, confirmar a fixa, excluir ou editar um dos lançamentos da duplicada, criar a
+fixa com o mesmo nome, ou a virada do mês (assinatura que subiu). Um aviso que fechou sozinho volta se voltar a valer
+(por exemplo, se o pagamento da fatura for excluído). O fechado com "Não é" ou "Agora não" não volta. Os fechados ficam
+no sino como "Resolvido".
+
+**Onde aparecem:** todos no sino. Os lembretes de hoje e os vencidos também entram no aviso do topo do Painel e no
+aviso rápido; os de 1 ou 2 dias e as cobranças para conferir ficam só no sino.
 
 ## Configuração
 
