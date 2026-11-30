@@ -275,6 +275,9 @@ separar o realizado do previsto e calcular o limite usado.
 
 - **Situação:** "Paga em DD/MM", "Paga em parte (faltam R$ X)", "Vencida, sem pagamento", "Fechada", "Aberta",
   "Futura" ou "Paga (antes do registro)".
+- **Vencimento em dia útil:** se o dia de vencimento cair num sábado, domingo ou feriado nacional (inclusive Carnaval,
+  Sexta-feira Santa e Corpus Christi), a fatura vence no dia útil seguinte, como nos bancos: é essa a data mostrada, a
+  dos lembretes e a que separa "Fechada" de "Vencida". O mês de pagamento continua pelo dia do vencimento do cartão.
 - **Marco:** cada cartão registra pagamentos a partir de uma data (a da migração, nos cartões que já existiam; a do
   cadastro, nos novos). Faturas que venceram antes disso contam como pagas.
 - **Limite usado:** fatura aberta e parcelas futuras, mais o que falta pagar das faturas fechadas desde o marco. Uma
@@ -293,7 +296,8 @@ O Painel, o Balanço anual, os Tetos e a Previsão contam cada despesa no **mês
 
 - **Cartão de crédito:** o mês em que vence a fatura da compra (o fechamento define a fatura; o vencimento, o mês).
   Uma compra de 10/11 num cartão que fecha no dia 29 e vence no dia 5 conta em dezembro. Compra no próprio dia do
-  fechamento já vai para a fatura seguinte.
+  fechamento já vai para a fatura seguinte. Vale o dia de vencimento do cartão: se ele cair num fim de semana no fim
+  do mês e o banco só cobrar no dia útil seguinte, já no outro mês, a compra continua no mês do vencimento.
 - **Pix, débito, dinheiro, boleto e transferência:** o mês da data. Receitas sempre ficam no mês da data.
 - **Parcelas e fixas no cartão:** cada parcela cai na fatura dela; a fixa no cartão entra no mês da fatura onde vai
   cair (em "Fixas a confirmar" ela mostra "entra em dez/2026").
@@ -443,8 +447,9 @@ notificação no celular.
 
 **Cobranças para conferir** (nas despesas do mês atual e dos dois anteriores; "mesmo estabelecimento" é o mesmo nome,
 sem diferença de maiúsculas, acentos e "(Parcela k de N)"):
-- **Possível cobrança duplicada:** mesmo estabelecimento e mesmo valor com até 3 dias de diferença. "É duplicada"
-  exclui o lançamento mais novo (com confirmação); "Não é" fecha o aviso. Parcelas da mesma compra nunca contam.
+- **Possível cobrança duplicada:** mesmo estabelecimento e mesmo valor no mesmo dia (corridas de mesmo valor em dias
+  seguidos são rotina, não cobrança dobrada). "É duplicada" exclui o lançamento mais novo (com confirmação); "Não é"
+  fecha o aviso. Parcelas da mesma compra nunca contam.
 - **Assinatura que subiu:** uma cobrança em cada um dos dois meses anteriores, com valores a até 10% um do outro, e
   neste mês pelo menos 5% e R$ 1 mais cara ("Streaming subiu: R$ 39,90 em out → R$ 44,90 em nov").
 - **Cobrança nova que se repete:** uma cobrança parecida (até 10%) em cada um de 3 meses seguidos, sem fixa com o mesmo

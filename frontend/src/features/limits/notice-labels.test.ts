@@ -62,12 +62,12 @@ describe('noticeMessage', () => {
   })
 
   it('cobrança duplicada, com e sem cartão', () => {
-    const data = { description: 'UBER *TRIP', amount_cents: 2_390, dates: ['2026-11-10', '2026-11-11'] }
+    const data = { description: 'UBER *TRIP', amount_cents: 2_390, dates: ['2026-11-10', '2026-11-10'] }
     expect(plain(noticeMessage(notice({ kind: 'duplicate_charge', data: { ...data, card_name: 'Nubank' } })))).toBe(
-      'Possível cobrança duplicada: UBER *TRIP R$ 23,90 em 10/11 e 11/11 (Nubank)',
+      'Possível cobrança duplicada: UBER *TRIP R$ 23,90 duas vezes em 10/11 (Nubank)',
     )
     expect(plain(noticeMessage(notice({ kind: 'duplicate_charge', data: { ...data, card_name: null } })))).toBe(
-      'Possível cobrança duplicada: UBER *TRIP R$ 23,90 em 10/11 e 11/11',
+      'Possível cobrança duplicada: UBER *TRIP R$ 23,90 duas vezes em 10/11',
     )
   })
 

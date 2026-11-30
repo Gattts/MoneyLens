@@ -4,6 +4,16 @@ import { login, unique } from './helpers'
 
 const pad = (value: number) => String(value).padStart(2, '0')
 const iso = (day: Date) => `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
+const month = (day: Date) => iso(day).slice(0, 7)
+const WHEN = ['hoje', 'amanhã', 'em 2 dias'] // o texto do lembrete pelos dias até o vencimento
+
+/** Dias de hoje (no fuso local) até `isoDay`, "AAAA-MM-DD". */
+function daysUntil(isoDay: string) {
+  const [year, monthNumber, day] = isoDay.split('-').map(Number)
+  const today = new Date()
+  const start = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+  return Math.round((Date.UTC(year, monthNumber - 1, day) - start) / 86_400_000)
+}
 
 async function expenseCategory(page: Page): Promise<number> {
   const categories: Array<{ id: number; kind: string }> = await (await page.request.get('/api/categories')).json()
@@ -17,16 +27,14 @@ async function openBell(page: Page) {
   return page.getByRole('dialog')
 }
 
-test('a fatura que vence amanhã aparece no sino e fica resolvida depois de paga', async ({ page }) => {
+test('o lembrete da fatura aparece no sino e fica resolvido depois de paga', async ({ page }) => {
   await login(page)
   const today = new Date()
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
-  // Amanhã dia 1: fecha dia 25 e vence dia 1 do mês seguinte. Senão: fechou dia 1 e vence amanhã, no mesmo mês.
-  const turnOfMonth = tomorrow.getDate() === 1
-  const cycle = turnOfMonth ? { closing_day: 25, due_day: 1 } : { closing_day: 1, due_day: tomorrow.getDate() }
-  const purchase = turnOfMonth
-    ? new Date(today.getFullYear(), today.getMonth(), 20)
-    : new Date(today.getFullYear(), today.getMonth() - 1, 15)
+  // Vence hoje pelo contrato: fechou no dia 1 deste mês (ou no dia 25 do mês passado, se hoje é dia 1).
+  const firstDay = today.getDate() === 1
+  const cycle = firstDay ? { closing_day: 25, due_day: 1 } : { closing_day: 1, due_day: today.getDate() }
+  const purchase = new Date(today.getFullYear(), today.getMonth() - 1, firstDay ? 20 : 15)
+  const invoiceMonth = new Date(today.getFullYear(), today.getMonth() - (firstDay ? 1 : 0), 1)
   const name = unique('Lembrete')
   const card = await (await page.request.post('/api/cards', { data: { name, limit_cents: 300_000, ...cycle } })).json()
   const bought = await page.request.post('/api/transactions', {
@@ -41,21 +49,26 @@ test('a fatura que vence amanhã aparece no sino e fica resolvida depois de paga
     },
   })
   expect(bought.ok()).toBe(true)
+  // Num fim de semana ou feriado o banco cobra no próximo dia útil, e é essa data que a fatura traz.
+  const invoice = await (await page.request.get(`/api/cards/${card.id}/invoice?month=${month(invoiceMonth)}`)).json()
+  const days = daysUntil(invoice.due_date)
+  test.skip(days > 2, 'O próximo dia útil está a mais de 2 dias: o lembrete ainda não aparece.')
   await page.reload() // os dados criados pela API não estão no cache da tela
 
   const reminder = (panel: ReturnType<Page['getByRole']>, when: string) =>
     panel.getByRole('listitem').filter({ hasText: `Fatura do ${name} vence ${when}` })
-  const item = reminder(await openBell(page), 'amanhã')
+  const item = reminder(await openBell(page), WHEN[days])
   await expect(item).toBeVisible()
   await item.getByRole('button', { name: 'Marcar como paga' }).click()
-  const invoice = page.getByRole('dialog', { name: `Fatura ${name}` })
-  await invoice.getByRole('button', { name: 'Marcar como paga' }).click()
-  await invoice.getByRole('button', { name: 'Salvar pagamento' }).click()
-  await expect(invoice.getByText(/Paga em/)).toBeVisible()
+  const dialog = page.getByRole('dialog', { name: `Fatura ${name}` })
+  await dialog.getByRole('button', { name: 'Marcar como paga' }).click()
+  await dialog.getByRole('button', { name: 'Salvar pagamento' }).click()
+  await expect(dialog.getByText(/Paga em/)).toBeVisible()
 
   await page.reload()
   // Resolvido, o lembrete fica no histórico com a data do vencimento.
-  const resolved = reminder(await openBell(page), `em ${pad(tomorrow.getDate())}/${pad(tomorrow.getMonth() + 1)}`)
+  const [, dueMonth, dueDay] = invoice.due_date.split('-')
+  const resolved = reminder(await openBell(page), `em ${dueDay}/${dueMonth}`)
   await expect(resolved.getByText('Resolvido')).toBeVisible()
   await expect(resolved.getByRole('button', { name: 'Marcar como paga' })).toHaveCount(0)
 })
@@ -65,8 +78,7 @@ test('cobrança duplicada com Não é fica resolvida e não volta', async ({ pag
   const description = unique('Duplicada')
   const category = await expenseCategory(page)
   const today = new Date()
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
-  for (const day of [yesterday, today]) {
+  for (const day of [today, today]) {
     const created = await page.request.post('/api/transactions', {
       data: {
         description,

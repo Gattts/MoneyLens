@@ -5,6 +5,7 @@ from sqlalchemy import select
 from financeiro.domain.enums import PaymentMethod, PaymentSource
 from financeiro.domain.statements import ParsedStatement, ParsedStatementLine, StatementNature
 from financeiro.models import CardPayment, CreditCard, InvoiceLine
+from financeiro.services.card_payments import payable_invoices
 from financeiro.services.invoices.statement_importer import import_statement
 from tests.factories import create_card, create_category, create_transaction
 from tests.invoice_samples import LOJA, PAYMENT, UBER, invoice_pdf, upload
@@ -42,7 +43,7 @@ def _invoice(client, card_id: int, month: str) -> dict:
 
 
 def test_overdue_invoice_keeps_using_the_limit(client, db, card_with_purchases):
-    """Hoje 27/10: a fatura de outubro (R$ 100) venceu em 17/10 sem pagamento registrado."""
+    """Hoje 27/10: a fatura de outubro (R$ 100) venceu em 19/10 (17/10 é sábado) sem pagamento registrado."""
     _track_from(db, card_with_purchases["id"])
     assert _card(client, card_with_purchases["id"])["used_cents"] == 60_000
     october = _invoice(client, card_with_purchases["id"], "2026-10")
@@ -341,3 +342,40 @@ def test_next_invoice_does_not_repeat_a_payment_already_registered(client, db, u
     assert [(payment["amount_cents"], payment["source"]) for payment in august["payments"]] == [
         (10_000, "account_statement")
     ]
+
+
+def test_statement_suggestion_counts_the_grace_from_the_next_business_day(client, db, user):
+    card = create_card(client, name="PicPay", closing_day=26, due_day=5)
+    category = create_category(client)
+    create_transaction(
+        client,
+        category["id"],
+        amount_cents=31_905,
+        date="2026-11-10",
+        payment_method="credit_card",
+        card_id=card["id"],
+    )
+    # Vence sábado 05/12; o banco cobra na segunda 07/12, e a folga de 5 dias vai até 12/12.
+    [invoice] = payable_invoices(db, user.id, date(2026, 12, 12))
+    assert (invoice.invoice_month, invoice.due_date) == (date(2026, 11, 1), date(2026, 12, 7))
+
+
+def test_statement_suggestion_keeps_an_invoice_the_bank_charges_after_the_mark(client, db, user):
+    card = create_card(client, name="PicPay", closing_day=26, due_day=5)
+    category = create_category(client)
+    create_transaction(
+        client,
+        category["id"],
+        amount_cents=31_905,
+        date="2026-11-10",
+        payment_method="credit_card",
+        card_id=card["id"],
+    )
+    # Cadastrado no domingo 06/12: o contrato vence no sábado 05/12, mas o banco cobra na segunda 07/12.
+    _track_from(db, card["id"], date(2026, 12, 6))
+    [invoice] = payable_invoices(db, user.id, date(2026, 12, 7))
+    assert (invoice.invoice_month, invoice.due_date, invoice.remaining_cents) == (
+        date(2026, 11, 1),
+        date(2026, 12, 7),
+        31_905,
+    )

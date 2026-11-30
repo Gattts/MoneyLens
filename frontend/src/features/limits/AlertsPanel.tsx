@@ -10,6 +10,7 @@ import { InvoiceDialog } from '@/features/cards/InvoiceDialog'
 import { RecurringForm, type RecurringDraft } from '@/features/recurring/RecurringForm'
 import { api } from '@/lib/api'
 import { currentMonth, formatDate, formatDayMonth } from '@/lib/dates'
+import { formatCents } from '@/lib/money'
 import { keys, useCards, useCategories, useRefreshData } from '@/lib/queries'
 import type { Notice, RecurringInput } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -126,7 +127,8 @@ function FixaDialog({ draft, onClose }: { draft: RecurringDraft; onClose: () => 
 /** "É duplicada": exclui o lançamento mais novo do par, depois de confirmar. */
 function DuplicateDialog({ notice, onClose }: { notice: Notice; onClose: () => void }) {
   const refresh = useRefreshData()
-  const [older, newer] = (notice.data.dates ?? []).map(formatDayMonth)
+  const day = formatDayMonth(notice.data.dates?.[1] ?? '')
+  const charge = `${notice.data.description ?? ''} ${formatCents(notice.data.amount_cents ?? 0)}`
   const newest = notice.data.transaction_ids?.[1]
 
   async function remove() {
@@ -145,8 +147,8 @@ function DuplicateDialog({ notice, onClose }: { notice: Notice; onClose: () => v
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={`Excluir o lançamento de ${newer}?`}
-      description={`Fica só o lançamento de ${older}.`}
+      title={`Excluir uma das duas cobranças de ${day}?`}
+      description={`Fica só uma cobrança de ${charge}.`}
       actions={[{ label: 'Excluir', destructive: true, onConfirm: remove }]}
     />
   )

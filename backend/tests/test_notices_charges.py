@@ -28,19 +28,19 @@ def _uber(client, category: dict, day: str) -> dict:
 
 
 def test_duplicate_charge_notice_and_deleting_one_closes_it(client, category):
-    old, new = _uber(client, category, "10"), _uber(client, category, "11")
+    old, new = _uber(client, category, "10"), _uber(client, category, "10")
     [notice] = _open(client, "duplicate_charge")
     data = notice["data"]
     assert data["transaction_ids"] == [old["id"], new["id"]]
     assert (data["description"], data["amount_cents"]) == ("UBER *TRIP", 2_390)
-    assert data["dates"] == ["2026-10-10", "2026-10-11"]
+    assert data["dates"] == ["2026-10-10", "2026-10-10"]
     assert client.delete(f"/api/transactions/{new['id']}").status_code == 204
     assert _open(client, "duplicate_charge") == []
 
 
 def test_duplicate_out_of_the_window_leaves_the_bell(app, client, category):
     _uber(client, category, "10")
-    _uber(client, category, "11")
+    _uber(client, category, "10")
     assert len(_open(client, "duplicate_charge")) == 1
     app.dependency_overrides[get_today] = lambda: date(2027, 1, 5)  # a janela passa a ser nov–jan
     assert _notices(client, "duplicate_charge") == []
@@ -48,7 +48,7 @@ def test_duplicate_out_of_the_window_leaves_the_bell(app, client, category):
 
 def test_not_a_duplicate_never_comes_back(client, category):
     _uber(client, category, "10")
-    _uber(client, category, "11")
+    _uber(client, category, "10")
     [notice] = _open(client, "duplicate_charge")
     assert client.post(f"/api/notices/{notice['id']}/close").status_code == 200
     assert _open(client, "duplicate_charge") == []
@@ -57,13 +57,13 @@ def test_not_a_duplicate_never_comes_back(client, category):
 
 def test_editing_breaks_the_pair_and_closes_it(client, category):
     _uber(client, category, "10")
-    new = _uber(client, category, "11")
+    new = _uber(client, category, "10")
     assert len(_open(client, "duplicate_charge")) == 1
     body = {
         "description": "UBER *TRIP",
         "kind": "expense",
         "amount_cents": 2_490,
-        "date": "2026-10-11",
+        "date": "2026-10-10",
         "category_id": category["id"],
         "payment_method": "pix",
     }

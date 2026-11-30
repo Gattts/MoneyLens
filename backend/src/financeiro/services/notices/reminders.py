@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from financeiro.domain.cards import due_date, invoice_period, tracked_closed_months
+from financeiro.domain.cards import effective_due_date, invoice_period, tracked_closed_months
 from financeiro.domain.enums import Kind, NoticeKind, PaymentMethod
 from financeiro.domain.months import first_day
 from financeiro.domain.notices import RECURRING_OVERDUE_DAYS, SOON_DAYS, Moment, reminder_moment
@@ -43,7 +43,7 @@ def invoice_reminders(session: Session, user_id: int, today: date) -> list[Wante
     for card in cards:
         paid = paid_by_month(session, card.id)
         for month in tracked_closed_months(today, card.closing_day, card.due_day, card.payments_since):
-            due = due_date(month, card.closing_day, card.due_day)
+            due = effective_due_date(month, card.closing_day, card.due_day)
             moment = reminder_moment(due, today)
             if moment is None:
                 continue

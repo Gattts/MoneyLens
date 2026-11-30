@@ -38,15 +38,15 @@ def monthly(*amounts: int, description: str = "Streaming", **overrides: Any) -> 
     ]
 
 
-def test_same_merchant_and_value_within_three_days_is_a_duplicate():
-    first, second = charge(date=date(2026, 11, 10)), charge(date=date(2026, 11, 13))
+def test_same_merchant_and_value_on_the_same_day_is_a_duplicate():
+    first, second = charge(date=date(2026, 11, 10)), charge(date=date(2026, 11, 10))
     assert find_duplicates([second, first]) == [(first, second)]
-    assert find_duplicates([charge(date=date(2026, 11, 10)), charge(date=date(2026, 11, 14))]) == []
 
 
-def test_duplicate_across_the_month_boundary():
-    first, second = charge(date=date(2026, 10, 31)), charge(date=date(2026, 11, 2))
-    assert find_duplicates([first, second]) == [(first, second)]
+def test_same_value_on_the_next_day_is_not_a_duplicate():
+    # Corridas de mesmo valor em dias seguidos são rotina, não cobrança dobrada.
+    assert find_duplicates([charge(date=date(2026, 11, 10)), charge(date=date(2026, 11, 11))]) == []
+    assert find_duplicates([charge(date=date(2026, 10, 31)), charge(date=date(2026, 11, 1))]) == []
 
 
 def test_different_value_is_not_a_duplicate():

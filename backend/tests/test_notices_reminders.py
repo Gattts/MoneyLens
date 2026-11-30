@@ -212,3 +212,23 @@ def test_deleting_the_fixa_closes_its_reminders(app, client, rent):
     assert _recurring(client)
     assert client.delete(f"/api/recurring/{rent['id']}").status_code == 204
     assert _recurring(client) == set()
+
+
+def test_reminder_uses_the_next_business_day_when_the_due_day_is_a_weekend(app, client):
+    card = create_card(client, name="PicPay", closing_day=26, due_day=5)
+    category = create_category(client)
+    create_transaction(
+        client,
+        category["id"],
+        amount_cents=31_905,
+        date="2026-11-10",
+        payment_method="credit_card",
+        card_id=card["id"],
+    )
+    at(app, date(2026, 12, 5))  # sábado, o dia do contrato: o banco cobra na segunda, 07/12
+    [notice] = _open(client, "invoice")
+    assert (notice["kind"], notice["data"]["due_date"]) == ("invoice_due_soon", "2026-12-07")
+    at(app, date(2026, 12, 6))
+    assert [item["kind"] for item in _open(client, "invoice")] == ["invoice_due_soon"]
+    at(app, date(2026, 12, 7))
+    assert [item["kind"] for item in _open(client, "invoice")] == ["invoice_due_today"]

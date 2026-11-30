@@ -40,8 +40,9 @@ export function noticeMessage(notice: Notice, today = todayIso()): string {
       return `${description} (${formatDayMonth(due)}) ainda não foi confirmado`
     case 'duplicate_charge': {
       const [first, second] = (data.dates ?? []).map(formatDayMonth)
+      const when = first === second ? `duas vezes em ${first}` : `em ${first} e ${second}`
       const where = data.card_name ? ` (${data.card_name})` : ''
-      return `Possível cobrança duplicada: ${description} ${amount} em ${first} e ${second}${where}`
+      return `Possível cobrança duplicada: ${description} ${amount} ${when}${where}`
     }
     case 'price_increase': {
       const previous = data.previous_cents ?? 0

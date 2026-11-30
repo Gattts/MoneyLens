@@ -14,7 +14,7 @@ from financeiro.domain.merchants import merchant_key
 from financeiro.domain.months import add_months, first_day
 
 WINDOW_MONTHS = 3  # o mês de hoje e os dois anteriores
-DUPLICATE_DAYS = 3
+DUPLICATE_DAYS = 0  # só no mesmo dia: corridas de mesmo valor em dias seguidos são rotina
 SIMILAR_PERCENT = 10
 INCREASE_PERCENT = 5
 INCREASE_MIN_CENTS = 100
@@ -46,7 +46,7 @@ class PriceIncrease:
 
 
 def find_duplicates(charges: Iterable[Charge]) -> list[tuple[Charge, Charge]]:
-    """Pares seguidos do mesmo estabelecimento e valor a até 3 dias; parcelas da mesma compra não contam."""
+    """Pares do mesmo estabelecimento e valor no mesmo dia; parcelas da mesma compra não contam."""
     groups: dict[tuple[str, int], list[Charge]] = defaultdict(list)
     for charge in charges:
         groups[(charge.merchant, charge.amount_cents)].append(charge)

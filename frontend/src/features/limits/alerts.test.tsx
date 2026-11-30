@@ -197,7 +197,7 @@ describe('alertas e avisos juntos', () => {
     kind: 'duplicate_charge',
     created_at: '2026-10-27T11:00:00Z',
     closed_at: '2026-10-27T11:30:00Z',
-    data: { description: 'UBER *TRIP', amount_cents: 2_390, dates: ['2026-11-10', '2026-11-11'], card_name: null },
+    data: { description: 'UBER *TRIP', amount_cents: 2_390, dates: ['2026-11-10', '2026-11-10'], card_name: null },
   })
 
   beforeEach(() => {
@@ -241,7 +241,7 @@ describe('alertas e avisos juntos', () => {
       .map((item) => plain(item.textContent))
     expect(items[0]).toContain('Fatura do Nubank venceu em 05/11 sem pagamento: faltam R$ 78,80')
     expect(items[1]).toContain('Comida fora chegou a 90%')
-    expect(items[2]).toContain('Possível cobrança duplicada: UBER *TRIP R$ 23,90 em 10/11 e 11/11')
+    expect(items[2]).toContain('Possível cobrança duplicada: UBER *TRIP R$ 23,90 duas vezes em 10/11')
     expect(items[2]).toContain('Resolvido')
     expect(items[0]).not.toContain('Resolvido')
   })

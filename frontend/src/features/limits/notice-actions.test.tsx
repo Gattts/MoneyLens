@@ -62,7 +62,7 @@ const duplicate = (overrides: Partial<Notice> = {}) =>
     data: {
       description: 'UBER *TRIP',
       amount_cents: 2_390,
-      dates: ['2026-11-10', '2026-11-11'],
+      dates: ['2026-11-10', '2026-11-10'],
       transaction_ids: [10, 11],
     },
     ...overrides,
@@ -147,7 +147,8 @@ describe('ações dos avisos', () => {
   it('É duplicada pede confirmação e exclui o lançamento mais novo', async () => {
     const { user, panel } = await openBell([duplicate()])
     await user.click(await within(panel).findByRole('button', { name: 'É duplicada' }))
-    const confirm = await screen.findByRole('alertdialog', { name: 'Excluir o lançamento de 11/11?' })
+    const confirm = await screen.findByRole('alertdialog', { name: 'Excluir uma das duas cobranças de 10/11?' })
+    expect(within(confirm).getByText(/Fica só uma cobrança de UBER \*TRIP R\$\s23,90\./)).toBeInTheDocument()
     expect(api.transactions.remove).not.toHaveBeenCalled()
     await user.click(within(confirm).getByRole('button', { name: 'Excluir' }))
     expect(api.transactions.remove).toHaveBeenCalledWith(11)
