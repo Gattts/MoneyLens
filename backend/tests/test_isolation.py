@@ -2,7 +2,11 @@
 
 import pytest
 
+from financeiro.domain.enums import NoticeKind
+from financeiro.schemas.notices import NoticeData
 from financeiro.services import limits
+from financeiro.services.notices import check
+from financeiro.services.notices.store import WantedNotice
 from tests.factories import (
     create_card,
     create_category,
@@ -139,6 +143,9 @@ ROUTE_CASES: dict[tuple[str, str], str] = {
     ("GET", "/api/limits/suggestion"): "404 com categoria alheia",
     ("GET", "/api/alerts"): "lista filtrada",
     ("POST", "/api/alerts/read"): "só marca os do usuário",
+    ("GET", "/api/notices"): "lista filtrada",
+    ("POST", "/api/notices/read"): "só marca os do usuário",
+    ("POST", "/api/notices/{item_id}/close"): "404",
     ("GET", "/api/forecast/models"): "lista filtrada (test_forecast_api)",
     ("GET", "/api/categories"): "lista filtrada",
     ("POST", "/api/categories"): "cria com o dono da sessão",
@@ -293,6 +300,22 @@ def test_other_user_cannot_touch_my_card_payments(client, other_client, card):
     assert other_client.delete(f"/api/card-payments/{payment['id']}").status_code == 404
     october = client.get(f"/api/cards/{card['id']}/invoice", params={"month": "2026-10"}).json()
     assert [item["id"] for item in october["payments"]] == [payment["id"]]
+
+
+def test_other_user_cannot_see_read_or_close_my_notices(client, other_client, user, monkeypatch):
+    wanted = WantedNotice(NoticeKind.INVOICE_DUE_TODAY, "invoice:1:2026-11:today", NoticeData())
+
+    def fake(session, owner, today):
+        return [wanted] if owner == user.id else []
+
+    monkeypatch.setattr(check, "wanted_notices", fake)
+    [notice] = client.get("/api/notices").json()["items"]
+
+    assert other_client.get("/api/notices").json() == {"unread": 0, "items": []}
+    other_client.post("/api/notices/read", json={"ids": [notice["id"]]})
+    assert client.get("/api/notices").json()["unread"] == 1
+    assert other_client.post(f"/api/notices/{notice['id']}/close").status_code == 404
+    assert client.get("/api/notices").json()["items"][0]["closed_at"] is None
 
 
 def test_other_user_cannot_touch_my_limits_and_alerts(client, other_client, monkeypatch):

@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from financeiro.domain.cards import (
-    due_date,
+    effective_due_date,
     invoice_month_for,
     invoice_period,
     invoice_status,
@@ -68,7 +68,7 @@ def _summary(
     return InvoiceSummary(
         month=invoice_month,
         closing_date=end,
-        due_date=due_date(invoice_month, card.closing_day, card.due_day),
+        due_date=effective_due_date(invoice_month, card.closing_day, card.due_day),
         total_cents=total,
         status=invoice_status(
             invoice_month,

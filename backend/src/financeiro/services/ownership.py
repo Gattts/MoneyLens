@@ -18,6 +18,7 @@ from financeiro.models import (
     InvoiceImport,
     InvoiceLine,
     LimitAlert,
+    Notice,
     RecurringRule,
     SpendingLimit,
     Transaction,
@@ -33,6 +34,7 @@ OwnedModel = (
     | Goal
     | InvoiceImport
     | LimitAlert
+    | Notice
     | RecurringRule
     | SpendingLimit
     | Transaction

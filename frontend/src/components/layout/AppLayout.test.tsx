@@ -10,9 +10,17 @@ import { AppLayout } from './AppLayout'
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/api')>()
-  return { ...original, api: { ...original.api, alerts: { list: vi.fn(), read: vi.fn() } } }
+  return {
+    ...original,
+    api: {
+      ...original.api,
+      alerts: { list: vi.fn(), read: vi.fn() },
+      notices: { list: vi.fn(), read: vi.fn(), close: vi.fn() },
+    },
+  }
 })
 vi.mocked(api.alerts.list).mockResolvedValue({ unread: 0, items: [] })
+vi.mocked(api.notices.list).mockResolvedValue({ unread: 0, items: [] })
 
 function renderLayout(isAdmin: boolean, path = '/') {
   render(
@@ -32,9 +40,9 @@ describe('AppLayout', () => {
     expect(screen.queryByRole('link', { name: 'Usuários' })).not.toBeInTheDocument()
   })
 
-  it('o sino dos alertas fica no menu lateral e no cabeçalho do celular', () => {
+  it('o sino dos avisos fica no menu lateral e no cabeçalho do celular', () => {
     renderLayout(false)
-    expect(screen.getAllByRole('button', { name: 'Alertas de teto' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: 'Avisos' })).toHaveLength(2)
     expect(screen.getAllByRole('link', { name: 'Tetos' }).length).toBeGreaterThan(0)
   })
 

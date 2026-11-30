@@ -109,3 +109,26 @@ def test_card_reports_saved_password_and_forgets_it(client, db):
 
     assert client.delete(f"/api/cards/{card['id']}/invoice-password").status_code == 204
     assert client.get("/api/cards").json()[0]["has_invoice_password"] is False
+
+
+def test_invoice_shows_the_next_business_day_and_keeps_the_payment_month(client):
+    card = create_card(client, name="PicPay", closing_day=26, due_day=5)
+    category = create_category(client)
+    purchase = create_transaction(
+        client, category["id"], date="2026-11-10", payment_method="credit_card", card_id=card["id"]
+    )
+    invoice = client.get(f"/api/cards/{card['id']}/invoice", params={"month": "2026-11"}).json()
+    assert invoice["due_date"] == "2026-12-07"  # 05/12/2026 é sábado
+    assert purchase["payment_month"] == "2026-12"
+
+
+def test_payment_month_follows_the_contract_due_day_even_when_the_bank_moves_it(client):
+    # Fecha dia 20 e vence dia 31: a fatura de janeiro de 2027 vence domingo, 31/01, e o banco cobra em 01/02.
+    card = create_card(client, name="Fim do mês", closing_day=20, due_day=31)
+    category = create_category(client)
+    purchase = create_transaction(
+        client, category["id"], date="2027-01-10", payment_method="credit_card", card_id=card["id"]
+    )
+    invoice = client.get(f"/api/cards/{card['id']}/invoice", params={"month": "2027-01"}).json()
+    assert invoice["due_date"] == "2027-02-01"
+    assert purchase["payment_month"] == "2027-01"

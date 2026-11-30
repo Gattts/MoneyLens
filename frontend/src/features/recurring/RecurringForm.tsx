@@ -47,27 +47,35 @@ const schema = z
   })
 type Values = z.infer<typeof schema>
 
+/** Fixa sugerida (o aviso "Virar fixa"): preenche uma fixa nova para a pessoa conferir e salvar. */
+export type RecurringDraft = Pick<
+  RecurringInput,
+  'description' | 'amount_cents' | 'category_id' | 'day_of_month' | 'payment_method' | 'start_month'
+> &
+  Partial<Pick<RecurringInput, 'bucket' | 'card_id'>>
+
 interface RecurringFormProps {
   categories: Category[]
   cards: Card[]
   initial?: RecurringRule
+  draft?: RecurringDraft
   defaultMonth: string
   onSubmit: (body: RecurringInput) => Promise<unknown>
   onCancel: () => void
 }
 
-function defaults(initial: RecurringRule | undefined, defaultMonth: string): Values {
+function defaults(initial: RecurringRule | undefined, defaultMonth: string, draft?: RecurringDraft): Values {
   if (!initial) {
     return {
       kind: 'expense',
-      description: '',
-      amount: '',
-      day_of_month: '',
-      category_id: '',
-      bucket: '',
-      payment_method: 'pix',
-      card_id: '',
-      start_month: formatMonthInput(defaultMonth),
+      description: draft?.description ?? '',
+      amount: draft ? centsToInput(draft.amount_cents) : '',
+      day_of_month: draft ? String(draft.day_of_month) : '',
+      category_id: draft ? String(draft.category_id) : '',
+      bucket: draft?.bucket ?? '',
+      payment_method: draft?.payment_method ?? 'pix',
+      card_id: draft?.card_id ? String(draft.card_id) : '',
+      start_month: formatMonthInput(draft?.start_month ?? defaultMonth),
       end_month: '',
       notes: '',
     }
@@ -87,10 +95,18 @@ function defaults(initial: RecurringRule | undefined, defaultMonth: string): Val
   }
 }
 
-export function RecurringForm({ categories, cards, initial, defaultMonth, onSubmit, onCancel }: RecurringFormProps) {
+export function RecurringForm({
+  categories,
+  cards,
+  initial,
+  draft,
+  defaultMonth,
+  onSubmit,
+  onCancel,
+}: RecurringFormProps) {
   const { register, handleSubmit, setValue, setError, control, formState } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: defaults(initial, defaultMonth),
+    defaultValues: defaults(initial, defaultMonth, draft),
   })
   const { errors, isSubmitting } = formState
   const [kind, bucket, paymentMethod] = useWatch({ control, name: ['kind', 'bucket', 'payment_method'] })

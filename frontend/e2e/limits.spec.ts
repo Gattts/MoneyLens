@@ -41,7 +41,7 @@ test('um teto criado na tela avisa no Painel e no sino quando o gasto passa dele
   await navigate(page, 'Painel')
   const message = new RegExp(`${name} passou do teto`)
   await expect(page.getByText(message).first()).toBeVisible()
-  const bell = page.locator('aside').getByRole('button', { name: 'Alertas de teto' })
+  const bell = page.locator('aside').getByRole('button', { name: 'Avisos' })
   await expect(bell).toContainText('1')
   await bell.click()
   await expect(page.getByRole('dialog').getByText(message)).toBeVisible()

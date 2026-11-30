@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from financeiro.domain.cards import due_date, invoice_month_for, invoice_period
+from financeiro.domain.cards import effective_due_date, invoice_month_for, invoice_period
 from financeiro.domain.enums import ImportSource, PaymentSource, SkipReason
 from financeiro.domain.months import add_months
 from financeiro.errors import conflict, invalid
@@ -49,7 +49,7 @@ def payable_invoices(session: Session, user_id: int, day: date) -> list[PayableI
     for card in session.scalars(owned(CreditCard, user_id)).all():
         paid = paid_by_month(session, card.id)
         month = add_months(invoice_month_for(day, card.closing_day), -1)  # a última que fechou até `day`
-        while (due := due_date(month, card.closing_day, card.due_day)) + SUGGESTION_GRACE >= day:
+        while (due := effective_due_date(month, card.closing_day, card.due_day)) + SUGGESTION_GRACE >= day:
             start, end = invoice_period(month, card.closing_day)
             remaining = sum_purchases(session, card.id, start, end) - paid.get(month, (0, day))[0]
             if due >= card.payments_since and remaining > 0:

@@ -118,7 +118,7 @@ def transport(client) -> dict:
 def card_with_purchases(client):
     """Hoje é 27/10/2026. Cartão fecha dia 10 e vence dia 17.
 
-    - 05/10: R$ 100 → fatura de outubro (venceu em 17/10: já não ocupa limite)
+    - 05/10: R$ 100 → fatura de outubro (venceu em 19/10, porque 17/10 é sábado: já não ocupa limite)
     - 15/10: R$ 200 → fatura de novembro (aberta)
     - 20/10: R$ 300 em 3x → R$ 100 em novembro, dezembro e janeiro
     """

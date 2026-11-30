@@ -1,6 +1,7 @@
 """Mês de pagamento: o mês em que o dinheiro sai da conta.
 
-Compra no cartão conta no mês em que vence a fatura dela; receitas e o que não é cartão, no mês da data.
+Compra no cartão conta no mês em que a fatura dela vence pelo dia de vencimento do cartão, mesmo quando o
+banco só cobra no dia útil seguinte, já no outro mês; receitas e o que não é cartão, no mês da data.
 """
 
 from datetime import date

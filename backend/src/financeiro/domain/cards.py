@@ -6,6 +6,7 @@ fatura daquele mês; a partir do dia de fechamento, entram na seguinte.
 
 from datetime import date
 
+from financeiro.domain.business_days import next_business_day
 from financeiro.domain.enums import InvoiceStatus
 from financeiro.domain.months import add_months, clamp_day, first_day
 
@@ -28,9 +29,17 @@ def invoice_period(invoice_month: date, closing_day: int) -> tuple[date, date]:
 
 
 def due_date(invoice_month: date, closing_day: int, due_day: int) -> date:
-    """Vence no mês do fechamento se o dia de vencimento vem depois dele; senão, no mês seguinte."""
+    """Vencimento do contrato: no mês do fechamento se o dia de vencimento vem depois; senão, no seguinte.
+
+    Ele decide o mês de pagamento da fatura, mesmo quando o banco cobra no dia útil seguinte.
+    """
     month = first_day(invoice_month) if due_day > closing_day else add_months(invoice_month, 1)
     return clamp_day(month, due_day)
+
+
+def effective_due_date(invoice_month: date, closing_day: int, due_day: int) -> date:
+    """O dia em que o banco cobra: o do contrato ou, num fim de semana ou feriado, o dia útil seguinte."""
+    return next_business_day(due_date(invoice_month, closing_day, due_day))
 
 
 def invoice_status(
@@ -52,7 +61,7 @@ def invoice_status(
         return InvoiceStatus.FUTURE
     if today < end:
         return InvoiceStatus.OPEN
-    due = due_date(invoice_month, closing_day, due_day)
+    due = effective_due_date(invoice_month, closing_day, due_day)
     if due < tracked_since:
         return InvoiceStatus.PAID_BEFORE_TRACKING
     if paid_cents >= total_cents:
@@ -71,7 +80,7 @@ def tracked_closed_months(today: date, closing_day: int, due_day: int, tracked_s
     """Faturas já fechadas que vencem a partir do marco: o que falta pagar nelas ocupa o limite."""
     months: list[date] = []
     month = add_months(invoice_month_for(today, closing_day), -1)
-    while due_date(month, closing_day, due_day) >= tracked_since:
+    while effective_due_date(month, closing_day, due_day) >= tracked_since:
         months.append(month)
         month = add_months(month, -1)
     return months[::-1]

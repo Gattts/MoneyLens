@@ -80,8 +80,17 @@ function PaymentsSection({ cardId, invoice }: { cardId: number; invoice: Invoice
   )
 }
 
-export function InvoiceDialog({ card, onClose }: { card: Card; onClose: () => void }) {
-  const [month, setMonth] = useState(card.current_invoice.month)
+/** Faturas do cartão, uma por vez; começa em `month` (o aviso de uma fatura vencida) ou na fatura atual. */
+export function InvoiceDialog({
+  card,
+  month: initialMonth,
+  onClose,
+}: {
+  card: Card
+  month?: string
+  onClose: () => void
+}) {
+  const [month, setMonth] = useState(initialMonth ?? card.current_invoice.month)
   const invoice = useInvoice(card.id, month)
 
   return (

@@ -55,6 +55,21 @@ function renderDialog() {
   return userEvent.setup()
 }
 
+describe('InvoiceDialog, mês inicial', () => {
+  it('com month, a fatura abre naquele mês', async () => {
+    vi.mocked(api.cards.invoice)
+      .mockReset()
+      .mockResolvedValue(invoice({ month: '2026-09' }))
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <InvoiceDialog card={CARD} month="2026-09" onClose={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('Fatura de setembro de 2026')).toBeInTheDocument()
+    expect(api.cards.invoice).toHaveBeenCalledWith(7, '2026-09')
+  })
+})
+
 describe('InvoiceDialog, pagamentos', () => {
   beforeEach(() => {
     vi.mocked(api.cards.invoice).mockReset()

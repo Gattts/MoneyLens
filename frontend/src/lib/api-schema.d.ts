@@ -540,6 +540,66 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/notices': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Notices
+     * @description Contagem dos não lidos e os avisos abertos e recentes (confere os avisos antes).
+     */
+    get: operations['list_notices_api_notices_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/notices/read': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Read Notices
+     * @description Marca como lidos os avisos indicados ou, sem `ids`, todos os não lidos.
+     */
+    post: operations['read_notices_api_notices_read_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/notices/{item_id}/close': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Close Notice
+     * @description Fecha o aviso pela pessoa ("Não é", "Agora não"): a mesma chave não volta.
+     */
+    post: operations['close_notice_api_notices__item_id__close_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/category-rules': {
     parameters: {
       query?: never
@@ -1477,6 +1537,89 @@ export interface components {
       pending: components['schemas']['PendingOut'][]
       /** Deferred */
       deferred: components['schemas']['DeferredOut'][]
+    }
+    /**
+     * NoticeData
+     * @description O que o texto e as ações do aviso precisam. Cada tipo preenche só os seus campos.
+     */
+    NoticeData: {
+      /** Card Id */
+      card_id?: number | null
+      /** Card Name */
+      card_name?: string | null
+      /** Invoice Month */
+      invoice_month?: string | null
+      /** Rule Id */
+      rule_id?: number | null
+      /** Month */
+      month?: string | null
+      /** Previous Month */
+      previous_month?: string | null
+      /** Months */
+      months?: string[] | null
+      /** Due Date */
+      due_date?: string | null
+      /** Dates */
+      dates?: string[] | null
+      /** Description */
+      description?: string | null
+      /** Amount Cents */
+      amount_cents?: number | null
+      /** Previous Cents */
+      previous_cents?: number | null
+      /** Transaction Ids */
+      transaction_ids?: number[] | null
+      /** Category Id */
+      category_id?: number | null
+      bucket?: components['schemas']['Bucket'] | null
+      /** Day Of Month */
+      day_of_month?: number | null
+      payment_method?: components['schemas']['PaymentMethod'] | null
+      /** Start Month */
+      start_month?: string | null
+    }
+    /**
+     * NoticeKind
+     * @description Aviso do sino: lembrete de vencimento (fatura ou fixa) ou uma detecção de cobrança.
+     * @enum {string}
+     */
+    NoticeKind:
+      | 'invoice_due_soon'
+      | 'invoice_due_today'
+      | 'invoice_overdue'
+      | 'recurring_due_soon'
+      | 'recurring_due_today'
+      | 'recurring_overdue'
+      | 'duplicate_charge'
+      | 'price_increase'
+      | 'new_recurring'
+    /** NoticeOut */
+    NoticeOut: {
+      /** Id */
+      id: number
+      kind: components['schemas']['NoticeKind']
+      data: components['schemas']['NoticeData']
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Read At */
+      read_at: string | null
+      /** Closed At */
+      closed_at: string | null
+    }
+    /** NoticesOut */
+    NoticesOut: {
+      /** Unread */
+      unread: number
+      /** Items */
+      items: components['schemas']['NoticeOut'][]
+    }
+    /** NoticesReadIn */
+    NoticesReadIn: {
+      /** Ids */
+      ids?: number[] | null
     }
     /**
      * PaymentMethod
@@ -3039,6 +3182,90 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['AlertsOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_notices_api_notices_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NoticesOut']
+        }
+      }
+    }
+  }
+  read_notices_api_notices_read_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NoticesReadIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NoticesOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  close_notice_api_notices__item_id__close_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NoticesOut']
         }
       }
       /** @description Validation Error */

@@ -12,6 +12,7 @@ import type {
   Forecast,
   ForecastModelInfo,
   LimitAlerts,
+  Notices,
   LimitInput,
   LimitSuggestion,
   LimitUpdate,
@@ -205,6 +206,11 @@ export const api = {
   alerts: {
     list: () => get<LimitAlerts>('/alerts'),
     read: (ids?: number[]) => post<LimitAlerts>('/alerts/read', ids ? { ids } : {}),
+  },
+  notices: {
+    list: () => get<Notices>('/notices'),
+    read: (ids?: number[]) => post<Notices>('/notices/read', ids ? { ids } : {}),
+    close: (id: number) => post<Notices>(`/notices/${id}/close`, {}),
   },
   forecast: {
     month: () => get<Forecast>('/forecast'),

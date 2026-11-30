@@ -43,6 +43,20 @@ export function formatMonthLabel(month: string): string {
 
 const MONTH_ABBREVIATIONS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
+/** "out" a partir de "2026-10" ou "2026-10-27". */
+export function formatMonthAbbr(value: string): string {
+  return MONTH_ABBREVIATIONS[Number(value.split('-')[1]) - 1]
+}
+
+/** Dias de `today` até `iso` (negativo se já passou), as duas datas "AAAA-MM-DD". */
+export function daysUntil(iso: string, today = todayIso()): number {
+  const toUtc = (value: string) => {
+    const [year, month, day] = value.split('-').map(Number)
+    return Date.UTC(year, month - 1, day)
+  }
+  return Math.round((toUtc(iso) - toUtc(today)) / 86_400_000)
+}
+
 /** "out/2026" a partir de "2026-10" ou "2026-10-27". */
 export function formatMonthShort(value: string): string {
   const [year, monthNumber] = value.split('-').map(Number)
