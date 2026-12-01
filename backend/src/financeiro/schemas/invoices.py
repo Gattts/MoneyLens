@@ -32,6 +32,7 @@ class InvoiceLineOut(OutputModel):
     transaction_id: int | None
     duplicate_of: str | None = None  # nome da fixa prevista que esta linha parece ser
     payment_id: int | None = None  # pagamento de fatura registrado a partir desta linha
+    manual_payment: bool = False  # o valor bate com um pagamento de fatura feito à mão
     # A única fatura que esta linha do extrato pode pagar (valor exato e perto do vencimento).
     payment_suggestion: PaymentSuggestionOut | None = None
 

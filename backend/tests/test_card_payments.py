@@ -423,3 +423,74 @@ def test_statement_suggestion_keeps_an_invoice_the_bank_charges_after_the_mark(c
         date(2026, 12, 7),
         31_905,
     )
+
+
+def test_pix_equal_to_a_manual_payment_is_not_offered_as_a_card_payment(client, db, user):
+    card = _closed_invoice_card(client, db, cents=24_690)
+    _pay(db, card["id"], date(2026, 10, 1), 12_345, date(2026, 10, 24))  # falta 12_345, o mesmo valor do Pix
+    line = _first_line(client, _statement_with(db, user, _pix("MARIA", 12_345)))  # 26/10
+    assert (line["skip_reason"], line["manual_payment"], line["payment_suggestion"]) == (
+        "duplicate",
+        True,
+        None,
+    )
+
+
+@pytest.mark.parametrize("method", [PaymentMethod.DEBIT, PaymentMethod.BANK_SLIP, PaymentMethod.TRANSFER])
+def test_debit_slip_or_transfer_equal_to_a_manual_payment_is_skipped(client, db, user, method):
+    card = _closed_invoice_card(client, db)
+    _pay(db, card["id"], date(2026, 10, 1), 5_000, date(2026, 10, 25))
+    line = ParsedStatementLine(
+        1, date(2026, 10, 26), StatementNature.OUTFLOW, False, "LOJA", "LOJA", 5_000, method
+    )
+    assert _first_line(client, _statement_with(db, user, line))["skip_reason"] == "duplicate"
+
+
+def test_pix_four_days_away_from_the_manual_payment_is_a_normal_line(client, db, user):
+    card = _closed_invoice_card(client, db)  # fatura de 12_345
+    _pay(db, card["id"], date(2026, 10, 1), 5_000, date(2026, 10, 22))  # falta 7_345, outro valor
+    line = _first_line(client, _statement_with(db, user, _pix("MARIA", 5_000)))  # 26/10, 4 dias depois
+    assert (line["status"], line["skip_reason"], line["manual_payment"]) == ("pending", None, False)
+
+
+def test_one_manual_payment_covers_only_one_statement_line(client, db, user):
+    card = _closed_invoice_card(client, db)
+    _pay(db, card["id"], date(2026, 10, 1), 5_000, date(2026, 10, 24))
+    second = ParsedStatementLine(
+        2, date(2026, 10, 26), StatementNature.OUTFLOW, False, "JOAO", "JOAO", 5_000, PaymentMethod.PIX
+    )
+    statement = _statement_with(db, user, _pix("MARIA", 5_000, day=25), second)
+    lines = client.get(f"/api/invoice-imports/{statement}").json()["lines"]
+    assert [(line["skip_reason"], line["manual_payment"]) for line in lines] == [
+        ("duplicate", True),
+        (None, False),
+    ]
+
+
+def test_card_payment_line_equal_to_a_manual_payment_is_already_registered(client, db, user):
+    card = _closed_invoice_card(client, db)
+    _pay(db, card["id"], date(2026, 10, 1), 12_345, date(2026, 10, 25))
+    statement = _statement_with(
+        db, user, _pix("Pagamento de fatura", 12_345, nature=StatementNature.CARD_PAYMENT)
+    )
+    line = _first_line(client, statement)
+    assert (line["skip_reason"], line["manual_payment"], line["payment_suggestion"]) == (
+        "card_payment",
+        True,
+        None,
+    )
+    refused = _register(client, line["id"], card["id"])
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Este pagamento já foi registrado à mão."
+
+
+def test_statement_line_can_pay_the_invoice_open_on_its_date(client, db, user):
+    card = _closed_invoice_card(client, db)
+    statement = _statement_with(
+        db, user, _pix("Pagamento de fatura", 5_000, nature=StatementNature.CARD_PAYMENT)
+    )
+    line = _first_line(client, statement)  # 26/10: a fatura aberta é a de novembro
+    assert _register(client, line["id"], card["id"], "2026-12").json()["errors"] == [
+        {"field": "invoice_month", "message": "A data é anterior ao período desta fatura."}
+    ]
+    assert _register(client, line["id"], card["id"], "2026-11").status_code == 200

@@ -8,14 +8,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from financeiro.domain.cards import effective_due_date, invoice_month_for, invoice_period
-from financeiro.domain.enums import ImportSource, PaymentSource, SkipReason
+from financeiro.domain.enums import ImportSource, PaymentMethod, PaymentSource, SkipReason
 from financeiro.domain.months import add_months
 from financeiro.errors import conflict, invalid
 from financeiro.models import CardPayment, CreditCard, InvoiceImport, InvoiceLine, Transaction
 from financeiro.schemas.cards import CardPaymentIn
+from financeiro.services.invoices.installments import DATE_TOLERANCE
 from financeiro.services.ownership import get_owned, owned
 
-NOT_CLOSED = "Esta fatura ainda não fechou."
 NOT_OPEN = "Esta fatura ainda não abriu."
 FUTURE_PAYMENT = "A data do pagamento não pode ser depois de hoje."
 BEFORE_PERIOD = "A data é anterior ao período desta fatura."
@@ -23,6 +23,11 @@ FROM_INVOICE = "Desfaça a importação da fatura para tirar este pagamento."
 PAYMENT_EXISTS = "Este pagamento já foi registrado. Exclua o pagamento antes."
 NOT_A_PAYMENT = "Esta linha não é um pagamento de fatura."
 CARD_NOT_FOUND = "Cartão não encontrado."
+MANUAL_EXISTS = "Este pagamento já foi registrado à mão."
+# Saídas comuns do extrato que podem ser o pagamento de fatura feito à mão (a parte mandada à dona do cartão).
+STATEMENT_METHODS = frozenset(
+    {PaymentMethod.PIX, PaymentMethod.TRANSFER, PaymentMethod.DEBIT, PaymentMethod.BANK_SLIP}
+)
 # Pagamento que aparece no extrato até 5 dias depois do vencimento ainda é sugerido para a fatura.
 SUGGESTION_GRACE = timedelta(days=5)
 
@@ -73,10 +78,16 @@ def register_line_payment(
     card = get_owned(session, CreditCard, card_id, user_id)
     if card is None:
         raise invalid("card_id", CARD_NOT_FOUND)
-    if line.date < invoice_period(invoice_month, card.closing_day)[1]:
-        raise invalid("invoice_month", NOT_CLOSED)
+    # Serve a fatura que estava aberta na data da linha (antecipação) ou uma que já fechou.
+    if line.date < invoice_period(invoice_month, card.closing_day)[0]:
+        raise invalid("invoice_month", BEFORE_PERIOD)
     if line_payment(session, line.id) is not None:
         raise conflict(PAYMENT_EXISTS)
+    near = manual_payments_near(
+        session, user_id, line.amount_cents, line.date, card_id=card.id, invoice_month=invoice_month
+    )
+    if near:
+        raise conflict(MANUAL_EXISTS)
     payment = CardPayment(
         user_id=user_id,
         card_id=card.id,
@@ -97,6 +108,48 @@ def register_line_payment(
 
 def line_payment(session: Session, line_id: int) -> CardPayment | None:
     return session.scalar(select(CardPayment).where(CardPayment.line_id == line_id))
+
+
+def manual_payments_near(
+    session: Session,
+    user_id: int,
+    amount_cents: int,
+    day: date,
+    *,
+    card_id: int | None = None,
+    invoice_month: date | None = None,
+) -> list[int]:
+    """Pagamentos de fatura feitos à mão com o mesmo valor e data a até `DATE_TOLERANCE` de `day`."""
+    query = select(CardPayment.id).where(
+        CardPayment.user_id == user_id,
+        CardPayment.source == PaymentSource.MANUAL,
+        CardPayment.amount_cents == amount_cents,
+        CardPayment.paid_on.between(day - DATE_TOLERANCE, day + DATE_TOLERANCE),
+    )
+    if card_id is not None:
+        query = query.where(CardPayment.card_id == card_id)
+    if invoice_month is not None:
+        query = query.where(CardPayment.invoice_month == invoice_month)
+    return list(session.scalars(query.order_by(CardPayment.paid_on, CardPayment.id)).all())
+
+
+def claim_manual_payment(
+    session: Session, user_id: int, amount_cents: int, day: date, claimed: set[int]
+) -> bool:
+    """Separa para uma linha do extrato o primeiro pagamento à mão próximo ainda livre.
+
+    Cada pagamento cobre uma linha só; `claimed` guarda os já usados nesta leitura.
+    """
+    free = (
+        payment_id
+        for payment_id in manual_payments_near(session, user_id, amount_cents, day)
+        if payment_id not in claimed
+    )
+    match = next(free, None)
+    if match is None:
+        return False
+    claimed.add(match)
+    return True
 
 
 def record_manual_payment(

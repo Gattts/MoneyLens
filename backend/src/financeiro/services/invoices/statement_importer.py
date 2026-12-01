@@ -18,7 +18,12 @@ from financeiro.domain.merchants import merchant_key
 from financeiro.domain.rules import RuleView, find_rule
 from financeiro.domain.statements import ParsedStatement, ParsedStatementLine, StatementNature
 from financeiro.models import InvoiceImport, InvoiceLine, Transaction
-from financeiro.services.card_payments import PayableInvoice, payable_invoices
+from financeiro.services.card_payments import (
+    STATEMENT_METHODS,
+    PayableInvoice,
+    claim_manual_payment,
+    payable_invoices,
+)
 from financeiro.services.invoices.importer import TEXT_LIMIT, load_rules
 from financeiro.services.invoices.installments import DATE_TOLERANCE
 from financeiro.services.summary import PendingOccurrence, pending_occurrences
@@ -155,6 +160,17 @@ def _already_imported(
     return found
 
 
+def _fixed_skip_reason(line: ParsedStatementLine, *, already: bool) -> SkipReason | None:
+    """O que fica fora só pela natureza da linha, sem olhar o resto do app."""
+    if line.nature in NATURE_SKIPS:
+        return NATURE_SKIPS[line.nature]
+    if already:
+        return SkipReason.ALREADY_IMPORTED
+    if line.nature is StatementNature.INVESTMENT:
+        return SkipReason.INVESTMENT
+    return None
+
+
 class _Decider:
     def __init__(
         self,
@@ -165,6 +181,7 @@ class _Decider:
     ) -> None:
         self.session, self.statement, self.rules, self.pending = session, statement, rules, pending
         self.payable: dict[date, list[PayableInvoice]] = {}
+        self.claimed: set[int] = set()  # pagamentos à mão já usados por uma linha desta leitura
 
     def line(self, line: ParsedStatementLine, *, already: bool, key: str | None = None) -> InvoiceLine:
         merchant = key or _key(line)
@@ -189,12 +206,12 @@ class _Decider:
         )
 
     def _skip_reason(self, line: ParsedStatementLine, *, already: bool) -> SkipReason | None:
-        if line.nature in NATURE_SKIPS:
-            return NATURE_SKIPS[line.nature]
-        if already:
-            return SkipReason.ALREADY_IMPORTED
-        if line.nature is StatementNature.INVESTMENT:
-            return SkipReason.INVESTMENT
+        fixed = _fixed_skip_reason(line, already=already)
+        if fixed is not None:
+            return fixed
+        # Antes da sugestão de pagar fatura: o Pix da parte já registrada à mão não é para pagar de novo.
+        if self._repeats_a_manual_payment(line):
+            return SkipReason.DUPLICATE
         if self._looks_like_card_payment(line):
             return SkipReason.CARD_PAYMENT
         if self._manual_duplicate(line) or matching_recurring(
@@ -202,6 +219,19 @@ class _Decider:
         ):
             return SkipReason.DUPLICATE
         return None
+
+    def _repeats_a_manual_payment(self, line: ParsedStatementLine) -> bool:
+        """Saída comum com o valor de um pagamento de fatura feito à mão, em data próxima.
+
+        Cada pagamento cobre uma linha só.
+        """
+        if line.is_credit or line.nature is not StatementNature.OUTFLOW:
+            return False
+        if line.payment_method not in STATEMENT_METHODS:
+            return False
+        return claim_manual_payment(
+            self.session, self.statement.user_id, line.amount_cents, line.date, self.claimed
+        )
 
     def _looks_like_card_payment(self, line: ParsedStatementLine) -> bool:
         """Pix ou transferência que sai com o valor exato do que falta numa fatura perto do vencimento."""
