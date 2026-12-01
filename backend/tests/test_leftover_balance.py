@@ -7,14 +7,9 @@ import pytest
 from financeiro.models import AccountBalance, RecurringRule
 from financeiro.services.leftover.balance import balance_today, latest_balance
 from financeiro.services.leftover.salary import Salary, find_salary, horizon_for, is_stale
-from tests.factories import (
-    create_card,
-    create_category,
-    create_income_category,
-    create_recurring,
-    create_transaction,
-)
+from tests.factories import create_card, create_category, create_income_category, create_transaction
 from tests.leftover_samples import NOV_30, at
+from tests.leftover_samples import income_fixa as _income
 
 NOV_28 = date(2026, 11, 28)
 
@@ -24,20 +19,6 @@ def _balance(db, user, cents: int, as_of: date) -> AccountBalance:
     db.add(balance)
     db.commit()
     return balance
-
-
-def _income(client, description: str, cents: int, day: int, start: str = "2026-12") -> dict:
-    category = create_income_category(client, name=f"Receita {description}")
-    return create_recurring(
-        client,
-        category["id"],
-        description=description,
-        kind="income",
-        amount_cents=cents,
-        day_of_month=day,
-        payment_method="transfer",
-        start_month=start,
-    )
 
 
 def test_latest_informed_balance_wins_even_with_an_older_date(db, user):

@@ -17,6 +17,7 @@ from tests.factories import (
     create_transactions,
 )
 from tests.invoice_samples import LOJA, UBER, invoice_pdf, upload
+from tests.leftover_samples import NOV_30, at, save_balance
 
 
 @pytest.fixture
@@ -136,6 +137,8 @@ ROUTE_CASES: dict[tuple[str, str], str] = {
     ("POST", "/api/cards/{item_id}/payments"): "404",
     ("DELETE", "/api/card-payments/{item_id}"): "404",
     ("GET", "/api/forecast"): "só do usuário da sessão (test_forecast_api)",
+    ("GET", "/api/leftover"): "só os dados do usuário (test_other_user_cannot_see_my_balance)",
+    ("POST", "/api/account-balance"): "grava para o usuário da sessão",
     ("GET", "/api/limits"): "lista filtrada",
     ("POST", "/api/limits"): "404 com categoria alheia",
     ("PUT", "/api/limits/{item_id}"): "404",
@@ -337,3 +340,10 @@ def test_other_user_cannot_touch_my_limits_and_alerts(client, other_client, monk
     other_client.post("/api/alerts/read", json={"ids": [item["id"] for item in mine["items"]]})
     assert client.get("/api/alerts").json()["unread"] == 1
     assert [item["amount_cents"] for item in client.get("/api/limits").json()] == [30_000]
+
+
+def test_other_user_cannot_see_my_balance(app, client, other_client):
+    at(app, NOV_30)
+    save_balance(client, 50_000)
+    assert other_client.get("/api/leftover").json()["balance"] is None
+    assert client.get("/api/leftover").json()["balance"]["amount_cents"] == 50_000
