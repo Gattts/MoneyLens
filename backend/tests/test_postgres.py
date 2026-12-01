@@ -8,8 +8,10 @@ from sqlalchemy.exc import ProgrammingError
 
 from financeiro.cli import run_migrations
 from financeiro.config import Settings, normalize_database_url
+from financeiro.domain.enums import NoticeKind
 from financeiro.models import Base
 from tests.conftest import TEST_DATABASE_URL
+from tests.test_migrations import USER_ROW
 
 pytestmark = pytest.mark.skipif(
     not TEST_DATABASE_URL or "postgres" not in TEST_DATABASE_URL,
@@ -62,3 +64,15 @@ def test_public_api_roles_cannot_read_financial_data(migrated, role):
         connection.execute(text(f"SET ROLE {role}"))
         with pytest.raises(ProgrammingError, match="permission denied"):
             connection.execute(text("SELECT * FROM transactions"))
+
+
+def test_every_notice_kind_is_accepted_on_postgres(migrated):
+    with migrated.begin() as connection:
+        connection.execute(text(USER_ROW))
+        for kind in NoticeKind:
+            connection.execute(
+                text("INSERT INTO notices (user_id, kind, key, data) VALUES (1, :kind, :key, '{}')"),
+                {"kind": kind.value, "key": f"teste:{kind.value}"},
+            )
+    with migrated.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM notices")).scalar_one() == len(NoticeKind)

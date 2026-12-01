@@ -110,6 +110,8 @@ class NoticeKind(StrEnum):
     DUPLICATE_CHARGE = "duplicate_charge"
     PRICE_INCREASE = "price_increase"
     NEW_RECURRING = "new_recurring"
+    LEFTOVER_SHORT = "leftover_short"  # vai faltar dinheiro até o próximo salário
+    LEFTOVER_LOW = "leftover_low"  # vai sobrar pouco
 
 
 class NoticeClosing(StrEnum):

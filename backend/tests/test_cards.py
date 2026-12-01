@@ -132,3 +132,11 @@ def test_payment_month_follows_the_contract_due_day_even_when_the_bank_moves_it(
     invoice = client.get(f"/api/cards/{card['id']}/invoice", params={"month": "2027-01"}).json()
     assert invoice["due_date"] == "2027-02-01"
     assert purchase["payment_month"] == "2027-01"
+
+
+def test_card_paid_by_other_is_saved_and_defaults_to_false(client):
+    shared = create_card(client, name="PicPay", paid_by_other=True)
+    assert shared["paid_by_other"] is True
+    assert create_card(client, name="Inter")["paid_by_other"] is False
+    body = CARD | {"name": "PicPay", "paid_by_other": False}
+    assert client.put(f"/api/cards/{shared['id']}", json=body).json()["paid_by_other"] is False

@@ -130,6 +130,8 @@ class CreditCard(CreatedAtMixin, Base):
     payments_since: Mapped[dt.date] = mapped_column(default=dt.date.today)
     # Senha do PDF da fatura, cifrada (services/secret_box.py); nula quando não há senha salva.
     invoice_password_encrypted: Mapped[str | None] = mapped_column(String(255))
+    # A fatura é paga pela dona do cartão; a pessoa só manda a parte dela.
+    paid_by_other: Mapped[bool] = mapped_column(default=False)
 
 
 class Goal(CreatedAtMixin, Base):
@@ -354,6 +356,21 @@ class CardPayment(CreatedAtMixin, Base):
     line_id: Mapped[int | None] = mapped_column(
         ForeignKey("invoice_lines.id", ondelete="CASCADE"), unique=True
     )
+
+
+class AccountBalance(CreatedAtMixin, Base):
+    """Saldo em conta informado pela pessoa: o que havia no fim do dia `as_of`.
+
+    Guarda o histórico; vale o último informado (maior `created_at`, depois maior `id`), qualquer que seja a
+    data dele.
+    """
+
+    __tablename__ = "account_balances"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    amount_cents: Mapped[int] = mapped_column(BigInteger)  # pode ser negativo (cheque especial) ou zero
+    as_of: Mapped[dt.date]
 
 
 class ForecastModel(Base):

@@ -21,6 +21,7 @@ class CardIn(InputModel):
     closing_day: DayOfMonth
     due_day: DayOfMonth
     archived: Flag = False
+    paid_by_other: Flag = False  # a fatura é de outra pessoa; quem usa o app manda a parte dele
 
 
 class CardPaymentIn(InputModel):
@@ -54,6 +55,7 @@ class CardOut(OutputModel):
     closing_day: int
     due_day: int
     archived: bool
+    paid_by_other: bool
     has_invoice_password: bool
     used_cents: int
     available_cents: int

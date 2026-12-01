@@ -12,7 +12,13 @@ from sqlalchemy.exc import IntegrityError
 import financeiro
 from financeiro.cli import run_migrations
 from financeiro.config import Settings
+from financeiro.domain.enums import NoticeKind
 from financeiro.models import Base
+
+USER_ROW = (
+    "INSERT INTO users (id, username, username_key, password_hash, session_version, is_admin) "
+    "VALUES (1, 'ana', 'ana', 'x', 1, true)"
+)
 
 
 def _settings(tmp_path) -> Settings:
@@ -239,12 +245,7 @@ def test_new_skip_reasons_and_statement_rows_are_accepted(tmp_path):
     run_migrations(settings)
     engine = create_engine(settings.resolved_database_url)
     with engine.begin() as connection:
-        connection.execute(
-            text(
-                "INSERT INTO users (id, username, username_key, password_hash, session_version, is_admin) "
-                "VALUES (1, 'ana', 'ana', 'x', 1, true)"
-            )
-        )
+        connection.execute(text(USER_ROW))
         connection.execute(
             text(
                 "INSERT INTO invoice_imports (id, user_id, source, bank, period_start, period_end, "
@@ -277,12 +278,7 @@ def test_existing_cards_get_the_payment_mark_and_payments_are_checked(tmp_path):
     command.upgrade(config, "0005")
     engine = create_engine(settings.resolved_database_url)
     with engine.begin() as connection:
-        connection.execute(
-            text(
-                "INSERT INTO users (id, username, username_key, password_hash, session_version, is_admin) "
-                "VALUES (1, 'ana', 'ana', 'x', 1, true)"
-            )
-        )
+        connection.execute(text(USER_ROW))
         connection.execute(
             text(
                 "INSERT INTO credit_cards (id, user_id, name, limit_cents, closing_day, due_day, archived) "
@@ -305,3 +301,37 @@ def test_existing_cards_get_the_payment_mark_and_payments_are_checked(tmp_path):
     ):
         with pytest.raises(IntegrityError), engine.begin() as connection:
             connection.execute(text(wrong))
+
+
+def test_every_notice_kind_is_accepted_after_the_migrations(tmp_path):
+    """A CHECK de `kind` vem da migração: um tipo esquecido nela só falharia em produção."""
+    settings = _settings(tmp_path)
+    run_migrations(settings)
+    engine = create_engine(settings.resolved_database_url)
+    with engine.begin() as connection:
+        connection.execute(text(USER_ROW))
+        for kind in NoticeKind:
+            connection.execute(
+                text("INSERT INTO notices (user_id, kind, key, data) VALUES (1, :kind, :key, '{}')"),
+                {"kind": kind.value, "key": f"teste:{kind.value}"},
+            )
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM notices")).scalar_one() == len(NoticeKind)
+
+
+def test_existing_cards_are_paid_by_the_person(tmp_path):
+    settings = _settings(tmp_path)
+    config = _config(settings)
+    command.upgrade(config, "0010")
+    engine = create_engine(settings.resolved_database_url)
+    with engine.begin() as connection:
+        connection.execute(text(USER_ROW))
+        connection.execute(
+            text(
+                "INSERT INTO credit_cards (id, user_id, name, limit_cents, closing_day, due_day, archived, "
+                "payments_since) VALUES (1, 1, 'Inter', 100, 5, 12, false, '2026-10-01')"
+            )
+        )
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT paid_by_other FROM credit_cards")).scalar_one() == 0  # falso
