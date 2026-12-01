@@ -1,7 +1,9 @@
 from datetime import date
 
+import pytest
 from sqlalchemy import select
 
+from financeiro.deps import get_today
 from financeiro.domain.enums import PaymentMethod, PaymentSource
 from financeiro.domain.statements import ParsedStatement, ParsedStatementLine, StatementNature
 from financeiro.models import CardPayment, CreditCard, InvoiceLine
@@ -121,12 +123,54 @@ def test_manual_payment_marks_the_invoice_and_can_be_deleted(client, db, card_wi
     assert _invoice(client, card_with_purchases["id"], "2026-10")["status"] == "overdue"
 
 
-def test_open_invoice_cannot_be_paid(client, card_with_purchases):
-    response = _pay_by_api(client, card_with_purchases["id"], invoice_month="2026-11")
+def test_open_invoice_accepts_a_prepayment(client, card_with_purchases):
+    response = _pay_by_api(
+        client, card_with_purchases["id"], invoice_month="2026-11", paid_on="2026-10-27", amount_cents=12_000
+    )
+    assert response.status_code == 201, response.text
+    november = response.json()
+    assert (november["status"], november["paid_cents"], november["remaining_cents"]) == (
+        "open",
+        12_000,
+        18_000,
+    )
+
+
+def test_future_invoice_cannot_be_paid(client, card_with_purchases):
+    response = _pay_by_api(client, card_with_purchases["id"], invoice_month="2026-12", paid_on="2026-10-27")
     assert response.status_code == 422
     assert response.json()["errors"] == [
-        {"field": "invoice_month", "message": "Esta fatura ainda não fechou."}
+        {"field": "invoice_month", "message": "Esta fatura ainda não abriu."}
     ]
+
+
+def test_payment_dated_after_today_is_refused(client, card_with_purchases):
+    response = _pay_by_api(client, card_with_purchases["id"], paid_on="2026-10-28")
+    assert response.status_code == 422
+    assert response.json()["errors"] == [
+        {"field": "paid_on", "message": "A data do pagamento não pode ser depois de hoje."}
+    ]
+
+
+@pytest.mark.parametrize(("cents", "expected"), [(30_000, ("paid", 0)), (12_000, ("partially_paid", 18_000))])
+def test_prepaid_invoice_is_paid_or_partially_paid_after_closing(
+    app, client, card_with_purchases, cents, expected
+):
+    prepaid = _pay_by_api(
+        client, card_with_purchases["id"], invoice_month="2026-11", paid_on="2026-10-27", amount_cents=cents
+    )
+    assert prepaid.status_code == 201, prepaid.text
+    app.dependency_overrides[get_today] = lambda: date(2026, 11, 11)  # fechou em 10/11
+    november = _invoice(client, card_with_purchases["id"], "2026-11")
+    assert (november["status"], november["remaining_cents"]) == expected
+
+
+def test_prepayment_frees_the_limit_only_up_to_the_open_invoice(client, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    _pay_by_api(client, card_id, invoice_month="2026-11", paid_on="2026-10-27", amount_cents=12_000)
+    assert _card(client, card_id)["used_cents"] == 38_000
+    _pay_by_api(client, card_id, invoice_month="2026-11", paid_on="2026-10-27", amount_cents=30_000)
+    assert _card(client, card_id)["used_cents"] == 20_000  # 42 mil pagos, mas a aberta só tem 30 mil
 
 
 def test_payment_date_before_the_invoice_period_is_refused(client, card_with_purchases):

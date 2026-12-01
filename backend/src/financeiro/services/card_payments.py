@@ -16,6 +16,8 @@ from financeiro.schemas.cards import CardPaymentIn
 from financeiro.services.ownership import get_owned, owned
 
 NOT_CLOSED = "Esta fatura ainda não fechou."
+NOT_OPEN = "Esta fatura ainda não abriu."
+FUTURE_PAYMENT = "A data do pagamento não pode ser depois de hoje."
 BEFORE_PERIOD = "A data é anterior ao período desta fatura."
 FROM_INVOICE = "Desfaça a importação da fatura para tirar este pagamento."
 PAYMENT_EXISTS = "Este pagamento já foi registrado. Exclua o pagamento antes."
@@ -100,9 +102,12 @@ def line_payment(session: Session, line_id: int) -> CardPayment | None:
 def record_manual_payment(
     session: Session, card: CreditCard, body: CardPaymentIn, today: date
 ) -> CardPayment:
-    start, end = invoice_period(body.invoice_month, card.closing_day)
-    if today < end:
-        raise invalid("invoice_month", NOT_CLOSED)
+    """Pagamento à mão de uma fatura fechada ou da aberta (antecipação), com data até hoje."""
+    start = invoice_period(body.invoice_month, card.closing_day)[0]
+    if today < start:
+        raise invalid("invoice_month", NOT_OPEN)
+    if body.paid_on > today:
+        raise invalid("paid_on", FUTURE_PAYMENT)
     if body.paid_on < start:
         raise invalid("paid_on", BEFORE_PERIOD)
     payment = CardPayment(

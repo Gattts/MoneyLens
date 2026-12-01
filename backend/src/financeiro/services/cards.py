@@ -87,8 +87,14 @@ def _summary(
 
 
 def _used(session: Session, card: CreditCard, today: date, paid: Paid) -> int:
-    """Fatura aberta e parcelas futuras, mais o que falta pagar das faturas fechadas desde o marco."""
+    """Fatura aberta e parcelas futuras, mais o que falta pagar das faturas fechadas desde o marco.
+
+    O que já foi antecipado na fatura aberta libera o limite, até o total dela.
+    """
     used = sum_purchases(session, card.id, open_invoice_start(today, card.closing_day))
+    open_month = invoice_month_for(today, card.closing_day)
+    open_total = sum_purchases(session, card.id, *invoice_period(open_month, card.closing_day))
+    used -= min(paid.get(open_month, (0, None))[0], open_total)
     for month in tracked_closed_months(today, card.closing_day, card.due_day, card.payments_since):
         start, end = invoice_period(month, card.closing_day)
         used += max(0, sum_purchases(session, card.id, start, end) - paid.get(month, (0, None))[0])
