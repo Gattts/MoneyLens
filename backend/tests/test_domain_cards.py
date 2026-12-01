@@ -5,6 +5,7 @@ import pytest
 from financeiro.domain.cards import (
     due_date,
     effective_due_date,
+    invoice_month_due_on,
     invoice_month_for,
     invoice_period,
     invoice_status,
@@ -12,6 +13,24 @@ from financeiro.domain.cards import (
     tracked_closed_months,
 )
 from financeiro.domain.enums import InvoiceStatus
+
+
+@pytest.mark.parametrize(
+    ("day", "closing", "due", "expected"),
+    [
+        (date(2026, 12, 5), 26, 5, date(2026, 11, 1)),  # a data do contrato (sábado)
+        (date(2026, 12, 7), 26, 5, date(2026, 11, 1)),  # o dia em que o banco cobra
+        (date(2026, 12, 14), 5, 12, date(2026, 12, 1)),
+        (date(2027, 2, 1), 20, 31, date(2027, 1, 1)),  # 31/01/2027 é domingo: o banco cobra em 01/02
+    ],
+)
+def test_invoice_month_due_on(day, closing, due, expected):
+    assert invoice_month_due_on(day, closing, due) == expected
+
+
+def test_invoice_month_due_on_with_a_clamped_closing_day():
+    # Fecha dia 31 (28 em fevereiro) e vence dia 10: a fatura de fevereiro vence em 10/03.
+    assert invoice_month_due_on(date(2027, 3, 10), 31, 10) == date(2027, 2, 1)
 
 
 @pytest.mark.parametrize(

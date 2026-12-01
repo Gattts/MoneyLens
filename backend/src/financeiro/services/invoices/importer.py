@@ -6,7 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from financeiro.domain.cards import invoice_month_for
+from financeiro.domain.cards import invoice_month_due_on, invoice_period
 from financeiro.domain.enums import Kind, LineStatus, PaymentSource, SkipReason
 from financeiro.domain.invoices import ParsedInvoice, ParsedLine, credit_reasons
 from financeiro.domain.merchants import merchant_key
@@ -21,6 +21,7 @@ from financeiro.models import (
     InvoiceLine,
     Transaction,
 )
+from financeiro.services.card_payments import paid_by_month, sum_purchases
 from financeiro.services.invoices.installments import DATE_TOLERANCE, is_linked, series_parcels
 
 TEXT_LIMIT = 200
@@ -78,7 +79,8 @@ def import_invoice(session: Session, card: CreditCard, parsed: ParsedInvoice) ->
         ]
         session.add_all(lines)
         session.flush()
-        session.add_all(_payments_of_previous_invoice(session, card, lines))
+        imported = invoice_month_due_on(parsed.due_date, card.closing_day, card.due_day)
+        session.add_all(_payments_from_credits(session, card, imported, lines))
         session.commit()
     except IntegrityError:
         # Dois envios quase simultâneos da mesma fatura: a restrição única barra o segundo,
@@ -91,36 +93,51 @@ def import_invoice(session: Session, card: CreditCard, parsed: ParsedInvoice) ->
     return invoice, True
 
 
-def _payments_of_previous_invoice(
-    session: Session, card: CreditCard, lines: list[InvoiceLine]
+def _payments_from_credits(
+    session: Session, card: CreditCard, imported: date, lines: list[InvoiceLine]
 ) -> list[CardPayment]:
-    """O crédito "PAGAMENTO" desta fatura pagou a anterior do mesmo cartão (desfazer a importação o apaga).
+    """Os créditos "PAGAMENTO" da fatura `imported` viram pagamentos (desfazer a importação os apaga).
 
-    Pagamento já registrado (pelo extrato ou à mão: mesmo valor, data próxima) não é registrado de novo.
+    - Cartão de outra pessoa: o "PAGAMENTO" é da dona do cartão ao banco e nunca vira pagamento da pessoa.
+    - Pagamento já registrado (pelo extrato ou à mão: mesmo valor, data próxima) na fatura anterior ou nesta
+      não é registrado de novo.
+    - Em ordem de data, o crédito vai para a fatura anterior enquanto ela ainda tem algo a pagar (contando o
+      que esta importação já registrou) ou quando ela não tem compras no app; senão, antecipa esta fatura.
     """
+    if card.paid_by_other:
+        return []
+    previous = add_months(imported, -1)
+    purchases = sum_purchases(session, card.id, *invoice_period(previous, card.closing_day))
+    owed = purchases - paid_by_month(session, card.id).get(previous, (0, None))[0]
+    credits = sorted(
+        (line for line in lines if line.skip_reason is SkipReason.PAYMENT),
+        key=lambda line: (line.date, line.position),
+    )
     payments = []
-    for line in lines:
-        if line.skip_reason is not SkipReason.PAYMENT:
-            continue
-        month = add_months(invoice_month_for(line.date, card.closing_day), -1)
+    for line in credits:
         already = select(CardPayment.id).where(
             CardPayment.card_id == card.id,
-            CardPayment.invoice_month == month,
+            CardPayment.invoice_month.in_((previous, imported)),
             CardPayment.amount_cents == line.amount_cents,
             CardPayment.paid_on.between(line.date - DATE_TOLERANCE, line.date + DATE_TOLERANCE),
         )
-        if session.scalar(already.limit(1)) is None:
-            payments.append(
-                CardPayment(
-                    user_id=card.user_id,
-                    card_id=card.id,
-                    invoice_month=month,
-                    paid_on=line.date,
-                    amount_cents=line.amount_cents,
-                    source=PaymentSource.CARD_INVOICE,
-                    line_id=line.id,
-                )
+        if session.scalar(already.limit(1)) is not None:
+            continue
+        if purchases == 0 or owed > 0:
+            month, owed = previous, owed - line.amount_cents
+        else:
+            month = imported
+        payments.append(
+            CardPayment(
+                user_id=card.user_id,
+                card_id=card.id,
+                invoice_month=month,
+                paid_on=line.date,
+                amount_cents=line.amount_cents,
+                source=PaymentSource.CARD_INVOICE,
+                line_id=line.id,
             )
+        )
     return payments
 
 

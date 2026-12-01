@@ -42,6 +42,17 @@ def effective_due_date(invoice_month: date, closing_day: int, due_day: int) -> d
     return next_business_day(due_date(invoice_month, closing_day, due_day))
 
 
+def invoice_month_due_on(day: date, closing_day: int, due_day: int) -> date:
+    """A fatura (pelo mês em que fecha) que vence em `day`.
+
+    `day` pode ser a data do contrato ou a do dia útil seguinte, em que o banco cobra.
+    """
+    month = first_day(day) if due_day > closing_day else add_months(first_day(day), -1)
+    if due_date(month, closing_day, due_day) > day:  # o banco cobrou já no mês seguinte ao do contrato
+        month = add_months(month, -1)
+    return month
+
+
 def invoice_status(
     invoice_month: date,
     closing_day: int,

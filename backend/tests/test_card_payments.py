@@ -10,7 +10,7 @@ from financeiro.models import CardPayment, CreditCard, InvoiceLine
 from financeiro.services.card_payments import payable_invoices
 from financeiro.services.invoices.statement_importer import import_statement
 from tests.factories import create_card, create_category, create_transaction
-from tests.invoice_samples import LOJA, PAYMENT, UBER, invoice_pdf, upload
+from tests.invoice_samples import LOJA, PAYMENT, UBER, invoice_pdf, row, upload
 
 TRACKED = date(2026, 9, 1)
 
@@ -494,3 +494,62 @@ def test_statement_line_can_pay_the_invoice_open_on_its_date(client, db, user):
         {"field": "invoice_month", "message": "A data é anterior ao período desta fatura."}
     ]
     assert _register(client, line["id"], card["id"], "2026-11").status_code == 200
+
+
+NOV_12_PAYMENT = row("12 de nov. 2026", "PAGAMENTO ON LINE", "R$ 500,00", credit=True)
+NOV_27_PREPAYMENT = row("27 de nov. 2026", "PAGAMENTO ON LINE", "R$ 400,00", credit=True)
+
+
+def _inter_owing_november(client, db, **overrides) -> dict:
+    """Fecha dia 5 e vence dia 12; a compra de R$ 500,00 de 20/10 está na fatura de novembro, sem pagar."""
+    card = create_card(client, name="Inter", closing_day=5, due_day=12, **overrides)
+    category = create_category(client, name="Compras do Inter")
+    create_transaction(
+        client,
+        category["id"],
+        amount_cents=50_000,
+        date="2026-10-20",
+        payment_method="credit_card",
+        card_id=card["id"],
+    )
+    _track_from(db, card["id"], date(2026, 10, 1))
+    return card
+
+
+def _import_december(client, card_id: int, *credits: str) -> None:
+    response = upload(client, card_id, invoice_pdf(UBER, LOJA, *credits, due="12/12/2026"))
+    assert response.status_code == 201, response.text
+
+
+def _paid(client, card_id: int, month: str) -> list[tuple[int, str, str]]:
+    payments = _invoice(client, card_id, month)["payments"]
+    return [(payment["amount_cents"], payment["paid_on"], payment["source"]) for payment in payments]
+
+
+def test_inter_payment_goes_to_the_previous_invoice_while_it_still_owes(client, db):
+    card = _inter_owing_november(client, db)
+    _import_december(client, card["id"], NOV_12_PAYMENT)
+    assert _paid(client, card["id"], "2026-11") == [(50_000, "2026-11-12", "card_invoice")]
+    assert _paid(client, card["id"], "2026-12") == []
+
+
+def test_inter_credit_after_the_previous_is_covered_prepays_the_imported_invoice(client, db):
+    card = _inter_owing_november(client, db)
+    _import_december(client, card["id"], NOV_12_PAYMENT, NOV_27_PREPAYMENT)
+    assert _paid(client, card["id"], "2026-11") == [(50_000, "2026-11-12", "card_invoice")]
+    assert _paid(client, card["id"], "2026-12") == [(40_000, "2026-11-27", "card_invoice")]
+
+
+def test_inter_credit_already_registered_on_either_invoice_is_not_repeated(client, db):
+    card = _inter_owing_november(client, db)
+    _pay(db, card["id"], date(2026, 12, 1), 40_000, date(2026, 11, 27))  # a antecipação registrada à mão
+    _import_december(client, card["id"], NOV_12_PAYMENT, NOV_27_PREPAYMENT)
+    assert _paid(client, card["id"], "2026-11") == [(50_000, "2026-11-12", "card_invoice")]
+    assert _paid(client, card["id"], "2026-12") == [(40_000, "2026-11-27", "manual")]
+
+
+def test_card_paid_by_other_never_registers_the_owner_payment(client, db):
+    card = _inter_owing_november(client, db, paid_by_other=True)
+    _import_december(client, card["id"], NOV_12_PAYMENT, NOV_27_PREPAYMENT)
+    assert _paid(client, card["id"], "2026-11") == []
+    assert _paid(client, card["id"], "2026-12") == []
