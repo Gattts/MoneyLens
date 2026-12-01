@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from financeiro.errors import not_found
 from financeiro.models import (
+    AccountBalance,
     BudgetSettings,
     CardPayment,
     Category,
@@ -25,7 +26,8 @@ from financeiro.models import (
 )
 
 OwnedModel = (
-    BudgetSettings
+    AccountBalance
+    | BudgetSettings
     | CardPayment
     | Category
     | CategoryRule
