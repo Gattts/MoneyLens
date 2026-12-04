@@ -3,8 +3,13 @@ import { INVOICE_STATUS_LABELS } from '@/lib/labels'
 import { formatCents } from '@/lib/money'
 import type { InvoiceSummary } from '@/lib/types'
 
-/** "Paga em 05/11", "Paga em parte (faltam R$ 40,00)", "Vencida, sem pagamento"… */
-export function invoiceStatusText(invoice: Pick<InvoiceSummary, 'status' | 'paid_on' | 'remaining_cents'>): string {
+type StatusFields = Pick<InvoiceSummary, 'status' | 'paid_on' | 'remaining_cents'> &
+  Partial<Pick<InvoiceSummary, 'paid_cents'>>
+
+/** "Paga em 05/11", "Paga em parte (faltam R$ 40,00)", "Aberta · antecipado R$ 400,00", "Vencida, sem pagamento"… */
+export function invoiceStatusText(invoice: StatusFields): string {
+  const paid = invoice.paid_cents ?? 0
+  if (invoice.status === 'open' && paid > 0) return `Aberta · antecipado ${formatCents(paid)}`
   if (invoice.status === 'paid' && invoice.paid_on) return `Paga em ${formatDayMonth(invoice.paid_on)}`
   if (invoice.status === 'partially_paid') return `Paga em parte (faltam ${formatCents(invoice.remaining_cents)})`
   return INVOICE_STATUS_LABELS[invoice.status]

@@ -5,8 +5,15 @@ import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { api } from '@/lib/api'
-import { addMonths, formatMonthLabel, monthOf } from '@/lib/dates'
+import { addMonths, formatMonthLabel, invoiceMonthFor } from '@/lib/dates'
 import type { Card, InvoiceLine } from '@/lib/types'
+
+/** A fatura aberta na data da linha e as duas anteriores, pelo fechamento do cartão; a última fechada vem marcada. */
+function invoiceOptions(line: InvoiceLine, card: Card | undefined): { months: string[]; lastClosed: string } {
+  if (!card) return { months: [], lastClosed: '' }
+  const open = invoiceMonthFor(line.date, card.closing_day)
+  return { months: [addMonths(open, -2), addMonths(open, -1), open], lastClosed: addMonths(open, -1) }
+}
 
 /** Linha do extrato que parece pagamento de fatura: registrar (na sugerida ou na escolhida) ou devolver. */
 export function CardPaymentActions({
@@ -19,10 +26,12 @@ export function CardPaymentActions({
   onChanged: () => void
 }) {
   const suggestion = line.payment_suggestion
-  const months = [addMonths(monthOf(line.date), -1), monthOf(line.date)]
   const [cardId, setCardId] = useState('')
-  const [month, setMonth] = useState(months[0])
+  const [chosenMonth, setChosenMonth] = useState('')
   const acting = useSingleFlight()
+  const card = cards.find((item) => String(item.id) === cardId)
+  const { months, lastClosed } = invoiceOptions(line, card)
+  const month = months.includes(chosenMonth) ? chosenMonth : lastClosed
 
   function act(request: () => Promise<unknown>) {
     void acting.run(async () => {
@@ -42,6 +51,11 @@ export function CardPaymentActions({
     act(() => api.invoiceLines.registerPayment(line.id, body))
   }
 
+  function chooseCard(next: string) {
+    setCardId(next)
+    setChosenMonth('') // outro cartão, outro fechamento: volta para a última fatura fechada dele
+  }
+
   return (
     <span className="flex flex-wrap items-center gap-2">
       {!suggestion && (
@@ -49,18 +63,24 @@ export function CardPaymentActions({
           <NativeSelect
             aria-label="Cartão do pagamento"
             value={cardId}
-            onChange={(event) => setCardId(event.target.value)}
+            onChange={(event) => chooseCard(event.target.value)}
           >
             <NativeSelectOption value="">Cartão…</NativeSelectOption>
             {cards
-              .filter((card) => !card.archived)
-              .map((card) => (
-                <NativeSelectOption key={card.id} value={String(card.id)}>
-                  {card.name}
+              .filter((item) => !item.archived)
+              .map((item) => (
+                <NativeSelectOption key={item.id} value={String(item.id)}>
+                  {item.name}
                 </NativeSelectOption>
               ))}
           </NativeSelect>
-          <NativeSelect aria-label="Fatura paga" value={month} onChange={(event) => setMonth(event.target.value)}>
+          <NativeSelect
+            aria-label="Fatura paga"
+            value={month}
+            disabled={!card}
+            onChange={(event) => setChosenMonth(event.target.value)}
+          >
+            {months.length === 0 && <NativeSelectOption value="">Fatura…</NativeSelectOption>}
             {months.map((option) => (
               <NativeSelectOption key={option} value={option}>
                 Fatura de {formatMonthLabel(option)}

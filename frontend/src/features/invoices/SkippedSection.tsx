@@ -23,6 +23,8 @@ function reasonText(line: InvoiceLine): string | null {
       ? 'Pagamento da fatura anterior (registrado)'
       : 'Pagamento de fatura (registrado)'
   }
+  // O valor bate com um pagamento de fatura feito à mão (a parte mandada à dona do cartão, por exemplo).
+  if (line.manual_payment) return 'Já registrado à mão'
   if (line.skip_reason === 'card_payment') {
     const suggestion = line.payment_suggestion
     return suggestion

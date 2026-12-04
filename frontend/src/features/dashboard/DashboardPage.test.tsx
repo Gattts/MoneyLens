@@ -140,6 +140,26 @@ describe('DashboardPage, card de cartões', () => {
     )
   })
 
+  it('a fatura aberta antecipada mostra o antecipado', async () => {
+    const month = currentMonth()
+    const open = {
+      ...CARD.current_invoice,
+      month,
+      closing_date: `${month}-29`,
+      due_date: `${addMonths(month, 1)}-05`,
+      total_cents: 40_000,
+      paid_cents: 40_000,
+      remaining_cents: 0,
+    }
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, closing_day: 29, due_day: 5, current_invoice: open }])
+    vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, month: addMonths(month, -1) })
+    renderAt(`/?mes=${month}`)
+    const line = await within(await cardsSection()).findByText(/Aberta agora/)
+    expect(plain(line.textContent)).toBe(
+      `Aberta agora: R$ 400,00 · antecipado R$ 400,00 · fecha 29/${month.slice(5)} · vence 05/${addMonths(month, 1).slice(5)}`,
+    )
+  })
+
   it('sem a linha extra quando a fatura que vence no mês já é a aberta', async () => {
     const month = currentMonth()
     vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, current_invoice: { ...CARD.current_invoice, month } }])

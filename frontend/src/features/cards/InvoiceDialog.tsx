@@ -19,7 +19,8 @@ import type { Card, CardPayment, Invoice, InvoiceStatus } from '@/lib/types'
 import { invoiceStatusText } from './invoice-status'
 import { PaymentForm } from './PaymentForm'
 
-const PAYABLE: InvoiceStatus[] = ['closed', 'overdue', 'partially_paid']
+// A fatura aberta também recebe pagamento: é a antecipação (a parte mandada à dona do cartão, por exemplo).
+const PAYABLE: InvoiceStatus[] = ['open', 'closed', 'overdue', 'partially_paid']
 
 function PaymentsSection({ cardId, invoice }: { cardId: number; invoice: Invoice }) {
   const refresh = useRefreshData()
@@ -73,7 +74,7 @@ function PaymentsSection({ cardId, invoice }: { cardId: number; invoice: Invoice
           />
         ) : (
           <Button variant="outline" size="sm" className="self-start" onClick={() => setPaying(true)}>
-            Marcar como paga
+            {invoice.status === 'open' ? 'Antecipar pagamento' : 'Marcar como paga'}
           </Button>
         ))}
     </div>

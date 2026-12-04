@@ -117,10 +117,21 @@ describe('InvoiceDialog, pagamentos', () => {
     expect(api.cardPayments.remove).toHaveBeenCalledWith(1)
   })
 
-  it.each(['open', 'paid_before_tracking'] as const)('fatura %s não oferece marcar como paga', async (status) => {
-    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ status }))
+  it('paid_before_tracking não oferece pagamento', async () => {
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ status: 'paid_before_tracking' }))
     renderDialog()
     expect(await screen.findByText('Total')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Marcar como paga' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Antecipar pagamento' })).not.toBeInTheDocument()
+  })
+
+  it('fatura aberta oferece Antecipar pagamento com o que falta', async () => {
+    const open = { status: 'open', total_cents: 40_000, paid_cents: 10_000, remaining_cents: 30_000 } as const
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice(open))
+    const user = renderDialog()
+    expect(screen.queryByRole('button', { name: 'Marcar como paga' })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Antecipar pagamento' }))
+    expect(screen.getByLabelText('Valor pago')).toHaveValue('300,00')
+    expect(screen.getByLabelText('Data do pagamento')).toHaveAttribute('max', todayIso())
   })
 })

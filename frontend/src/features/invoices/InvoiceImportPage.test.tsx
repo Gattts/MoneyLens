@@ -148,7 +148,7 @@ describe('SkippedSection no extrato', () => {
 })
 
 describe('SkippedSection, pagamento de fatura', () => {
-  const CARDS = [{ id: 3, name: 'Inter', archived: false }] as Card[]
+  const CARDS = [{ id: 3, name: 'Inter', archived: false, closing_day: 20 }] as Card[]
   const suggestion = { card_id: 3, card_name: 'Inter', invoice_month: '2026-10', due_date: '2026-11-07' }
 
   it('com sugestão: registra o pagamento na fatura sugerida ou devolve a linha', async () => {
@@ -197,6 +197,17 @@ describe('SkippedSection, pagamento de fatura', () => {
     expect(screen.getByText('Pagamento de fatura (registrado)')).toBeInTheDocument()
     expect(screen.getByText('Pagamento da fatura anterior (registrado)')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('linha com o valor de um pagamento feito à mão aparece como já registrada', async () => {
+    const user = userEvent.setup()
+    const lines = [
+      line({ id: 8, status: 'skipped', skip_reason: 'card_payment', manual_payment: true }),
+      line({ id: 9, status: 'skipped', skip_reason: 'duplicate', manual_payment: true }),
+    ]
+    render(<SkippedSection lines={lines} cards={CARDS} onChanged={vi.fn()} />)
+    await user.click(screen.getByText('Fora da importação (2)'))
+    expect(screen.getAllByText('Já registrado à mão')).toHaveLength(2)
   })
 })
 

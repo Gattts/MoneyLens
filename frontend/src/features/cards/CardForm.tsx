@@ -16,6 +16,7 @@ const schema = z.object({
   limit: moneyField({ emptyMessage: 'Informe o limite (pode ser 0).', allowZero: true }),
   closing_day: day,
   due_day: day,
+  paid_by_other: z.boolean(),
 })
 type Values = z.infer<typeof schema>
 
@@ -34,8 +35,9 @@ export function CardForm({ initial, onSubmit, onCancel }: CardFormProps) {
           limit: centsToInput(initial.limit_cents),
           closing_day: String(initial.closing_day),
           due_day: String(initial.due_day),
+          paid_by_other: initial.paid_by_other,
         }
-      : { name: '', limit: '', closing_day: '', due_day: '' },
+      : { name: '', limit: '', closing_day: '', due_day: '', paid_by_other: false },
   })
   const { errors, isSubmitting } = formState
 
@@ -47,6 +49,7 @@ export function CardForm({ initial, onSubmit, onCancel }: CardFormProps) {
         closing_day: Number(values.closing_day),
         due_day: Number(values.due_day),
         archived: initial?.archived ?? false,
+        paid_by_other: values.paid_by_other,
       })
     } catch (error) {
       showServerErrors(error, setError, { limit_cents: 'limit' }, Object.keys(schema.shape))
@@ -104,6 +107,20 @@ export function CardForm({ initial, onSubmit, onCancel }: CardFormProps) {
               max={31}
             />
           </FieldRow>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4"
+              aria-describedby="paid_by_other-help"
+              {...register('paid_by_other')}
+            />
+            A fatura é de outra pessoa; eu mando a minha parte
+          </label>
+          <p id="paid_by_other-help" className="pl-6 text-xs text-muted-foreground">
+            Lance só as suas compras. O pagamento da fatura ao banco não conta como seu.
+          </p>
         </div>
       </FieldGroup>
       <FormActions submitting={isSubmitting} onCancel={onCancel} />

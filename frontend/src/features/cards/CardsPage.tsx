@@ -39,6 +39,7 @@ function toInput(card: CreditCard): CardInput {
     closing_day: card.closing_day,
     due_day: card.due_day,
     archived: card.archived,
+    paid_by_other: card.paid_by_other,
   }
 }
 

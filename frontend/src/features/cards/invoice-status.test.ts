@@ -14,6 +14,11 @@ describe('invoiceStatusText', () => {
     [{ status: 'paid_before_tracking', paid_on: null, remaining_cents: 100 }, 'Paga (antes do registro)'],
     [{ status: 'closed', paid_on: null, remaining_cents: 100 }, 'Fechada'],
     [{ status: 'open', paid_on: null, remaining_cents: 100 }, 'Aberta'],
+    [{ status: 'open', paid_on: null, remaining_cents: 100, paid_cents: 0 }, 'Aberta'],
+    [
+      { status: 'open', paid_on: '2026-11-27', remaining_cents: 0, paid_cents: 40_000 },
+      'Aberta · antecipado R$ 400,00',
+    ],
     [{ status: 'future', paid_on: null, remaining_cents: 0 }, 'Futura'],
   ] as const)('%o → %s', (invoice, expected) => {
     expect(plain(invoiceStatusText(invoice))).toBe(expected)

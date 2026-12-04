@@ -278,8 +278,9 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
       />
       {showOpen && (
         <p className="text-xs text-muted-foreground">
-          Aberta agora: {formatCents(open.total_cents)} · fecha {formatDayMonth(open.closing_date)} · vence{' '}
-          {formatDayMonth(open.due_date)}
+          Aberta agora: {formatCents(open.total_cents)}
+          {open.paid_cents > 0 && ` · antecipado ${formatCents(open.paid_cents)}`} · fecha{' '}
+          {formatDayMonth(open.closing_date)} · vence {formatDayMonth(open.due_date)}
         </p>
       )}
     </div>

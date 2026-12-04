@@ -2,6 +2,8 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
+import type { Card } from '@/lib/types'
+
 import { CardForm } from './CardForm'
 
 describe('CardForm', () => {
@@ -34,6 +36,26 @@ describe('CardForm', () => {
       closing_day: 29,
       due_day: 7,
       archived: false,
+      paid_by_other: false,
     })
+  })
+
+  it('marca o cartão cuja fatura é de outra pessoa', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    render(<CardForm onSubmit={onSubmit} onCancel={vi.fn()} />)
+    await user.type(screen.getByLabelText('Nome do cartão'), 'PicPay')
+    await user.type(screen.getByLabelText('Limite'), '1.000')
+    await user.type(screen.getByLabelText('Dia do fechamento'), '26')
+    await user.type(screen.getByLabelText('Dia do vencimento'), '5')
+    await user.click(screen.getByLabelText('A fatura é de outra pessoa; eu mando a minha parte'))
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: 'PicPay', paid_by_other: true }))
+  })
+
+  it('um cartão de outra pessoa abre com a opção marcada', () => {
+    const card = { name: 'PicPay', limit_cents: 0, closing_day: 26, due_day: 5, paid_by_other: true } as Card
+    render(<CardForm initial={card} onSubmit={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.getByLabelText('A fatura é de outra pessoa; eu mando a minha parte')).toBeChecked()
   })
 })

@@ -63,7 +63,13 @@ export function PaymentForm({
       <FormError message={errors.form} />
       <div className="grid gap-3 sm:grid-cols-2">
         <FieldRow id="payment-date" label="Data do pagamento" error={errors.paid_on}>
-          <Input id="payment-date" type="date" value={paidOn} onChange={(event) => setPaidOn(event.target.value)} />
+          <Input
+            id="payment-date"
+            type="date"
+            max={todayIso()}
+            value={paidOn}
+            onChange={(event) => setPaidOn(event.target.value)}
+          />
         </FieldRow>
         <FieldRow id="payment-amount" label="Valor pago" error={errors.amount_cents}>
           <Input

@@ -7,6 +7,7 @@ import {
   formatMonthInput,
   formatMonthLabel,
   formatMonthShort,
+  invoiceMonthFor,
   monthOf,
   parseMonthInput,
   todayIso,
@@ -65,5 +66,18 @@ describe('formatação', () => {
   it('abrevia o mês sem ponto final, aceitando mês ou data', () => {
     expect(formatMonthShort('2026-10')).toBe('out/2026')
     expect(formatMonthShort('2027-06-30')).toBe('jun/2027')
+  })
+})
+
+describe('invoiceMonthFor', () => {
+  it('a compra do dia do fechamento em diante vai para a fatura seguinte', () => {
+    expect(invoiceMonthFor('2026-10-26', 20)).toBe('2026-11')
+    expect(invoiceMonthFor('2026-10-20', 20)).toBe('2026-11')
+    expect(invoiceMonthFor('2026-10-19', 20)).toBe('2026-10')
+  })
+
+  it('invoiceMonthFor limita o fechamento ao fim de fevereiro', () => {
+    expect(invoiceMonthFor('2027-02-28', 31)).toBe('2027-03')
+    expect(invoiceMonthFor('2027-02-27', 31)).toBe('2027-02')
   })
 })
