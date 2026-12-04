@@ -19,7 +19,8 @@ interface StatCardProps {
   title: string
   cents: number
   hint?: ReactNode
-  tone?: 'income' | 'expense' | 'savings' | 'neutral'
+  /** `danger`: o valor sai em vermelho mesmo sem sinal (ex.: "Vai faltar R$ 150,00"). */
+  tone?: 'income' | 'expense' | 'savings' | 'neutral' | 'danger'
 }
 
 export function StatCard({ title, cents, hint, tone = 'neutral' }: StatCardProps) {
@@ -28,6 +29,7 @@ export function StatCard({ title, cents, hint, tone = 'neutral' }: StatCardProps
     expense: 'text-foreground',
     savings: 'text-savings',
     neutral: cents < 0 ? 'text-destructive' : 'text-foreground',
+    danger: 'text-destructive',
   }[tone]
   return (
     <Card>

@@ -25,6 +25,13 @@ export function addMonths(month: string, count: number): string {
   return `${Math.floor(index / 12)}-${pad((index % 12) + 1)}`
 }
 
+/** A data `days` dias depois de `iso` (negativo volta), sem passar pelo fuso. */
+export function addDays(iso: string, days: number): string {
+  const [year, month, day] = iso.split('-').map(Number)
+  const moved = new Date(Date.UTC(year, month - 1, day + days))
+  return `${moved.getUTCFullYear()}-${pad(moved.getUTCMonth() + 1)}-${pad(moved.getUTCDate())}`
+}
+
 /**
  * A fatura (pelo mês em que fecha) de uma data: do dia do fechamento em diante, a seguinte. O fechamento fica
  * limitado ao fim do mês (dia 31 fecha em 28 em fevereiro), como no backend.

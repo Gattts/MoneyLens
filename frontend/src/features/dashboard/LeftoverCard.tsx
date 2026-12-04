@@ -1,0 +1,138 @@
+import { useState } from 'react'
+
+import { SectionCard } from '@/components/page'
+import { LoadingBlock } from '@/components/query-state'
+import { Button } from '@/components/ui/button'
+import { InvoiceDialog } from '@/features/cards/InvoiceDialog'
+import { formatDayMonth } from '@/lib/dates'
+import { formatCents } from '@/lib/money'
+import { useCards, useLeftover } from '@/lib/queries'
+import type { Card, LeftoverItem } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+import { BalanceDialog } from './BalanceDialog'
+import {
+  VISIBLE_ROWS,
+  cycleTitle,
+  footerText,
+  isOverdueInvoice,
+  itemDetail,
+  itemName,
+  negativeText,
+  nothingText,
+  outflowText,
+  staleText,
+} from './leftover-labels'
+
+const DAILY_SPENDING_NOTE = 'Não conta o gasto do dia a dia que ainda vai acontecer (mercado, transporte, comida).'
+
+/** Quanto vai sobrar até a véspera do próximo salário: o saldo de hoje e o que ainda sai e entra até lá. */
+export function LeftoverCard() {
+  const leftover = useLeftover()
+  const cards = useCards()
+  const [editing, setEditing] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const [paying, setPaying] = useState<{ card: Card; month: string } | null>(null)
+
+  if (leftover.isError) {
+    return (
+      <SectionCard title="Até o próximo salário">
+        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void leftover.refetch()}>
+          Não deu para calcular. Tentar de novo
+        </Button>
+      </SectionCard>
+    )
+  }
+  if (leftover.isPending) {
+    return (
+      <SectionCard title="Até o próximo salário">
+        <LoadingBlock rows={3} />
+      </SectionCard>
+    )
+  }
+
+  const data = leftover.data
+  const items = expanded ? data.items : data.items.slice(0, VISIBLE_ROWS)
+  const hidden = data.items.length - items.length
+  const stale = staleText(data)
+  const negative = negativeText(data)
+
+  function payButton(item: LeftoverItem) {
+    const card = cards.data?.find((candidate) => candidate.id === item.card_id)
+    if (!isOverdueInvoice(item) || !card || !item.invoice_month) return null
+    const month = item.invoice_month
+    return (
+      <Button size="sm" variant="outline" className="self-start" onClick={() => setPaying({ card, month })}>
+        Marcar como paga
+      </Button>
+    )
+  }
+
+  return (
+    <SectionCard
+      title={cycleTitle(data)}
+      action={
+        <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+          {data.balance ? 'Atualizar saldo' : 'Informar saldo'}
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-3 text-sm">
+        {data.balance && data.today_cents !== null ? (
+          <p>
+            Saldo de hoje:{' '}
+            <span className={cn('font-medium tabular-nums', data.today_cents < 0 && 'text-destructive')}>
+              {formatCents(data.today_cents)}
+            </span>{' '}
+            · a partir do saldo de {formatDayMonth(data.balance.as_of)}
+          </p>
+        ) : (
+          <p className="text-muted-foreground">Informe quanto tem na conta para ver quanto sobra.</p>
+        )}
+        {stale && <p className="rounded-md bg-wants/15 p-2 text-xs">{stale}</p>}
+        {data.items.length === 0 ? (
+          <p className="text-muted-foreground">{nothingText(data)}</p>
+        ) : (
+          <>
+            {!data.balance && <p>{outflowText(data)}</p>}
+            <ul className="flex flex-col gap-2">
+              {items.map((item, index) => {
+                const detail = itemDetail(item)
+                const after = item.balance_after_cents
+                return (
+                  <li key={`${item.date}-${item.kind}-${item.name}-${index}`} className="flex flex-col gap-1">
+                    <span className="tabular-nums">
+                      {formatDayMonth(item.date)} · {itemName(item)} · {formatCents(item.amount_cents)}
+                      {after !== null && (
+                        <>
+                          {' · '}
+                          <span className={cn(after < 0 && 'text-destructive')}>fica {formatCents(after)}</span>
+                        </>
+                      )}
+                    </span>
+                    {detail && <span className="text-xs text-muted-foreground">{detail}</span>}
+                    {payButton(item)}
+                  </li>
+                )
+              })}
+            </ul>
+            {hidden > 0 && (
+              <Button variant="link" size="sm" className="h-auto self-start p-0" onClick={() => setExpanded(true)}>
+                Ver mais {hidden}
+              </Button>
+            )}
+          </>
+        )}
+        {data.balance && (
+          <div className="flex flex-col gap-0.5 border-t pt-3">
+            <p className={cn('font-medium', (data.end_cents ?? 0) < 0 && 'text-destructive')}>{footerText(data)}</p>
+            {negative && <p className="text-destructive">{negative}</p>}
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">{DAILY_SPENDING_NOTE}</p>
+      </div>
+      {editing && <BalanceDialog leftover={data} onClose={() => setEditing(false)} />}
+      {paying && <InvoiceDialog card={paying.card} month={paying.month} onClose={() => setPaying(null)} />}
+    </SectionCard>
+  )
+}

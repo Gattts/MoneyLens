@@ -10,6 +10,7 @@ import { forecast } from '../forecast/test-data'
 import { addMonths, currentMonth } from '@/lib/dates'
 
 import { DashboardPage } from './DashboardPage'
+import { leftover, withoutBalance } from './test-data'
 
 // formatCents separa "R$" do valor com espaço não separável.
 const plain = (text: string | null) => (text ?? '').replace(/\u00a0/g, ' ')
@@ -21,6 +22,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     api: {
       ...original.api,
       summary: { ...original.api.summary, month: vi.fn() },
+      leftover: { get: vi.fn() },
       cards: { ...original.api.cards, list: vi.fn(), invoice: vi.fn() },
       invoices: { ...original.api.invoices, list: vi.fn() },
       forecast: { month: vi.fn(), models: vi.fn() },
@@ -81,6 +83,11 @@ const AUGUST_DUE: Invoice = {
   transactions: [],
   payments: [],
 }
+
+// Por padrão, sem saldo informado: o 4º número fica como "Resultado do mês".
+beforeEach(() => {
+  vi.mocked(api.leftover.get).mockReset().mockResolvedValue(withoutBalance())
+})
 
 function renderAt(path: string) {
   render(
@@ -221,6 +228,73 @@ describe('DashboardPage, para onde foi o dinheiro', () => {
     const section = title.closest<HTMLElement>('[data-slot="card"]')!
     expect(await within(section).findByText('Categoria 11')).toBeInTheDocument()
     expect(within(section).getAllByText(/^Categoria \d+$/)).toHaveLength(11)
+  })
+})
+
+describe('DashboardPage, quanto vai sobrar', () => {
+  beforeEach(() => {
+    vi.mocked(api.summary.month)
+      .mockReset()
+      .mockResolvedValue({ ...SUMMARY, balance_cents: 123_400, realized_balance_cents: 50_000 })
+    vi.mocked(api.cards.list).mockReset().mockResolvedValue([])
+    vi.mocked(api.invoices.list).mockReset().mockResolvedValue({ imports: [], standby_count: 0, standby_cents: 0 })
+  })
+
+  async function statCard(title: string) {
+    const label = await screen.findByText(title, { selector: '[data-slot="card-description"]' })
+    return label.closest<HTMLElement>('[data-slot="card"]')!
+  }
+
+  it('com saldo mostra Vai sobrar até 24/12 e o resultado do mês', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ end_cents: 5_000, first_negative: null }))
+    renderAt(`/?mes=${currentMonth()}`)
+    const card = await statCard('Vai sobrar até 24/12')
+    expect(within(card).getByText('R$ 50,00')).toBeInTheDocument()
+    expect(plain(within(card).getByText(/^Resultado do mês/).textContent)).toBe('Resultado do mês: R$ 1.234,00')
+  })
+
+  it('fim negativo mostra Vai faltar até 24/12 em vermelho', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover())
+    renderAt(`/?mes=${currentMonth()}`)
+    const card = await statCard('Vai faltar até 24/12')
+    expect(within(card).getByText('R$ 150,00')).toHaveClass('text-destructive')
+  })
+
+  it('negativo no meio do caminho', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ end_cents: 5_000 }))
+    renderAt(`/?mes=${currentMonth()}`)
+    const card = await statCard('Vai sobrar até 24/12')
+    expect(within(card).getByText('Fica negativo em 10/12')).toHaveClass('text-destructive')
+  })
+
+  it('saldo de hoje negativo', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ today_cents: -2_000, end_cents: -2_000 }))
+    renderAt(`/?mes=${currentMonth()}`)
+    const card = await statCard('Vai faltar até 24/12')
+    expect(within(card).getByText('Já está negativo')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['sem saldo', () => vi.mocked(api.leftover.get).mockResolvedValue(withoutBalance()), currentMonth()],
+    ['carregando', () => vi.mocked(api.leftover.get).mockReturnValue(new Promise(() => {})), currentMonth()],
+    ['com erro', () => vi.mocked(api.leftover.get).mockRejectedValue(new Error('falhou')), currentMonth()],
+    ['em outro mês', () => vi.mocked(api.leftover.get).mockResolvedValue(leftover()), '2026-08'],
+  ])('%s mostra Resultado do mês', async (_, arrange, month) => {
+    arrange()
+    renderAt(`/?mes=${month}`)
+    const card = await statCard('Resultado do mês')
+    expect(plain(within(card).getByText(/^Realizado até agora/).textContent)).toBe('Realizado até agora: R$ 500,00')
+  })
+
+  it('o card fica acima de Fixas a confirmar, só no mês atual', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover())
+    renderAt(`/?mes=${currentMonth()}`)
+    await screen.findByText('Saldo de hoje', { exact: false })
+    const column = document.querySelector<HTMLElement>('[data-dashboard-column]')!
+    const titles = within(column)
+      .getAllByText(/^(Até o próximo salário|Fixas a confirmar)$/, { selector: '[data-slot="card-title"]' })
+      .map((title) => title.textContent)
+    expect(titles).toEqual(['Até o próximo salário', 'Fixas a confirmar'])
   })
 })
 

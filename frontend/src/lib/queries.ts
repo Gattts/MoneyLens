@@ -25,6 +25,7 @@ export const keys = {
   limitSuggestion: (categoryId: number | null) => ['limits', 'suggestion', categoryId] as const,
   alerts: ['alerts'] as const,
   notices: ['notices'] as const,
+  leftover: ['leftover'] as const,
 }
 
 export const useMe = () =>
@@ -55,6 +56,7 @@ export const useLimitSuggestion = (categoryId: number | null) =>
   })
 export const useAlerts = () => useQuery({ queryKey: keys.alerts, queryFn: api.alerts.list })
 export const useNotices = () => useQuery({ queryKey: keys.notices, queryFn: api.notices.list })
+export const useLeftover = (enabled = true) => useQuery({ queryKey: keys.leftover, queryFn: api.leftover.get, enabled })
 export const useForecastModels = () => useQuery({ queryKey: keys.forecastModels, queryFn: api.forecast.models })
 
 export const useInvoice = (cardId: number, month: string | undefined) =>

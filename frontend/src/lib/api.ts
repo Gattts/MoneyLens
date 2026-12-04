@@ -1,4 +1,5 @@
 import type {
+  AccountBalanceInput,
   ActivateInput,
   AdminUser,
   BudgetSettings,
@@ -11,6 +12,7 @@ import type {
   CategoryRuleInput,
   Forecast,
   ForecastModelInfo,
+  Leftover,
   LimitAlerts,
   Notices,
   LimitInput,
@@ -215,6 +217,12 @@ export const api = {
   forecast: {
     month: () => get<Forecast>('/forecast'),
     models: () => get<ForecastModelInfo[]>('/forecast/models'),
+  },
+  leftover: {
+    get: () => get<Leftover>('/leftover'),
+  },
+  accountBalance: {
+    save: (body: AccountBalanceInput) => post<Leftover>('/account-balance', body),
   },
   summary: {
     month: (month: string) => get<MonthSummary>('/summary/month', { month }),

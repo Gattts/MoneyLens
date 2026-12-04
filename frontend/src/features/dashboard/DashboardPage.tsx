@@ -19,9 +19,12 @@ import { api } from '@/lib/api'
 import { addMonths, currentMonth, formatDate, formatDayMonth, formatMonthShort, monthOf } from '@/lib/dates'
 import { BUCKET_LABELS, THERMOMETER_LABELS } from '@/lib/labels'
 import { formatCents } from '@/lib/money'
-import { useCards, useInvoice, useInvoiceImports, useMonthSummary, useRefreshData } from '@/lib/queries'
+import { useCards, useInvoice, useInvoiceImports, useLeftover, useMonthSummary, useRefreshData } from '@/lib/queries'
 import type { Card, MonthSummary, PendingOccurrence, Thermometer } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
+import { LeftoverCard } from './LeftoverCard'
+import { leftoverStat } from './leftover-labels'
 
 const THERMOMETER_STYLES: Record<Thermometer['status'], string> = {
   no_data: 'bg-muted text-muted-foreground',
@@ -41,9 +44,16 @@ function pendingHint(pendingCents: number, reason: string) {
   return pendingCents > 0 ? `${formatCents(pendingCents)} ainda previsto (${reason})` : 'Tudo confirmado'
 }
 
-function Overview({ summary }: { summary: MonthSummary }) {
+function Overview({ summary, month }: { summary: MonthSummary; month: string }) {
   const spending = summary.needs.total_cents + summary.wants.total_cents
   const spendingPending = summary.needs.pending_cents + summary.wants.pending_cents
+  // No mês atual, com saldo informado, o 4º número diz quanto vai sobrar até a véspera do salário.
+  const leftover = useLeftover(month === currentMonth())
+  const stat = leftoverStat(
+    month === currentMonth() ? leftover.data : undefined,
+    summary.balance_cents,
+    summary.realized_balance_cents,
+  )
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
@@ -65,9 +75,10 @@ function Overview({ summary }: { summary: MonthSummary }) {
         hint={pendingHint(summary.savings.pending_cents, 'fixas a confirmar')}
       />
       <StatCard
-        title="Saldo previsto"
-        cents={summary.balance_cents}
-        hint={`Realizado até agora: ${formatCents(summary.realized_balance_cents)}`}
+        title={stat.title}
+        cents={stat.cents}
+        tone={stat.tone}
+        hint={<span className={cn(stat.hintDanger && 'text-destructive')}>{stat.hint}</span>}
       />
     </div>
   )
@@ -357,7 +368,7 @@ export function DashboardPage() {
         <LoadingBlock rows={6} />
       ) : (
         <>
-          <Overview summary={summary.data} />
+          <Overview summary={summary.data} month={month} />
           <StandbyNotice />
           {/* Duas colunas independentes: cada card cola no de cima, sem buraco quando as alturas diferem. */}
           <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
@@ -366,6 +377,7 @@ export function DashboardPage() {
               <CategoriesSection summary={summary.data} />
             </div>
             <div data-dashboard-column className="flex flex-col gap-4">
+              {month === currentMonth() && <LeftoverCard />}
               <PendingSection month={month} pending={summary.data.pending} />
               {month === currentMonth() && <ForecastCard />}
               <CardsSection month={month} />
