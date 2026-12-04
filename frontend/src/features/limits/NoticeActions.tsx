@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { XIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -133,6 +134,28 @@ export function NoticeActions({ notice, onAction }: { notice: Notice; onAction: 
         </Actions>
       )
     }
+    case 'leftover_short':
+    case 'leftover_low':
+      // Fechar silencia o aviso até o próximo salário: no ciclo seguinte, ele pode voltar.
+      return (
+        <Actions>
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/" onClick={() => onAction({ type: 'leave' })}>
+              Ver no Painel
+            </Link>
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="ml-auto"
+            aria-label="Fechar aviso"
+            disabled={flight.pending}
+            onClick={close}
+          >
+            <XIcon />
+          </Button>
+        </Actions>
+      )
     default:
       return null
   }

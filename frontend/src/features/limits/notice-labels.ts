@@ -2,17 +2,43 @@ import { daysUntil, formatDayMonth, formatMonthAbbr, todayIso } from '@/lib/date
 import { formatCents } from '@/lib/money'
 import type { Notice, NoticeKind } from '@/lib/types'
 
-/** Lembretes que também entram no aviso do topo do Painel e no aviso rápido (os de 1 a 2 dias ficam só no sino). */
+/**
+ * Avisos que também entram no aviso do topo do Painel e no aviso rápido. Os lembretes de 1 a 2 dias e o "Vai sobrar
+ * pouco" ficam só no sino.
+ */
 export const HIGHLIGHTED_KINDS: NoticeKind[] = [
   'invoice_due_today',
   'invoice_overdue',
   'recurring_due_today',
   'recurring_overdue',
+  'leftover_short',
 ]
 
 /** "amanhã" ou "em 2 dias": o servidor já decidiu que faltam 1 ou 2 dias; aqui só se escolhe a palavra. */
 function soon(dueDate: string, today: string): string {
   return daysUntil(dueDate, today) >= 2 ? 'em 2 dias' : 'amanhã'
+}
+
+/** "Vai faltar dinheiro": o primeiro dia em que o saldo fica negativo e o que levou a isso. */
+function shortMessage(data: Notice['data'], today: string): string {
+  const day = data.negative_on ?? today
+  const when = day === today ? 'hoje' : `em ${formatDayMonth(day)}`
+  const balance = formatCents(data.balance_cents ?? 0)
+  const card = data.card_name ?? ''
+  const invoice = `${data.paid_by_other ? 'sua parte da fatura' : 'fatura'} do ${card}`
+  switch (data.item_kind) {
+    case 'balance':
+      return `Vai faltar dinheiro ${when}: o saldo já está em ${balance}`
+    case 'invoice': {
+      if (!data.overdue) return `Vai faltar dinheiro ${when}: depois da ${invoice}, o saldo fica em ${balance}`
+      const due = formatDayMonth(data.due_date ?? day)
+      return `Vai faltar dinheiro ${when}: a ${invoice} que venceu em ${due} está sem pagamento registrado, e o saldo fica em ${balance}`
+    }
+    case 'payment':
+      return `Vai faltar dinheiro ${when}: depois do pagamento da fatura do ${card}, o saldo fica em ${balance}`
+    default:
+      return `Vai faltar dinheiro ${when}: depois de ${data.description ?? ''}, o saldo fica em ${balance}`
+  }
 }
 
 /** O texto de um aviso, como aparece no sino, no Painel e no aviso rápido. */
@@ -54,5 +80,9 @@ export function noticeMessage(notice: Notice, today = todayIso()): string {
       const [first, second, third] = (data.months ?? []).map(formatMonthAbbr)
       return `${description} aparece todo mês: ${amount} em ${first}, ${second} e ${third}. Virar fixa?`
     }
+    case 'leftover_short':
+      return shortMessage(data, today)
+    case 'leftover_low':
+      return `Vai sobrar pouco até ${formatDayMonth(data.horizon ?? today)}: ${amount}`
   }
 }

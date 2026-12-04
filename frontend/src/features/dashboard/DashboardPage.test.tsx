@@ -50,6 +50,7 @@ const CARD: Card = {
   closing_day: 5,
   due_day: 12,
   archived: false,
+  paid_by_other: false,
   has_invoice_password: false,
   used_cents: 120_000,
   available_cents: 380_000,

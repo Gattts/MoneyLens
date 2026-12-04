@@ -438,6 +438,46 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/leftover': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Leftover
+     * @description O saldo de hoje e o que ainda sai e entra até a véspera do próximo salário.
+     */
+    get: operations['get_leftover_api_leftover_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/account-balance': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Save Balance
+     * @description Informa o saldo em conta de um dia; vale o último informado. Devolve a projeção nova.
+     */
+    post: operations['save_balance_api_account_balance_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/limits': {
     parameters: {
       query?: never
@@ -821,6 +861,16 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /** AccountBalanceIn */
+    AccountBalanceIn: {
+      /** Amount Cents */
+      amount_cents: number
+      /**
+       * As Of
+       * Format: date
+       */
+      as_of: string
+    }
     /** ActivateIn */
     ActivateIn: {
       /** Username */
@@ -868,6 +918,18 @@ export interface components {
     AlertsReadIn: {
       /** Ids */
       ids?: number[] | null
+    }
+    /** BalanceOut */
+    BalanceOut: {
+      /** Amount Cents */
+      amount_cents: number
+      /**
+       * As Of
+       * Format: date
+       */
+      as_of: string
+      /** Stale */
+      stale: boolean
     }
     /** Body_upload_invoice_api_invoice_imports_post */
     Body_upload_invoice_api_invoice_imports_post: {
@@ -938,6 +1000,11 @@ export interface components {
        * @default false
        */
       archived?: boolean
+      /**
+       * Paid By Other
+       * @default false
+       */
+      paid_by_other?: boolean
     }
     /** CardOut */
     CardOut: {
@@ -953,6 +1020,8 @@ export interface components {
       due_day: number
       /** Archived */
       archived: boolean
+      /** Paid By Other */
+      paid_by_other: boolean
       /** Has Invoice Password */
       has_invoice_password: boolean
       /** Used Cents */
@@ -1099,6 +1168,19 @@ export interface components {
      * @enum {string}
      */
     DeleteScope: 'one' | 'installments'
+    /** FirstNegativeOut */
+    FirstNegativeOut: {
+      /**
+       * Date
+       * Format: date
+       */
+      date: string
+      kind: components['schemas']['LeftoverKind']
+      /** Name */
+      name: string | null
+      /** Balance Cents */
+      balance_cents: number
+    }
     /** FlowOut */
     FlowOut: {
       /** Realized Cents */
@@ -1339,6 +1421,11 @@ export interface components {
       duplicate_of?: string | null
       /** Payment Id */
       payment_id?: number | null
+      /**
+       * Manual Payment
+       * @default false
+       */
+      manual_payment?: boolean
       payment_suggestion?: components['schemas']['PaymentSuggestionOut'] | null
       readonly kind: components['schemas']['Kind']
     }
@@ -1416,6 +1503,65 @@ export interface components {
      * @enum {string}
      */
     Kind: 'income' | 'expense'
+    /** LeftoverItemOut */
+    LeftoverItemOut: {
+      /**
+       * Date
+       * Format: date
+       */
+      date: string
+      kind: components['schemas']['LeftoverKind']
+      /** Name */
+      name: string
+      /** Amount Cents */
+      amount_cents: number
+      /** Balance After Cents */
+      balance_after_cents: number | null
+      /** Card Id */
+      card_id?: number | null
+      /** Invoice Month */
+      invoice_month?: string | null
+      /** Paid By Other */
+      paid_by_other?: boolean | null
+      status?: components['schemas']['InvoiceStatus'] | null
+      /** Due Date */
+      due_date?: string | null
+      /** Closing Date */
+      closing_date?: string | null
+      /** Prepaid Cents */
+      prepaid_cents?: number | null
+    }
+    /**
+     * LeftoverKind
+     * @description O que é cada item da projeção. `balance` só aparece no primeiro negativo: o saldo de hoje.
+     * @enum {string}
+     */
+    LeftoverKind: 'balance' | 'invoice' | 'recurring' | 'transaction' | 'payment'
+    /** LeftoverOut */
+    LeftoverOut: {
+      /**
+       * Horizon
+       * Format: date
+       */
+      horizon: string
+      salary: components['schemas']['SalaryOut'] | null
+      balance: components['schemas']['BalanceOut'] | null
+      /** Today Cents */
+      today_cents: number | null
+      /** End Cents */
+      end_cents: number | null
+      first_negative: components['schemas']['FirstNegativeOut'] | null
+      /** Items */
+      items: components['schemas']['LeftoverItemOut'][]
+      /** Outflow Cents */
+      outflow_cents: number
+      /** Low */
+      low: boolean
+      /** Low Threshold Cents */
+      low_threshold_cents: number
+      /** Pending Until Today */
+      pending_until_today: components['schemas']['PendingFixaOut'][]
+    }
     /**
      * LimitAlertKind
      * @description Alerta de um teto de gasto: um marco atingido ou o aviso de que o mês vai passar do teto.
@@ -1577,6 +1723,17 @@ export interface components {
       payment_method?: components['schemas']['PaymentMethod'] | null
       /** Start Month */
       start_month?: string | null
+      /** Horizon */
+      horizon?: string | null
+      /** Negative On */
+      negative_on?: string | null
+      /** Balance Cents */
+      balance_cents?: number | null
+      item_kind?: components['schemas']['LeftoverKind'] | null
+      /** Paid By Other */
+      paid_by_other?: boolean | null
+      /** Overdue */
+      overdue?: boolean | null
     }
     /**
      * NoticeKind
@@ -1593,6 +1750,8 @@ export interface components {
       | 'duplicate_charge'
       | 'price_increase'
       | 'new_recurring'
+      | 'leftover_short'
+      | 'leftover_low'
     /** NoticeOut */
     NoticeOut: {
       /** Id */
@@ -1645,6 +1804,20 @@ export interface components {
        * Format: date
        */
       due_date: string
+    }
+    /** PendingFixaOut */
+    PendingFixaOut: {
+      /** Rule Id */
+      rule_id: number
+      /** Description */
+      description: string
+      /**
+       * Date
+       * Format: date
+       */
+      date: string
+      /** Amount Cents */
+      amount_cents: number
     }
     /**
      * PendingOut
@@ -1749,6 +1922,20 @@ export interface components {
      * @enum {string}
      */
     RuleSource: 'default' | 'learned'
+    /** SalaryOut */
+    SalaryOut: {
+      /** Description */
+      description: string
+      /** Amount Cents */
+      amount_cents: number
+      /**
+       * Next Date
+       * Format: date
+       */
+      next_date: string
+      /** Last Date */
+      last_date: string | null
+    }
     /**
      * SkipReason
      * @enum {string}
@@ -2979,6 +3166,59 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ForecastModelOut'][]
+        }
+      }
+    }
+  }
+  get_leftover_api_leftover_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['LeftoverOut']
+        }
+      }
+    }
+  }
+  save_balance_api_account_balance_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AccountBalanceIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['LeftoverOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
         }
       }
     }

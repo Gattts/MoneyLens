@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { toast } from 'sonner'
@@ -193,5 +193,31 @@ describe('ações dos avisos', () => {
     const { panel } = await openBell([duplicate({ closed_at: '2026-10-27T12:00:00Z' })])
     expect(await within(panel).findByText('Resolvido')).toBeInTheDocument()
     expect(within(panel).queryByRole('button', { name: 'Não é' })).not.toBeInTheDocument()
+  })
+
+  const short = {
+    ...notice({ id: 9, kind: 'leftover_short' }),
+    data: {
+      horizon: '2026-12-24',
+      negative_on: '2026-12-10',
+      balance_cents: -15_000,
+      item_kind: 'recurring',
+      description: 'Aluguel',
+    },
+  } satisfies Notice
+
+  it('aviso de sobra leva ao Painel e fecha o sino', async () => {
+    const { user, panel } = await openBell([short])
+    const link = await within(panel).findByRole('link', { name: 'Ver no Painel' })
+    expect(link).toHaveAttribute('href', '/')
+    await user.click(link)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('o X fecha o aviso de sobra', async () => {
+    const { user, panel } = await openBell([short])
+    await user.click(await within(panel).findByRole('button', { name: 'Fechar aviso' }))
+    expect(api.notices.close).toHaveBeenCalledWith(9)
+    expect(await within(panel).findByText('Nenhum aviso ainda.')).toBeInTheDocument()
   })
 })

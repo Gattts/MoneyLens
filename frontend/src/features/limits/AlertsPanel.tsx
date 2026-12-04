@@ -57,7 +57,9 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
         <SheetContent side="right" className="flex w-80 flex-col gap-4 p-4 sm:w-96">
           <SheetHeader className="p-0">
             <SheetTitle>Avisos</SheetTitle>
-            <SheetDescription>Lembretes de vencimento, cobranças para conferir e alertas dos tetos.</SheetDescription>
+            <SheetDescription>
+              Lembretes de vencimento, cobranças para conferir, quanto vai sobrar e alertas dos tetos.
+            </SheetDescription>
           </SheetHeader>
           {bell.items.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhum aviso ainda.</p>
