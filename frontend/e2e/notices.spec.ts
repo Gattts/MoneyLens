@@ -1,9 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { login, unique } from './helpers'
+import { expenseCategory, iso, login, openBell, unique } from './helpers'
 
-const pad = (value: number) => String(value).padStart(2, '0')
-const iso = (day: Date) => `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
 const month = (day: Date) => iso(day).slice(0, 7)
 const WHEN = ['hoje', 'amanhã', 'em 2 dias'] // o texto do lembrete pelos dias até o vencimento
 
@@ -13,18 +11,6 @@ function daysUntil(isoDay: string) {
   const today = new Date()
   const start = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
   return Math.round((Date.UTC(year, monthNumber - 1, day) - start) / 86_400_000)
-}
-
-async function expenseCategory(page: Page): Promise<number> {
-  const categories: Array<{ id: number; kind: string }> = await (await page.request.get('/api/categories')).json()
-  const expense = categories.find((category) => category.kind === 'expense')
-  if (!expense) throw new Error('Sem categoria de despesa no banco de teste.')
-  return expense.id
-}
-
-async function openBell(page: Page) {
-  await page.locator('aside').getByRole('button', { name: 'Avisos' }).click()
-  return page.getByRole('dialog')
 }
 
 test('o lembrete da fatura aparece no sino e fica resolvido depois de paga', async ({ page }) => {

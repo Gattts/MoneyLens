@@ -64,3 +64,40 @@ export async function createCard(page: Page, name: string) {
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByText('Cartão cadastrado.')).toBeVisible()
 }
+
+const pad = (value: number) => String(value).padStart(2, '0')
+
+/**
+ * "AAAA-MM-DD" no fuso local, que nos testes é o mesmo do navegador e do servidor (playwright.config.ts). Nunca use
+ * toISOString(): ele sai em UTC, e das 21h à meia-noite o "hoje" viraria amanhã.
+ */
+export const iso = (day: Date) => `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
+
+export async function expenseCategory(page: Page): Promise<number> {
+  const categories: Array<{ id: number; kind: string }> = await (await page.request.get('/api/categories')).json()
+  const expense = categories.find((category) => category.kind === 'expense')
+  if (!expense) throw new Error('Sem categoria de despesa no banco de teste.')
+  return expense.id
+}
+
+export async function openBell(page: Page) {
+  await page.locator('aside').getByRole('button', { name: 'Avisos' }).click()
+  return page.getByRole('dialog')
+}
+
+/** Entra como uma pessoa nova, convidada agora pelo admin: o saldo e os avisos dela não mexem nos dos outros testes. */
+export async function loginAsNewUser(page: Page): Promise<string> {
+  await login(page)
+  const username = `pessoa${Math.random().toString(36).slice(2, 7)}`
+  const invite = await page.request.post('/api/admin/users', { data: { username } })
+  expect(invite.ok()).toBe(true)
+  const { code } = (await invite.json()) as { code: string }
+  expect((await page.request.post('/api/auth/logout')).ok()).toBe(true)
+  const activated = await page.request.post('/api/auth/activate', {
+    data: { username, code, password: 'senha-da-pessoa-123' },
+  })
+  expect(activated.ok()).toBe(true)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  return username
+}

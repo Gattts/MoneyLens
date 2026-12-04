@@ -226,6 +226,12 @@ clique em **Ler fatura**.
   - parcelas que já existem;
   - possíveis duplicados de lançamentos feitos à mão (mesmo cartão e valor, data até 3 dias de diferença), que
     têm a opção "importar mesmo assim".
+- **Créditos "PAGAMENTO":** cada um vira um pagamento, em ordem de data:
+  1. no cartão de outra pessoa, nunca (é o pagamento de quem é dono do cartão ao banco);
+  2. se já existe pagamento do mesmo valor, com data a até 3 dias, na fatura anterior ou na importada, não se repete;
+  3. se a fatura anterior não tem compras no app, ou ainda tem algo a pagar (contando o que esta importação já
+     registrou), ele vai para ela, como pagamento dela;
+  4. senão, é uma antecipação e vai para a fatura importada.
 - **Confirmar:** cria os lançamentos. Numa compra parcelada, cria também as parcelas futuras. **Desfazer
   importação** apaga tudo o que a fatura criou.
 - **Limites:** até 5 MiB e 30 páginas por arquivo. A mesma fatura (mesmo cartão e vencimento) não entra duas vezes.
@@ -256,8 +262,13 @@ PicPay). O extrato não usa cartão. A revisão é a mesma da fatura: identifica
   - linhas que outro extrato do mesmo banco já trouxe (mesma data, valor, sentido e nome), para que extratos com
     períodos sobrepostos não lancem nada duas vezes;
   - aplicações e resgates (RDB no Nubank, cofrinhos no PicPay), um a um;
+  - saídas (Pix, transferência, débito ou boleto) com o valor de um pagamento de fatura feito à mão, com data a até
+    3 dias: aparecem como "Já registrado à mão" e têm a opção "importar mesmo assim". Cada pagamento cobre uma linha
+    só, na ordem do extrato. É o caso do Pix da sua parte mandado para quem é dono do cartão, já registrado;
   - possíveis duplicados de um lançamento feito à mão (fora do cartão) ou de uma fixa ainda não confirmada, com
     a opção "importar mesmo assim".
+- **Pagamento de fatura:** a linha pode ir para a fatura que estava aberta na data dela (antecipação) ou para uma que
+  já fechou. Igual a um pagamento feito à mão, ela aparece como "Já registrado à mão", sem sugestão.
 - **Dinheiro guardado:** aplicações menos resgates do período viram **uma** linha "Dinheiro guardado no período",
   que a regra padrão leva para Investimentos. Se o saldo for negativo, nada entra.
 - **Não lançar:** tira uma linha da importação (um Pix entre amigos, por exemplo). Ela fica na seção "fora" e pode
@@ -273,22 +284,36 @@ Pagar a fatura **não cria lançamento**: as compras no cartão já são as desp
 (veja [Mês de pagamento](#mês-de-pagamento)). O app só registra que a fatura foi quitada, para mostrar a situação real,
 separar o realizado do previsto e calcular o limite usado.
 
-- **Situação:** "Paga em DD/MM", "Paga em parte (faltam R$ X)", "Vencida, sem pagamento", "Fechada", "Aberta",
-  "Futura" ou "Paga (antes do registro)".
+- **Situação:** "Paga em DD/MM", "Paga em parte (faltam R$ X)", "Vencida, sem pagamento", "Fechada", "Aberta"
+  (ou "Aberta · antecipado R$ X"), "Futura" ou "Paga (antes do registro)".
+- **Antecipar:** a fatura aberta também recebe pagamento ("Antecipar pagamento"). Ao fechar, ela vira "Paga" ou "Paga
+  em parte" pelas mesmas regras; o que passar do total se perde, como num pagamento a mais. A data do pagamento vai até
+  hoje, em qualquer forma de registro feita à mão.
+- **Cartão de outra pessoa:** marque "A fatura é de outra pessoa; eu mando a minha parte" no cadastro do cartão. Nele,
+  lance só as suas compras; mandar a sua parte para quem é dono do cartão é registrar um pagamento (ou uma antecipação)
+  daquela fatura. O crédito "PAGAMENTO" da fatura importada desse cartão nunca vira pagamento seu, e a conta de
+  "quanto vai sobrar" mostra "Sua parte da fatura do X". **Marque a opção nos cartões de outras pessoas:** sem ela, o
+  pagamento feito pelo dono ao banco entraria como seu.
 - **Vencimento em dia útil:** se o dia de vencimento cair num sábado, domingo ou feriado nacional (inclusive Carnaval,
   Sexta-feira Santa e Corpus Christi), a fatura vence no dia útil seguinte, como nos bancos: é essa a data mostrada, a
   dos lembretes e a que separa "Fechada" de "Vencida". O mês de pagamento continua pelo dia do vencimento do cartão.
 - **Marco:** cada cartão registra pagamentos a partir de uma data (a da migração, nos cartões que já existiam; a do
   cadastro, nos novos). Faturas que venceram antes disso contam como pagas.
 - **Limite usado:** fatura aberta e parcelas futuras, mais o que falta pagar das faturas fechadas desde o marco. Uma
-  fatura vencida sem pagamento continua ocupando o limite.
+  fatura vencida sem pagamento continua ocupando o limite. O que já foi antecipado na fatura aberta libera o limite, até
+  o total dela.
 - **Três formas de registrar:**
-  - **à mão:** em Cartões → Ver faturas → "Marcar como paga" (data e valor; valor menor registra pagamento em parte);
+  - **à mão:** em Cartões → Ver faturas → "Marcar como paga" ou "Antecipar pagamento" (data e valor; valor menor
+    registra pagamento em parte);
   - **pela fatura seguinte:** ao importar a fatura do Inter, o crédito "PAGAMENTO" registra o pagamento da fatura
-    anterior (desfazer a importação apaga o registro);
-  - **pelo extrato:** o "Pagamento de fatura" (no PicPay, "Fatura PicPay Card") ou um Pix com o valor exato do que falta numa fatura perto do
-    vencimento fica fora da importação como sugestão; "Registrar pagamento" confirma e "Não é pagamento" devolve a
-    linha ao fluxo normal.
+    anterior ou antecipa a importada (veja [Leitor de faturas](#leitor-de-faturas)); desfazer a importação apaga o
+    registro;
+  - **pelo extrato:** o "Pagamento de fatura" (no PicPay, "Fatura PicPay Card") ou um Pix com o valor exato do que
+    falta numa fatura perto do vencimento fica fora da importação como sugestão; "Registrar pagamento" confirma e "Não
+    é pagamento" devolve a linha ao fluxo normal. Sem sugestão, "Fatura paga" oferece, pelo fechamento do cartão
+    escolhido, a fatura aberta na data da linha e as duas anteriores; vem marcada a última fechada.
+- **Sem registro em dobro:** um pagamento feito à mão não se repete pelo extrato nem pela fatura do Inter (mesmo valor,
+  data a até 3 dias). No extrato, a linha aparece como "Já registrado à mão", e registrá-la na mesma fatura é recusado.
 
 ## Mês de pagamento
 
@@ -309,6 +334,32 @@ O Painel, o Balanço anual, os Tetos e a Previsão contam cada despesa no **mês
   dez/2026". O rodapé soma as linhas listadas, não o caixa do mês.
 - **Meses passados:** também seguem a regra. Por isso, os números de meses anteriores (inclusive o Balanço anual)
   mudaram na versão que trouxe o mês de pagamento: as compras no cartão passaram para o mês da fatura.
+
+## Quanto vai sobrar
+
+O card **Até o próximo salário**, no topo da coluna da direita do Painel (só no mês atual), mostra quanto vai sobrar na
+conta até a véspera do próximo salário, linha por linha. Com saldo informado, o 4º número do topo passa a ser "Vai
+sobrar até DD/MM" (ou "Vai faltar até DD/MM", em vermelho); sem saldo, ele continua como **Resultado do mês**
+(receitas menos despesas do mês).
+
+- **Saldo em conta:** em "Informar saldo", some o saldo das contas de onde saem os pagamentos, sem caixinhas e
+  aplicações, e escolha a data (de hoje até 60 dias atrás; "Estou no negativo" para o cheque especial). A data vale
+  como o fim do dia: o que tem data até ela já está dentro do saldo. Vale o último informado.
+- **Saldo de hoje:** o informado, mais as receitas, menos as despesas fora do cartão (inclusive as que vão para a
+  poupança) e os pagamentos de fatura, com data depois do saldo e até hoje. Compra no cartão só mexe no saldo pelo
+  pagamento da fatura.
+- **Até quando:** a véspera da próxima ocorrência ainda não confirmada da maior fixa de receita (o salário). Confirmar o
+  salário antes do dia leva a conta para o ciclo seguinte. Sem fixa de receita, a conta vai até o fim do mês.
+- **O que entra:**
+  - as faturas a pagar, na data em que o banco cobra; a vencida entra hoje, com "sem pagamento registrado" e o botão
+    "Marcar como paga";
+  - as fixas a confirmar fora do cartão (as atrasadas entram hoje);
+  - os lançamentos com data futura.
+- **Fica de fora:** o gasto do dia a dia que ainda vai acontecer (mercado, transporte, comida).
+- **Saldo antigo:** um saldo de antes do último salário (sem salário, de antes do dia 1º do mês) continua valendo, mas o
+  card pede para atualizar.
+- **Avisos:** "Vai faltar dinheiro" quando algum dia fica negativo, e "Vai sobrar pouco" quando o fim fica abaixo de 10%
+  do salário (sem salário, de R$ 100,00). Veja [Avisos](#avisos).
 
 ## Previsão do mês
 
@@ -455,13 +506,24 @@ sem diferença de maiúsculas, acentos e "(Parcela k de N)"):
 - **Cobrança nova que se repete:** uma cobrança parecida (até 10%) em cada um de 3 meses seguidos, sem fixa com o mesmo
   nome. "Virar fixa" abre o formulário de fixa preenchido para conferir e salvar; "Agora não" fecha o aviso.
 
+**Quanto vai sobrar** (só com saldo informado; veja [Quanto vai sobrar](#quanto-vai-sobrar)):
+- **Vai faltar dinheiro:** o primeiro dia em que o saldo fica negativo e o que levou a isso ("Vai faltar dinheiro em
+  10/12: depois de Aluguel, o saldo fica em -R$ 150,00"). Quando a causa é uma fatura vencida sem pagamento registrado,
+  o aviso diz isso.
+- **Vai sobrar pouco:** o fim fica abaixo de 10% do salário (sem salário, de R$ 100,00) e nenhum dia fica negativo
+  ("Vai sobrar pouco até 24/12: R$ 50,00").
+- Há um de cada por ciclo, de salário a salário. Se o valor muda, o texto se atualiza sem voltar a ser "Novo". Quando
+  deixa de valer, o aviso sai do sino, e volta como novo se voltar a valer no mesmo ciclo. "Ver no Painel" abre o
+  Painel; o X fecha o aviso até o próximo salário.
+
 **O que fecha cada aviso:** pagar a fatura, confirmar a fixa, excluir ou editar um dos lançamentos da duplicada, criar a
 fixa com o mesmo nome, ou a virada do mês (assinatura que subiu). Um aviso que fechou sozinho volta se voltar a valer
 (por exemplo, se o pagamento da fatura for excluído). O fechado com "Não é" ou "Agora não" não volta. Os fechados ficam
-no sino como "Resolvido".
+no sino como "Resolvido", menos os de quanto vai sobrar, que somem.
 
-**Onde aparecem:** todos no sino. Os lembretes de hoje e os vencidos também entram no aviso do topo do Painel e no
-aviso rápido; os de 1 ou 2 dias e as cobranças para conferir ficam só no sino.
+**Onde aparecem:** todos no sino. Os lembretes de hoje, os vencidos e o "Vai faltar dinheiro" também entram no aviso do
+topo do Painel e no aviso rápido; os de 1 ou 2 dias, as cobranças para conferir e o "Vai sobrar pouco" ficam só no
+sino.
 
 ## Configuração
 
