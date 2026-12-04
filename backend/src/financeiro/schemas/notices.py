@@ -6,6 +6,7 @@ from typing import Annotated
 from pydantic import Field
 
 from financeiro.domain.enums import Bucket, NoticeKind, PaymentMethod
+from financeiro.domain.leftover import LeftoverKind
 from financeiro.schemas.common import EntityId, InputModel, Month, OutputModel
 
 MAX_READ_IDS = 100
@@ -32,6 +33,13 @@ class NoticeData(OutputModel):
     day_of_month: int | None = None
     payment_method: PaymentMethod | None = None
     start_month: Month | None = None
+    # Avisos de sobra: o ciclo, o primeiro dia negativo, o saldo logo depois dele e o item que o causou.
+    horizon: dt.date | None = None
+    negative_on: dt.date | None = None
+    balance_cents: int | None = None
+    item_kind: LeftoverKind | None = None
+    paid_by_other: bool | None = None
+    overdue: bool | None = None  # a fatura venceu sem pagamento registrado
 
 
 class NoticeOut(OutputModel):

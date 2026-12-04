@@ -3,8 +3,12 @@
 from datetime import date
 from enum import StrEnum
 
+from financeiro.domain.enums import NoticeKind
+
 SOON_DAYS = 2
 RECURRING_OVERDUE_DAYS = 31  # o lembrete de fixa vencida vale até 31 dias
+# Situações, não tarefas: quando deixam de valer ou a pessoa as fecha, saem do sino (nunca ficam "Resolvido").
+SITUATION_KINDS = frozenset({NoticeKind.LEFTOVER_SHORT, NoticeKind.LEFTOVER_LOW})
 
 
 class Moment(StrEnum):

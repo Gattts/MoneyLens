@@ -6,6 +6,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from financeiro.services.notices.charges import charge_notices
+from financeiro.services.notices.leftover import leftover_notices
 from financeiro.services.notices.reminders import invoice_reminders, recurring_reminders
 from financeiro.services.notices.store import WantedNotice, sync_notices
 
@@ -16,6 +17,7 @@ def wanted_notices(session: Session, user_id: int, today: date) -> list[WantedNo
         *invoice_reminders(session, user_id, today),
         *recurring_reminders(session, user_id, today),
         *charge_notices(session, user_id, today),
+        *leftover_notices(session, user_id, today),
     ]
 
 
