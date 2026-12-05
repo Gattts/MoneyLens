@@ -109,7 +109,9 @@ def test_prepaid_open_invoice_with_a_pending_card_fixa(app, client):
         card_id=data["inter"]["id"],
         start_month="2026-12",
     )
-    assert _invoice(_leftover(client), "Inter")["amount_cents"] == -3_000
+    body = _leftover(client)
+    assert _invoice(body, "Inter")["amount_cents"] == -3_000
+    assert "Streaming" not in [row[2] for row in _rows(body)]  # entra pela fatura, não como fixa
 
 
 def test_pending_card_fixa_counts_in_its_closed_invoice(app, client):
@@ -238,6 +240,9 @@ def test_future_transaction_and_legacy_future_payment_are_items(app, client, db,
     create_transaction(  # de hoje: já está no saldo de hoje e não vira item
         client, data["expense"]["id"], description="Café", amount_cents=1_000, date="2026-11-30"
     )
+    create_transaction(  # na véspera do salário, o último dia da conta
+        client, data["expense"]["id"], description="Ceia", amount_cents=2_000, date="2026-12-24"
+    )
     legacy = CardPayment(  # de antes da regra que recusa pagamento com data futura
         user_id=user.id,
         card_id=data["picpay"]["id"],
@@ -252,8 +257,24 @@ def test_future_transaction_and_legacy_future_payment_are_items(app, client, db,
     rows = [(item["date"], item["kind"], item["name"], item["amount_cents"]) for item in body["items"]]
     assert ("2026-12-03", "transaction", "Presente", -10_000) in rows
     assert ("2026-12-12", "payment", "PicPay", -5_000) in rows
+    assert ("2026-12-24", "transaction", "Ceia", -2_000) in rows
     assert "Café" not in [row[2] for row in rows]
     assert _invoice(body, "PicPay")["amount_cents"] == -25_000
+    assert body["today_cents"] == 60_000  # o pagamento antigo sai na data dele, não hoje também
+
+
+def test_invoice_paid_today_leaves_the_balance_once(app, client):
+    """Saldo de ontem; a fatura do PicPay foi paga hoje: sai do saldo de hoje e não volta como item."""
+    data = criterion(app, client)
+    save_balance(client, 60_000, "2026-11-29")
+    payment = {"invoice_month": "2026-11", "paid_on": "2026-11-30", "amount_cents": 30_000}
+    assert client.post(f"/api/cards/{data['picpay']['id']}/payments", json=payment).status_code == 201
+    body = _leftover(client)
+    assert body["today_cents"] == 30_000
+    assert _rows(body) == [
+        ("2026-12-10", "recurring", "Aluguel", -45_000, -15_000),
+        ("2026-12-14", "invoice", "Inter", 0, -15_000),
+    ]
 
 
 def test_invoice_due_before_the_card_mark_is_left_out(app, client):
@@ -309,6 +330,18 @@ def test_late_salary_enters_today_and_the_balance_is_stale(app, client):
 def test_pending_until_today_lists_the_last_60_days(app, client):
     at(app, NOV_30)
     rule = pix_fixa(client, "Internet", 10_000, 28, "2026-09")
+    picpay = create_card(client, name="PicPay", closing_day=26, due_day=5)
+    streaming = create_category(client, name="Streaming")
+    create_recurring(  # a fixa do cartão sai pela fatura, não pelo saldo: fica fora da lista
+        client,
+        streaming["id"],
+        description="Streaming",
+        amount_cents=3_000,
+        day_of_month=28,
+        payment_method="credit_card",
+        card_id=picpay["id"],
+        start_month="2026-09",
+    )
     assert _leftover(client)["pending_until_today"] == [
         {"rule_id": rule["id"], "description": "Internet", "date": "2026-10-28", "amount_cents": -10_000},
         {"rule_id": rule["id"], "description": "Internet", "date": "2026-11-28", "amount_cents": -10_000},
@@ -326,6 +359,77 @@ def test_horizon_is_today_on_the_last_day_without_salary(app, client):
     body = _leftover(client)
     assert body["horizon"] == "2026-11-30"
     assert _rows(body) == [("2026-11-30", "recurring", "Luz", -5_000, 45_000)]
+
+
+def test_on_salary_day_the_count_goes_to_the_next_one(app, client):
+    """Hoje é dia do salário, ainda não confirmado: ele entra hoje, e a conta vai até a véspera do próximo."""
+    at(app, date(2026, 12, 25))
+    income_fixa(client, "Salário", 200_000, 25)
+    save_balance(client, 10_000, "2026-12-24")
+    body = _leftover(client)
+    salary, balance = body["salary"], body["balance"]
+    assert (body["horizon"], salary["next_date"], salary["last_date"], balance["stale"]) == (
+        "2027-01-24",
+        "2027-01-25",
+        "2026-12-25",
+        True,
+    )
+    assert _rows(body) == [("2026-12-25", "recurring", "Salário", 200_000, 210_000)]
+
+
+def test_salary_confirmed_with_a_future_date_is_not_the_last_one(app, client):
+    """Em 23/12, confirmou o de dezembro com a data de 25/12: o último salário até hoje é o de 25/11."""
+    at(app, date(2026, 12, 23))
+    rule = income_fixa(client, "Salário", 300_000, 25, start="2026-11")
+    for month in ("2026-11", "2026-12"):
+        confirmation = {"month": month, "date": f"{month}-25"}
+        assert client.post(f"/api/recurring/{rule['id']}/confirm", json=confirmation).status_code == 201
+    save_balance(client, 100_000, "2026-12-23")
+    body = _leftover(client)
+    assert (body["salary"]["last_date"], body["balance"]["stale"]) == ("2026-11-25", False)
+
+
+def _card_with_purchase(client, name: str, days: tuple[int, int], cents: int, day: str) -> None:
+    """Cartão com (fechamento, vencimento) em `days` e uma compra."""
+    category = create_category(client, name=f"Compras {name}")
+    card = create_card(client, name=name, closing_day=days[0], due_day=days[1])
+    create_transaction(
+        client, category["id"], amount_cents=cents, date=day, payment_method="credit_card", card_id=card["id"]
+    )
+
+
+def test_invoice_charged_on_the_salary_day_is_left_for_the_next_cycle(app, client):
+    """O PicPay vence no sábado 05/12 e o banco cobra na segunda 07/12, dia do salário: fica fora da conta."""
+    at(app, NOV_30)
+    income_fixa(client, "Salário", 200_000, 7)
+    _card_with_purchase(client, "PicPay", (26, 5), 30_000, "2026-11-10")
+    body = _leftover(client)
+    assert (body["horizon"], body["items"]) == ("2026-12-06", [])
+
+
+def test_invoice_charged_on_the_eve_of_the_salary_is_inside(app, client):
+    """O Inter vence no sábado 12/12 e o banco cobra na segunda 14/12, véspera do salário do dia 15."""
+    at(app, NOV_30)
+    income_fixa(client, "Salário", 200_000, 15)
+    _card_with_purchase(client, "Inter", (5, 12), 40_000, "2026-11-20")
+    body = _leftover(client)
+    assert body["horizon"] == "2026-12-14"
+    assert [(item["date"], item["name"], item["amount_cents"]) for item in body["items"]] == [
+        ("2026-12-14", "Inter", -40_000)
+    ]
+
+
+def test_zero_is_not_negative(app, client):
+    """Saldo de R$ 0,00 hoje, ou o saldo corrido que bate em R$ 0,00, ainda não falta: sobra pouco."""
+    at(app, NOV_30)
+    income_fixa(client, "Salário", 200_000, 25)
+    save_balance(client, 0)
+    body = _leftover(client)
+    assert (body["today_cents"], body["first_negative"], body["low"]) == (0, None, True)
+    pix_fixa(client, "Aluguel", 45_000, 10, "2026-12")
+    save_balance(client, 45_000)
+    body = _leftover(client)
+    assert (body["end_cents"], body["first_negative"], body["low"]) == (0, None, True)
 
 
 def test_salary_confirmed_early_is_not_counted_twice(app, client):

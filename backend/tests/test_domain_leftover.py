@@ -39,6 +39,7 @@ def test_negative_today_is_the_first_negative():
 
 def test_low_threshold_is_ten_percent_rounded_down():
     assert low_threshold_cents(200_005) == 20_000
+    assert low_threshold_cents(200_009) == 20_000  # piso, não arredondamento
     assert low_threshold_cents(None) == 10_000
 
 

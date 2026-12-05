@@ -750,3 +750,22 @@ def test_a_copy_does_not_take_the_manual_payment_of_the_first_line(client, db, u
     _next_statement(db, user, line)
     refused = _register(client, _first_line(client, first)["id"], card["id"])
     assert (refused.status_code, refused.json()["detail"]) == (409, "Este pagamento já foi registrado à mão.")
+
+
+def test_a_pix_equal_to_a_statement_payment_is_a_normal_line(client, db, user):
+    """O pagamento registrado pelo extrato tem a linha dele; o Pix da MARIA, do mesmo valor, é outro."""
+    card = _closed_invoice_card(client, db)
+    statement = _statement_with(db, user, _outflow(1, "Pagamento de fatura", 5_000, 25, CARD_PAYMENT_LINE))
+    assert _register(client, _first_line(client, statement)["id"], card["id"]).status_code == 200
+    later = _next_statement(db, user, _outflow(1, "MARIA", 5_000, 26))
+    assert _lines_of(client, later) == [("MARIA", "pending", None, False)]
+
+
+def test_a_cash_withdrawal_equal_to_a_manual_payment_is_a_normal_line(client, db, user):
+    """Saque em dinheiro do valor do pagamento à mão não é a parte mandada a quem é dono do cartão."""
+    card = _closed_invoice_card(client, db)
+    _pay(db, card["id"], date(2026, 10, 1), 5_000, date(2026, 10, 24))
+    cash = ParsedStatementLine(
+        1, date(2026, 10, 25), StatementNature.OUTFLOW, False, "SAQUE", "SAQUE", 5_000, PaymentMethod.CASH
+    )
+    assert _lines_of(client, _statement_with(db, user, cash)) == [("SAQUE", "pending", None, False)]
