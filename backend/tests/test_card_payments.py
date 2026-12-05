@@ -553,3 +553,89 @@ def test_card_paid_by_other_never_registers_the_owner_payment(client, db):
     _import_december(client, card["id"], NOV_12_PAYMENT, NOV_27_PREPAYMENT)
     assert _paid(client, card["id"], "2026-11") == []
     assert _paid(client, card["id"], "2026-12") == []
+
+
+def test_inter_credit_matches_the_previous_invoice_payment_marked_on_another_date(client, db):
+    """Pagou em 12/11 e marcou como paga em 17/11: o crédito de 12/11 é esse pagamento, não antecipação."""
+    card = _inter_owing_november(client, db)
+    _pay(db, card["id"], date(2026, 11, 1), 50_000, date(2026, 11, 17))
+    _import_december(client, card["id"], NOV_12_PAYMENT, NOV_27_PREPAYMENT)
+    assert _paid(client, card["id"], "2026-11") == [(50_000, "2026-11-17", "manual")]
+    assert _paid(client, card["id"], "2026-12") == [(40_000, "2026-11-27", "card_invoice")]
+
+
+def test_inter_credit_until_the_previous_due_date_never_prepays(client, db):
+    """Novembro vence em 12/11: um crédito de 10/11 é pagamento de novembro, mesmo com novembro já coberto."""
+    card = _inter_owing_november(client, db)
+    _pay(db, card["id"], date(2026, 11, 1), 50_000, date(2026, 11, 7))
+    extra = row("10 de nov. 2026", "PAGAMENTO ON LINE", "R$ 300,00", credit=True)
+    _import_december(client, card["id"], extra)
+    assert _paid(client, card["id"], "2026-11") == [
+        (50_000, "2026-11-07", "manual"),
+        (30_000, "2026-11-10", "card_invoice"),
+    ]
+    assert _paid(client, card["id"], "2026-12") == []
+
+
+def test_each_registered_payment_absorbs_one_inter_credit(client, db):
+    """Novembro de R$ 1.000,00 pago em duas vezes de R$ 500,00; só a primeira foi marcada à mão."""
+    card = _inter_owing_november(client, db)
+    category = create_category(client, name="Outras compras do Inter")
+    on_card = {"payment_method": "credit_card", "card_id": card["id"]}
+    create_transaction(client, category["id"], amount_cents=50_000, date="2026-10-21", **on_card)
+    _pay(db, card["id"], date(2026, 11, 1), 50_000, date(2026, 11, 12))
+    _import_december(client, card["id"], NOV_12_PAYMENT, NOV_12_PAYMENT)
+    assert _paid(client, card["id"], "2026-11") == [
+        (50_000, "2026-11-12", "manual"),
+        (50_000, "2026-11-12", "card_invoice"),
+    ]
+
+
+def test_inter_credit_is_not_a_manual_payment_from_before_its_invoice_period(client, db):
+    """O crédito de 12/11 está na fatura de dezembro, de 05/11 a 04/12: o pagamento à mão de 30/10 é outro."""
+    card = _inter_owing_november(client, db)
+    _pay(db, card["id"], date(2026, 11, 1), 50_000, date(2026, 10, 30))
+    _import_december(client, card["id"], NOV_12_PAYMENT)
+    assert _paid(client, card["id"], "2026-11") == [
+        (50_000, "2026-10-30", "manual"),
+        (50_000, "2026-11-12", "card_invoice"),
+    ]
+
+
+def test_inter_credit_is_not_a_statement_payment_from_another_date(client, db, user):
+    """A data do extrato é a do banco: o pagamento de 18/11 no extrato não é o crédito de 12/11."""
+    card = _inter_owing_november(client, db)
+    description = "PAGAMENTO FATURA INTER"
+    line = ParsedStatementLine(
+        1,
+        date(2026, 11, 18),
+        StatementNature.CARD_PAYMENT,
+        False,
+        description,
+        description,
+        50_000,
+        PaymentMethod.TRANSFER,
+    )
+    parsed = ParsedStatement("nubank", "ANA SOUZA", date(2026, 11, 1), date(2026, 11, 30), [line])
+    statement, _ = import_statement(db, user.id, parsed)
+    assert (
+        _register(client, _first_line(client, statement.id)["id"], card["id"], "2026-11").status_code == 200
+    )
+    _import_december(client, card["id"], NOV_12_PAYMENT)
+    assert _paid(client, card["id"], "2026-11") == [
+        (50_000, "2026-11-12", "card_invoice"),
+        (50_000, "2026-11-18", "account_statement"),
+    ]
+
+
+def test_a_manual_payment_near_one_credit_is_not_taken_by_an_earlier_one(client, db):
+    """Pagou em 12/11 e em 16/11 e só marcou o de 16/11, no dia seguinte: o crédito de 16/11 é o marcado."""
+    card = _inter_owing_november(client, db)
+    _pay(db, card["id"], date(2026, 11, 1), 50_000, date(2026, 11, 17))
+    nov_16 = row("16 de nov. 2026", "PAGAMENTO ON LINE", "R$ 500,00", credit=True)
+    _import_december(client, card["id"], NOV_12_PAYMENT, nov_16)
+    assert _paid(client, card["id"], "2026-11") == [
+        (50_000, "2026-11-12", "card_invoice"),
+        (50_000, "2026-11-17", "manual"),
+    ]
+    assert _paid(client, card["id"], "2026-12") == []

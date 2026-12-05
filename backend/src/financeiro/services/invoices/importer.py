@@ -1,12 +1,13 @@
 """Grava uma fatura lida e decide a situação de cada linha: fora, identificada ou em standby."""
 
+from collections.abc import Callable
 from datetime import date
 
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from financeiro.domain.cards import invoice_month_due_on, invoice_period
+from financeiro.domain.cards import effective_due_date, invoice_month_due_on, invoice_period
 from financeiro.domain.enums import Kind, LineStatus, PaymentSource, SkipReason
 from financeiro.domain.invoices import ParsedInvoice, ParsedLine, credit_reasons
 from financeiro.domain.merchants import merchant_key
@@ -99,14 +100,16 @@ def _payments_from_credits(
     """Os créditos "PAGAMENTO" da fatura `imported` viram pagamentos (desfazer a importação os apaga).
 
     - Cartão de outra pessoa: o "PAGAMENTO" é da dona do cartão ao banco e nunca vira pagamento da pessoa.
-    - Pagamento já registrado (pelo extrato ou à mão: mesmo valor, data próxima) na fatura anterior ou nesta
-      não é registrado de novo.
-    - Em ordem de data, o crédito vai para a fatura anterior enquanto ela ainda tem algo a pagar (contando o
-      que esta importação já registrou) ou quando ela não tem compras no app; senão, antecipa esta fatura.
+    - Pagamento já registrado na fatura anterior ou nesta não é registrado de novo (veja `_unregistered`).
+    - Em ordem de data, o crédito vai para a fatura anterior quando tem data até o vencimento dela (quem paga
+      antes disso paga a fatura que vence), quando ela ainda deve algo (contando o que esta importação já
+      registrou) ou quando ela não tem compras no app; senão, antecipa esta fatura. Na dúvida, fica na fatura
+      que já passou: uma antecipação falsa diminuiria a próxima, e a sobra ficaria otimista.
     """
     if card.paid_by_other:
         return []
     previous = add_months(imported, -1)
+    previous_due = effective_due_date(previous, card.closing_day, card.due_day)
     purchases = sum_purchases(session, card.id, *invoice_period(previous, card.closing_day))
     owed = purchases - paid_by_month(session, card.id).get(previous, (0, None))[0]
     credits = sorted(
@@ -114,16 +117,8 @@ def _payments_from_credits(
         key=lambda line: (line.date, line.position),
     )
     payments = []
-    for line in credits:
-        already = select(CardPayment.id).where(
-            CardPayment.card_id == card.id,
-            CardPayment.invoice_month.in_((previous, imported)),
-            CardPayment.amount_cents == line.amount_cents,
-            CardPayment.paid_on.between(line.date - DATE_TOLERANCE, line.date + DATE_TOLERANCE),
-        )
-        if session.scalar(already.limit(1)) is not None:
-            continue
-        if purchases == 0 or owed > 0:
+    for line in _unregistered(session, card, imported, credits):
+        if line.date <= previous_due or purchases == 0 or owed > 0:
             month, owed = previous, owed - line.amount_cents
         else:
             month = imported
@@ -139,6 +134,49 @@ def _payments_from_credits(
             )
         )
     return payments
+
+
+def _unregistered(
+    session: Session, card: CreditCard, imported: date, credits: list[InvoiceLine]
+) -> list[InvoiceLine]:
+    """Os créditos que não são um pagamento já registrado na fatura anterior ou nesta, na mesma ordem.
+
+    Cada registro cobre um crédito só, em duas rodadas:
+    - o registro do mesmo valor com data a até 3 dias do crédito (do extrato, à mão ou de outra fatura);
+    - o registro à mão do mesmo valor com data no período desta fatura, onde o crédito aparece. A data
+      digitada pode não ser a do banco: quem pagou em 12/11 pode marcar como paga em 17/11, a data que o
+      formulário sugere.
+    """
+    months = (add_months(imported, -1), imported)
+    query = (
+        select(CardPayment)
+        .where(CardPayment.card_id == card.id, CardPayment.invoice_month.in_(months))
+        .order_by(CardPayment.paid_on, CardPayment.id)
+    )
+    registered = list(session.scalars(query))
+    start, end = invoice_period(imported, card.closing_day)
+
+    def near(payment: CardPayment, line: InvoiceLine) -> bool:
+        return abs(payment.paid_on - line.date) <= DATE_TOLERANCE
+
+    def marked_by_hand(payment: CardPayment, _line: InvoiceLine) -> bool:
+        return payment.source == PaymentSource.MANUAL and start <= payment.paid_on < end
+
+    unmatched = credits
+    for matches in (near, marked_by_hand):
+        unmatched = [line for line in unmatched if not _claim(registered, line, matches)]
+    return unmatched
+
+
+def _claim(
+    registered: list[CardPayment], line: InvoiceLine, matches: Callable[[CardPayment, InvoiceLine], bool]
+) -> bool:
+    """Tira de `registered` o primeiro pagamento do valor do crédito que `matches` aceita."""
+    payment = next((p for p in registered if p.amount_cents == line.amount_cents and matches(p, line)), None)
+    if payment is None:
+        return False
+    registered.remove(payment)
+    return True
 
 
 def _line(

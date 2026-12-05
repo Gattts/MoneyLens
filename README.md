@@ -228,9 +228,11 @@ clique em **Ler fatura**.
     têm a opção "importar mesmo assim".
 - **Créditos "PAGAMENTO":** cada um vira um pagamento, em ordem de data:
   1. no cartão de outra pessoa, nunca (é o pagamento de quem é dono do cartão ao banco);
-  2. se já existe pagamento do mesmo valor, com data a até 3 dias, na fatura anterior ou na importada, não se repete;
-  3. se a fatura anterior não tem compras no app, ou ainda tem algo a pagar (contando o que esta importação já
-     registrou), ele vai para ela, como pagamento dela;
+  2. se já existe pagamento do mesmo valor na fatura anterior ou na importada, não se repete. Vale o pagamento com
+     data a até 3 dias do crédito ou o marcado à mão com data no período da fatura importada (quem pagou em 12/11
+     e marcou como paga em 17/11). Cada pagamento registrado cobre um crédito só;
+  3. se o crédito tem data até o vencimento da fatura anterior, se ela não tem compras no app ou se ainda tem algo
+     a pagar (contando o que esta importação já registrou), ele vai para ela, como pagamento dela;
   4. senão, é uma antecipação e vai para a fatura importada.
 - **Confirmar:** cria os lançamentos. Numa compra parcelada, cria também as parcelas futuras. **Desfazer
   importação** apaga tudo o que a fatura criou.
