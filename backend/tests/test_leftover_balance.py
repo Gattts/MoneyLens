@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 
 from financeiro.models import AccountBalance, RecurringRule
-from financeiro.services.leftover.balance import balance_today, latest_balance
+from financeiro.services.leftover.balance import balance_today, latest_balance, new_balance
 from financeiro.services.leftover.salary import Salary, find_salary, horizon_for, is_stale
 from tests.factories import create_card, create_category, create_income_category, create_transaction
 from tests.leftover_samples import NOV_30, at
@@ -15,8 +15,7 @@ NOV_28 = date(2026, 11, 28)
 
 
 def _balance(db, user, cents: int, as_of: date) -> AccountBalance:
-    balance = AccountBalance(user_id=user.id, amount_cents=cents, as_of=as_of)
-    db.add(balance)
+    balance = new_balance(db, user.id, cents, as_of)
     db.commit()
     return balance
 
@@ -62,10 +61,32 @@ def test_card_purchase_only_moves_the_balance_through_its_payment(app, client, d
     create_transaction(client, category["id"], amount_cents=30_000, date="2026-11-29", **on_card)
     balance = _balance(db, user, 100_000, NOV_28)
     assert balance_today(db, user.id, balance, NOV_30) == 100_000
-    for paid_on, cents in (("2026-11-28", 7_000), ("2026-11-29", 10_000)):  # o de 28/11 já está no saldo
+    for paid_on, cents in (("2026-11-27", 7_000), ("2026-11-29", 10_000)):  # o de 27/11 já está no saldo
         body = {"invoice_month": "2026-12", "paid_on": paid_on, "amount_cents": cents}
         assert client.post(f"/api/cards/{card['id']}/payments", json=body).status_code == 201
     assert balance_today(db, user.id, balance, NOV_30) == 90_000
+
+
+def test_same_day_outflows_recorded_after_the_balance_leave_it(app, client, db, user):
+    """Saldo de 30/11 informado de manhã; à tarde, um Pix, um pagamento de fatura e uma receita, de 30/11.
+
+    As saídas registradas depois do saldo ainda não estavam nele. A receita fica dentro: se ela já tivesse
+    caído antes do saldo, contá-la de novo deixaria a conta otimista.
+    """
+    at(app, NOV_30)
+    card = create_card(client)  # fecha dia 10: a fatura aberta é a de dezembro
+    category = create_category(client)
+    income = create_income_category(client)
+    payments = f"/api/cards/{card['id']}/payments"
+    create_transaction(client, category["id"], amount_cents=1_000, date="2026-11-30")  # antes do saldo
+    before = {"invoice_month": "2026-12", "paid_on": "2026-11-30", "amount_cents": 7_000}
+    assert client.post(payments, json=before).status_code == 201
+    balance = _balance(db, user, 100_000, NOV_30)
+    create_transaction(client, category["id"], amount_cents=2_000, date="2026-11-30")
+    create_transaction(client, income["id"], kind="income", amount_cents=50_000, date="2026-11-30")
+    after = {"invoice_month": "2026-12", "paid_on": "2026-11-30", "amount_cents": 30_000}
+    assert client.post(payments, json=after).status_code == 201
+    assert balance_today(db, user.id, balance, NOV_30) == 100_000 - 2_000 - 30_000
 
 
 def test_future_dated_transaction_is_left_out_of_today(app, client, db, user):

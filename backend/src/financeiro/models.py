@@ -376,6 +376,10 @@ class AccountBalance(CreatedAtMixin, Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     amount_cents: Mapped[int] = mapped_column(BigInteger)  # pode ser negativo (cheque especial) ou zero
     as_of: Mapped[dt.date]
+    # O maior id de lançamento e de pagamento da pessoa quando ela informou o saldo: o que tem id maior foi
+    # registrado depois (os ids só crescem; a hora de criação no SQLite só tem segundos).
+    last_transaction_id: Mapped[int]
+    last_payment_id: Mapped[int]
 
 
 class ForecastModel(Base):

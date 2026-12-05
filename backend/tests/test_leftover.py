@@ -237,7 +237,7 @@ def test_future_transaction_and_legacy_future_payment_are_items(app, client, db,
     create_transaction(
         client, data["expense"]["id"], description="Presente", amount_cents=10_000, date="2026-12-03"
     )
-    create_transaction(  # de hoje: já está no saldo de hoje e não vira item
+    create_transaction(  # de hoje, lançado depois do saldo: sai do saldo de hoje e não vira item
         client, data["expense"]["id"], description="Café", amount_cents=1_000, date="2026-11-30"
     )
     create_transaction(  # na véspera do salário, o último dia da conta
@@ -260,7 +260,16 @@ def test_future_transaction_and_legacy_future_payment_are_items(app, client, db,
     assert ("2026-12-24", "transaction", "Ceia", -2_000) in rows
     assert "Café" not in [row[2] for row in rows]
     assert _invoice(body, "PicPay")["amount_cents"] == -25_000
-    assert body["today_cents"] == 60_000  # o pagamento antigo sai na data dele, não hoje também
+    assert body["today_cents"] == 59_000  # só o Café: o pagamento antigo sai na data dele, não hoje também
+
+
+def test_paying_after_informing_the_balance_lowers_it(app, client):
+    """Saldo informado de manhã; à tarde, a fatura do PicPay paga e marcada com a data de hoje."""
+    data = criterion(app, client)
+    payment = {"invoice_month": "2026-11", "paid_on": "2026-11-30", "amount_cents": 30_000}
+    assert client.post(f"/api/cards/{data['picpay']['id']}/payments", json=payment).status_code == 201
+    body = _leftover(client)
+    assert (body["today_cents"], body["end_cents"]) == (30_000, -15_000)  # pagar não muda o que sobra
 
 
 def test_invoice_paid_today_leaves_the_balance_once(app, client):

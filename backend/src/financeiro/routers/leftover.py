@@ -5,10 +5,9 @@ from fastapi import APIRouter
 from financeiro.db import DbSession
 from financeiro.deps import Today
 from financeiro.errors import invalid
-from financeiro.models import AccountBalance
 from financeiro.schemas.leftover import AccountBalanceIn, LeftoverOut
 from financeiro.security import CurrentUser
-from financeiro.services.leftover.balance import MAX_BALANCE_AGE
+from financeiro.services.leftover.balance import MAX_BALANCE_AGE, new_balance
 from financeiro.services.leftover.projection import leftover
 
 router = APIRouter(tags=["quanto vai sobrar"])
@@ -30,6 +29,6 @@ def save_balance(body: AccountBalanceIn, session: DbSession, user: CurrentUser, 
         raise invalid("as_of", FUTURE_BALANCE)
     if body.as_of < today - MAX_BALANCE_AGE:
         raise invalid("as_of", OLD_BALANCE)
-    session.add(AccountBalance(user_id=user.id, amount_cents=body.amount_cents, as_of=body.as_of))
+    new_balance(session, user.id, body.amount_cents, body.as_of)
     session.commit()
     return leftover(session, user.id, today)

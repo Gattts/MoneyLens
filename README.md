@@ -349,11 +349,15 @@ sobrar até DD/MM" (ou "Vai faltar até DD/MM", em vermelho); sem saldo, ele con
 (receitas menos despesas do mês).
 
 - **Saldo em conta:** em "Informar saldo", some o saldo das contas de onde saem os pagamentos, sem caixinhas e
-  aplicações, e escolha a data (de hoje até 60 dias atrás; "Estou no negativo" para o cheque especial). A data vale
-  como o fim do dia: o que tem data até ela já está dentro do saldo. Vale o último informado.
+  aplicações, e escolha a data (de hoje até 60 dias atrás; "Estou no negativo" para o cheque especial). O que já
+  estava registrado com data até ela está dentro do saldo. Vale o último informado.
 - **Saldo de hoje:** o informado, mais as receitas, menos as despesas fora do cartão (inclusive as que vão para a
   poupança) e os pagamentos de fatura, com data depois do saldo e até hoje. Compra no cartão só mexe no saldo pelo
   pagamento da fatura.
+- **No dia do saldo:** a despesa ou o pagamento com a data do saldo, registrado depois de informá-lo, conta como saída
+  (informou de manhã, pagou à tarde). A receita desse dia continua dentro do saldo: se ela já tivesse caído antes,
+  contá-la de novo deixaria a conta otimista. Por isso, marque como paga ou confirme antes de salvar o saldo o que já
+  saiu da conta.
 - **Até quando:** a véspera da próxima ocorrência ainda não confirmada da maior fixa de receita (o salário). Confirmar o
   salário antes do dia leva a conta para o ciclo seguinte. Sem fixa de receita, a conta vai até o fim do mês.
 - **O que entra:**

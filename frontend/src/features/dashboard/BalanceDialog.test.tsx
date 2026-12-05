@@ -97,6 +97,18 @@ describe('BalanceDialog', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('a ajuda diz que o pago depois de salvar o saldo, com a data dele, conta como saída', () => {
+    renderDialog()
+    expect(
+      screen.getByText(
+        'Some o saldo das contas de onde saem seus pagamentos, sem caixinhas e aplicações. O que já estiver ' +
+          'registrado com data até esse dia conta como dentro do saldo. Se uma fatura ou fixa desse dia já saiu ' +
+          'da conta, marque como paga ou confirme antes de salvar: o que você pagar ou lançar depois, com a data ' +
+          'do saldo, conta como saída.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('lista as fixas que contam como já dentro do saldo', () => {
     const value = leftover({
       balance: { amount_cents: 1_000, as_of: '2026-11-01', stale: false },
