@@ -18,7 +18,7 @@ ONE_DAY = timedelta(days=1)
 class Salary:
     rule: RecurringRule
     next_date: date  # a ocorrência a confirmar que define o horizonte
-    last_date: date | None  # o último até hoje: a data do lançamento, ou a da agenda se não foi confirmado
+    last_date: date | None  # o último confirmado até hoje, pela data do lançamento
 
 
 def find_salary(session: Session, user_id: int, today: date) -> Salary | None:
@@ -38,19 +38,18 @@ def find_salary(session: Session, user_id: int, today: date) -> Salary | None:
 
 
 def _last_salary_date(session: Session, user_id: int, rule: RecurringRule, today: date) -> date | None:
-    """A data mais recente até hoje entre as confirmações da regra e as ocorrências dela ainda a confirmar."""
-    confirmed = session.scalar(
+    """A data do último salário confirmado até hoje (a do lançamento).
+
+    O que ainda não foi confirmado não conta, nem com a data da agenda vencida: pedir outro saldo antes de o
+    salário cair faria ele sumir da conta, porque a ocorrência atrasada passaria a contar como já recebida.
+    """
+    return session.scalar(
         select(func.max(Transaction.date)).where(
             Transaction.user_id == user_id,
             Transaction.recurring_rule_id == rule.id,
             Transaction.date <= today,
         )
     )
-    late = pending_occurrences(session, add_months(first_day(today), -1), today + ONE_DAY, user_id)
-    dates = [occurrence.date for occurrence in late if occurrence.rule.id == rule.id]
-    if confirmed is not None:
-        dates.append(confirmed)
-    return max(dates, default=None)
 
 
 def horizon_for(salary: Salary | None, today: date) -> date:
@@ -61,7 +60,7 @@ def horizon_for(salary: Salary | None, today: date) -> date:
 
 
 def is_stale(as_of: date, salary: Salary | None, today: date) -> bool:
-    """Saldo de antes do último salário (sem salário, de antes do dia 1º do mês): o card pede outro."""
+    """Saldo de antes do último salário confirmado (sem salário, do mês passado): o card pede outro."""
     if salary is None:
         return as_of < first_day(today)
     return salary.last_date is not None and as_of < salary.last_date

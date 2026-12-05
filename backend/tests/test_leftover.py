@@ -322,7 +322,8 @@ def test_low_without_salary_and_at_the_exact_threshold(app, client):
     assert _leftover(client)["low"] is False
 
 
-def test_late_salary_enters_today_and_the_balance_is_stale(app, client):
+def test_late_salary_enters_today_and_the_balance_is_not_stale_until_it_is_confirmed(app, client):
+    """O de 25/11 atrasou: ele entra hoje, e o card não pede outro saldo antes de ele cair."""
     at(app, NOV_30)
     rule = income_fixa(client, "Salário", 200_000, 25, start="2026-10")
     assert client.post(f"/api/recurring/{rule['id']}/confirm", json={"month": "2026-10"}).status_code == 201
@@ -330,10 +331,30 @@ def test_late_salary_enters_today_and_the_balance_is_stale(app, client):
     body = _leftover(client)
     assert (body["horizon"], body["salary"]["last_date"], body["balance"]["stale"]) == (
         "2026-12-24",
-        "2026-11-25",
+        "2026-10-25",
+        False,
+    )
+    assert _rows(body) == [("2026-11-30", "recurring", "Salário", 200_000, 210_000)]
+
+
+def test_late_salary_confirmed_with_the_real_date_enters_the_balance(app, client):
+    """Saldo de 20/11; o salário do dia 25 caiu em 27/11 e foi confirmado com essa data.
+
+    Ele entra no saldo de hoje, e só então o card pede outro saldo.
+    """
+    at(app, date(2026, 11, 25))
+    rule = income_fixa(client, "Salário", 300_000, 25, start="2026-11")
+    save_balance(client, 100_000, "2026-11-20")
+    assert _leftover(client)["balance"]["stale"] is False
+    at(app, date(2026, 11, 27))
+    confirm = {"month": "2026-11", "date": "2026-11-27"}
+    assert client.post(f"/api/recurring/{rule['id']}/confirm", json=confirm).status_code == 201
+    body = _leftover(client)
+    assert (body["today_cents"], body["salary"]["last_date"], body["balance"]["stale"]) == (
+        400_000,
+        "2026-11-27",
         True,
     )
-    assert _rows(body) == [("2026-11-30", "recurring", "Salário", 200_000, 210_000)]  # o de 25/11, atrasado
 
 
 def test_pending_until_today_lists_the_last_60_days(app, client):
@@ -380,8 +401,8 @@ def test_on_salary_day_the_count_goes_to_the_next_one(app, client):
     assert (body["horizon"], salary["next_date"], salary["last_date"], balance["stale"]) == (
         "2027-01-24",
         "2027-01-25",
-        "2026-12-25",
-        True,
+        None,
+        False,
     )
     assert _rows(body) == [("2026-12-25", "recurring", "Salário", 200_000, 210_000)]
 

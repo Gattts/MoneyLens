@@ -366,8 +366,11 @@ sobrar até DD/MM" (ou "Vai faltar até DD/MM", em vermelho); sem saldo, ele con
   - as fixas a confirmar fora do cartão (as atrasadas entram hoje);
   - os lançamentos com data futura.
 - **Fica de fora:** o gasto do dia a dia que ainda vai acontecer (mercado, transporte, comida).
-- **Saldo antigo:** um saldo de antes do último salário (sem salário, de antes do dia 1º do mês) continua valendo, mas o
-  card pede para atualizar.
+- **Saldo antigo:** um saldo de antes do último salário confirmado (sem salário, de antes do dia 1º do mês) continua
+  valendo, mas o card pede para atualizar. O salário atrasado não conta até ser confirmado: pedir outro saldo antes de
+  ele cair o tiraria da conta.
+- **Fixa vencida:** confirmar uma fixa cuja data já passou pergunta o dia em que o dinheiro entrou ou saiu (vem
+  marcado hoje). Com a data da agenda, um salário atrasado ficaria antes do saldo informado e não entraria na conta.
 - **Avisos:** "Vai faltar dinheiro" quando algum dia fica negativo, e "Vai sobrar pouco" quando o fim fica abaixo de 10%
   do salário (sem salário, de R$ 100,00). Veja [Avisos](#avisos).
 

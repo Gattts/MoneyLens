@@ -138,16 +138,14 @@ def test_salary_confirmed_early_moves_to_the_next_cycle(app, client, db, user):
     assert horizon_for(salary, dec_23) == date(2027, 1, 24)
 
 
-def test_late_salary_last_date_is_the_schedule_then_the_confirmation(app, client, db, user):
+def test_late_salary_last_date_is_the_last_confirmation(app, client, db, user):
+    """Novembro atrasou: até ser confirmado, o último salário é o de outubro."""
     at(app, NOV_30)
     rule = _income(client, "Salário", 200_000, 25, start="2026-10")
     assert client.post(f"/api/recurring/{rule['id']}/confirm", json={"month": "2026-10"}).status_code == 201
     salary = find_salary(db, user.id, NOV_30)
     assert salary is not None
-    assert (salary.next_date, salary.last_date) == (
-        date(2026, 12, 25),
-        date(2026, 11, 25),
-    )  # novembro atrasou
+    assert (salary.next_date, salary.last_date) == (date(2026, 12, 25), date(2026, 10, 25))
     confirm = {"month": "2026-11", "date": "2026-11-27"}
     assert client.post(f"/api/recurring/{rule['id']}/confirm", json=confirm).status_code == 201
     salary = find_salary(db, user.id, NOV_30)

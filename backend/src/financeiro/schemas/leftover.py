@@ -21,13 +21,13 @@ class SalaryOut(OutputModel):
     description: str
     amount_cents: int
     next_date: dt.date  # a ocorrência a confirmar que define o horizonte
-    last_date: dt.date | None  # o último salário até hoje
+    last_date: dt.date | None  # o último salário confirmado até hoje
 
 
 class BalanceOut(OutputModel):
     amount_cents: int
     as_of: dt.date
-    stale: bool  # de antes do último salário (sem salário, de antes do dia 1º do mês)
+    stale: bool  # de antes do último salário confirmado (sem salário, de antes do dia 1º do mês)
 
 
 class LeftoverItemOut(OutputModel):

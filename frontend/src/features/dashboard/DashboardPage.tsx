@@ -13,6 +13,7 @@ import { invoiceStatusText } from '@/features/cards/invoice-status'
 import { ForecastCard } from '@/features/forecast/ForecastCard'
 import { AlertBanner } from '@/features/limits/AlertBanner'
 import { LimitsCard } from '@/features/limits/LimitsCard'
+import { ConfirmFixa } from '@/features/recurring/ConfirmFixa'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 import { useMonthParam } from '@/hooks/usePeriodParams'
 import { api } from '@/lib/api'
@@ -134,21 +135,22 @@ function BudgetSection({ summary }: { summary: MonthSummary }) {
 function PendingSection({ month, pending }: { month: string; pending: PendingOccurrence[] }) {
   const refresh = useRefreshData()
   const confirm = useMutation({
-    mutationFn: (occurrence: PendingOccurrence) => api.recurring.confirm(occurrence.rule_id, { month }),
-    onSuccess: (_transaction, occurrence) => {
+    mutationFn: ({ occurrence, date }: { occurrence: PendingOccurrence; date?: string }) =>
+      api.recurring.confirm(occurrence.rule_id, date ? { month, date } : { month }),
+    onSuccess: (_transaction, { occurrence }) => {
       toast.success(`“${occurrence.description}” confirmada.`)
       void refresh()
     },
     onError: (error) => toast.error(error.message),
-    onSettled: (_result, _error, occurrence) => inFlight.current.delete(occurrence.rule_id),
+    onSettled: (_result, _error, { occurrence }) => inFlight.current.delete(occurrence.rule_id),
   })
   // O `disabled` só chega na próxima renderização; num clique duplo, o 2º clique viria antes dele.
   const inFlight = useRef(new Set<number>())
 
-  function confirmOnce(occurrence: PendingOccurrence) {
+  function confirmOnce(occurrence: PendingOccurrence, date?: string) {
     if (inFlight.current.has(occurrence.rule_id)) return
     inFlight.current.add(occurrence.rule_id)
-    confirm.mutate(occurrence)
+    confirm.mutate({ occurrence, date })
   }
 
   return (
@@ -158,7 +160,7 @@ function PendingSection({ month, pending }: { month: string; pending: PendingOcc
       ) : (
         <ul className="flex flex-col divide-y">
           {pending.map((occurrence) => (
-            <li key={occurrence.rule_id} className="flex items-center justify-between gap-3 py-2">
+            <li key={occurrence.rule_id} className="flex flex-wrap items-center justify-between gap-3 py-2">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{occurrence.description}</p>
                 <p className="text-xs text-muted-foreground">
@@ -167,15 +169,14 @@ function PendingSection({ month, pending }: { month: string; pending: PendingOcc
                     ` · entra em ${formatMonthShort(occurrence.payment_month)}`}
                 </p>
               </div>
-              <Button
-                size="sm"
-                variant="outline"
+              <ConfirmFixa
+                name={occurrence.description}
+                scheduled={occurrence.date}
+                kind={occurrence.kind}
+                icon={<CheckIcon />}
                 disabled={confirm.isPending}
-                aria-label={`Confirmar ${occurrence.description}`}
-                onClick={() => confirmOnce(occurrence)}
-              >
-                <CheckIcon /> Confirmar
-              </Button>
+                onConfirm={(date) => confirmOnce(occurrence, date)}
+              />
             </li>
           ))}
         </ul>

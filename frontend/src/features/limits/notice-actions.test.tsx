@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { todayIso } from '@/lib/dates'
 import type { Card, Category, Invoice, Notice } from '@/lib/types'
 
 import { AlertBell } from './AlertBell'
@@ -133,14 +134,28 @@ describe('ações dos avisos', () => {
     expect(within(old).queryByRole('button', { name: 'Marcar como paga' })).not.toBeInTheDocument()
   })
 
-  it('Confirmar confirma a fixa no mês do aviso', async () => {
+  it('Confirmar confirma a fixa de hoje no mês do aviso', async () => {
+    const internet = notice({
+      kind: 'recurring_due_today',
+      data: { rule_id: 4, description: 'Internet', month: '2026-11', due_date: todayIso(), amount_cents: 9_990 },
+    })
+    const { user, panel } = await openBell([internet])
+    await user.click(await within(panel).findByRole('button', { name: 'Confirmar Internet' }))
+    expect(api.recurring.confirm).toHaveBeenCalledWith(4, { month: '2026-11' })
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('“Internet” confirmada.'))
+  })
+
+  it('a fixa vencida pede o dia em que o dinheiro saiu', async () => {
     const rent = notice({
       kind: 'recurring_overdue',
       data: { rule_id: 3, description: 'Aluguel', month: '2026-11', due_date: '2026-11-10', amount_cents: 180_000 },
     })
     const { user, panel } = await openBell([rent])
-    await user.click(await within(panel).findByRole('button', { name: 'Confirmar' }))
-    expect(api.recurring.confirm).toHaveBeenCalledWith(3, { month: '2026-11' })
+    await user.click(await within(panel).findByRole('button', { name: 'Confirmar Aluguel' }))
+    expect(api.recurring.confirm).not.toHaveBeenCalled()
+    expect(within(panel).getByLabelText('Dia em que o dinheiro saiu')).toHaveValue(todayIso())
+    await user.click(within(panel).getByRole('button', { name: 'Confirmar Aluguel' }))
+    expect(api.recurring.confirm).toHaveBeenCalledWith(3, { month: '2026-11', date: todayIso() })
     await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('“Aluguel” confirmada.'))
   })
 

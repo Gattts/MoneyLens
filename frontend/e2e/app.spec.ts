@@ -85,7 +85,8 @@ test('fixa aparece prevista no painel e é confirmada uma única vez', async ({ 
   const description = unique('Internet')
   await form.getByLabel('Descrição').fill(description)
   await form.getByLabel('Valor').fill('99,90')
-  await form.getByLabel('Dia do mês').fill('15')
+  // Dia 31 (o último do mês): a fixa nunca está vencida, então confirma direto, sem perguntar o dia.
+  await form.getByLabel('Dia do mês').fill('31')
   await form.getByLabel('Categoria').selectOption({ label: '🏠 Moradia' })
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByText('Fixa criada.')).toBeVisible()

@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { ConfirmFixa } from '@/features/recurring/ConfirmFixa'
 import type { RecurringDraft } from '@/features/recurring/RecurringForm'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { api } from '@/lib/api'
@@ -63,11 +64,11 @@ export function NoticeActions({ notice, onAction }: { notice: Notice; onAction: 
       }
     })
 
-  const confirm = () =>
+  const confirm = (date?: string) =>
     void flight.run(async () => {
       if (data.rule_id == null || !data.month) return
       try {
-        await api.recurring.confirm(data.rule_id, { month: data.month })
+        await api.recurring.confirm(data.rule_id, date ? { month: data.month, date } : { month: data.month })
         toast.success(`“${data.description ?? ''}” confirmada.`)
         void refresh()
       } catch (failure) {
@@ -91,11 +92,17 @@ export function NoticeActions({ notice, onAction }: { notice: Notice; onAction: 
     case 'recurring_due_soon':
     case 'recurring_due_today':
     case 'recurring_overdue':
+      if (!data.due_date) return null
       return (
         <Actions>
-          <Button size="sm" variant="outline" disabled={flight.pending} onClick={confirm}>
-            Confirmar
-          </Button>
+          {/* Os lembretes são só de fixas de despesa (fora do cartão). */}
+          <ConfirmFixa
+            name={data.description ?? ''}
+            scheduled={data.due_date}
+            kind="expense"
+            disabled={flight.pending}
+            onConfirm={confirm}
+          />
         </Actions>
       )
     case 'duplicate_charge':

@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
-import type { Card, Invoice, MonthSummary } from '@/lib/types'
+import type { Card, Invoice, MonthSummary, Transaction } from '@/lib/types'
 
 import { forecast } from '../forecast/test-data'
-import { addMonths, currentMonth } from '@/lib/dates'
+import { addMonths, currentMonth, todayIso } from '@/lib/dates'
 
 import { DashboardPage } from './DashboardPage'
 import { leftover, withoutBalance } from './test-data'
@@ -26,6 +27,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       cards: { ...original.api.cards, list: vi.fn(), invoice: vi.fn() },
       invoices: { ...original.api.invoices, list: vi.fn() },
       forecast: { month: vi.fn(), models: vi.fn() },
+      recurring: { ...original.api.recurring, confirm: vi.fn() },
     },
   }
 })
@@ -434,5 +436,36 @@ describe('DashboardPage, mês de pagamento', () => {
     renderAt('/?mes=2026-08')
     expect(await screen.findByText(/ainda previsto \(faturas a pagar e fixas a confirmar\)/)).toBeInTheDocument()
     expect(screen.getByText(/compras no cartão entram no mês em que a fatura vence/)).toBeInTheDocument()
+  })
+})
+
+describe('DashboardPage, fixas a confirmar', () => {
+  const RENT = {
+    rule_id: 1,
+    description: 'Aluguel',
+    kind: 'expense' as const,
+    amount_cents: 150_000,
+    date: '2026-08-10',
+    category_id: 1,
+    bucket: 'needs' as const,
+    payment_method: 'bank_slip' as const,
+    card_id: null,
+    payment_month: '2026-08',
+  }
+
+  it('a fixa vencida pede o dia em que o dinheiro saiu e confirma com ele', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.summary.month)
+      .mockReset()
+      .mockResolvedValue({ ...SUMMARY, pending: [RENT] })
+    vi.mocked(api.recurring.confirm)
+      .mockReset()
+      .mockResolvedValue({} as Transaction)
+    renderAt('/?mes=2026-08')
+    await user.click(await screen.findByRole('button', { name: 'Confirmar Aluguel' }))
+    expect(api.recurring.confirm).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Dia em que o dinheiro saiu')).toHaveValue(todayIso())
+    await user.click(screen.getByRole('button', { name: 'Confirmar Aluguel' }))
+    expect(api.recurring.confirm).toHaveBeenCalledWith(1, { month: '2026-08', date: todayIso() })
   })
 })
