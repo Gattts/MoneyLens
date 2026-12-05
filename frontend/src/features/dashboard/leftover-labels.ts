@@ -19,7 +19,8 @@ export function itemName(item: LeftoverItem): string {
 
 /** Fatura que o banco já cobrou sem pagamento (ou com pagamento em parte) registrado: entra hoje. */
 export function isOverdueInvoice(item: LeftoverItem): boolean {
-  return item.kind === 'invoice' && item.due_date != null && item.due_date < item.date
+  const unpaid = item.status === 'overdue' || item.status === 'partially_paid'
+  return item.kind === 'invoice' && unpaid && item.due_date != null && item.due_date < item.date
 }
 
 export function itemDetail(item: LeftoverItem): string | null {

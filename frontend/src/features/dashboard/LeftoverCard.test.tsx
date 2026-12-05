@@ -155,6 +155,14 @@ describe('LeftoverCard', () => {
     expect(screen.queryByRole('button', { name: 'Marcar como paga' })).not.toBeInTheDocument()
   })
 
+  it('fatura já cobrada com status pago não oferece Marcar como paga', async () => {
+    const paid = { ...PICPAY, date: '2026-11-30', due_date: '2026-11-12', status: 'paid' as const }
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [paid] }))
+    renderCard()
+    expect(await screen.findAllByRole('listitem')).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Marcar como paga' })).not.toBeInTheDocument()
+  })
+
   it('mais de 10 linhas mostra 10 e Ver mais 2', async () => {
     const items = Array.from({ length: 12 }, (_, index) =>
       leftoverItem({ date: `2026-12-${String(index + 1).padStart(2, '0')}`, name: `Conta ${index + 1}` }),

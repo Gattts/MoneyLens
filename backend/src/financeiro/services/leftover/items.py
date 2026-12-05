@@ -82,11 +82,14 @@ def _card_invoices(session: Session, card: CreditCard, today: date, horizon: dat
             paid_cents=paid_cents,
             tracked_since=card.payments_since,
         )
-        value = purchases[month] + pending_fixas[month] - paid_cents
+        bank = effective_due_date(month, card.closing_day, card.due_day)
+        # Fatura que o banco já cobrou e que os pagamentos cobrem: a fixa que segue a confirmar entrou como
+        # compra comum (ou nem veio). Somá-la traria de volta, como saída de hoje, uma fatura paga.
+        settled = bank < today and status is InvoiceStatus.PAID
+        value = purchases[month] + (0 if settled else pending_fixas[month]) - paid_cents
         prepaid = paid_cents if status is InvoiceStatus.OPEN else 0
         if value <= 0 and prepaid <= 0:
             continue
-        bank = effective_due_date(month, card.closing_day, card.due_day)
         info = InvoiceInfo(
             card_id=card.id,
             invoice_month=month,

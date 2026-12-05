@@ -42,6 +42,10 @@ describe('textos do quanto vai sobrar', () => {
     expect(itemDetail(RENT)).toBeNull()
   })
 
+  it('fatura cobrada que a tela de Cartões chama de paga não aparece como sem pagamento', () => {
+    expect(itemDetail({ ...OVERDUE, status: 'paid' })).toBeNull()
+  })
+
   it('a linha com e sem o saldo depois dela', () => {
     expect(plain(itemLine(PICPAY))).toBe('07/12 · Fatura do PicPay · -R$ 300,00 · fica R$ 300,00')
     expect(plain(itemLine(RENT))).toBe('10/12 · Aluguel · -R$ 450,00 · fica -R$ 150,00')

@@ -6,8 +6,8 @@ from typing import Any
 import pytest
 
 from financeiro.domain.enums import PaymentSource
-from financeiro.models import CardPayment
-from tests.factories import create_category, create_recurring, create_transaction
+from financeiro.models import CardPayment, CreditCard
+from tests.factories import create_card, create_category, create_recurring, create_transaction
 from tests.leftover_samples import NOV_30, at, criterion, income_fixa, pix_fixa, save_balance
 
 
@@ -125,6 +125,53 @@ def test_pending_card_fixa_counts_in_its_closed_invoice(app, client):
         start_month="2026-11",
     )
     assert _invoice(_leftover(client), "PicPay")["amount_cents"] == -31_000
+
+
+def _nubank_with_netflix(app, client, db, start_month: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Hoje é 30/11 e o salário cai dia 25. O Nubank fecha dia 1 e vence dia 8, com o marco em 01/09.
+
+    O Netflix, fixa de R$ 40,00 no dia 15, nunca foi confirmado.
+    """
+    at(app, NOV_30)
+    income_fixa(client, "Salário", 200_000, 25)
+    category = create_category(client)
+    nubank = create_card(client, name="Nubank", closing_day=1, due_day=8)
+    db.get(CreditCard, nubank["id"]).payments_since = date(2026, 9, 1)
+    db.commit()
+    on_card = {"payment_method": "credit_card", "card_id": nubank["id"]}
+    netflix = {
+        "description": "Netflix",
+        "amount_cents": 4_000,
+        "day_of_month": 15,
+        "start_month": start_month,
+    }
+    create_recurring(client, category["id"], **netflix, **on_card)
+    return category, on_card
+
+
+def _nubank_invoices(client) -> list[tuple[str, int, str]]:
+    items = [item for item in _leftover(client)["items"] if item["name"] == "Nubank"]
+    return [(item["invoice_month"], item["amount_cents"], item["status"]) for item in items]
+
+
+def test_old_pending_card_fixa_does_not_bring_back_paid_invoices(app, client, db):
+    """O Netflix entrou como compra comum, e as faturas de outubro e novembro foram pagas inteiras."""
+    category, on_card = _nubank_with_netflix(app, client, db, start_month="2026-09")
+    for day, month, paid_on in (
+        ("2026-09-15", "2026-10", "2026-10-08"),
+        ("2026-10-15", "2026-11", "2026-11-08"),
+    ):
+        create_transaction(client, category["id"], amount_cents=4_000, date=day, **on_card)
+        payment = {"invoice_month": month, "paid_on": paid_on, "amount_cents": 4_000}
+        assert client.post(f"/api/cards/{on_card['card_id']}/payments", json=payment).status_code == 201
+    assert _nubank_invoices(client) == [("2026-12", -4_000, "open")]
+
+
+def test_unpaid_overdue_invoice_still_counts_its_pending_card_fixa(app, client, db):
+    """Sem pagamento, a fixa a confirmar pode ser uma cobrança só não lançada: na dúvida, ela conta."""
+    category, on_card = _nubank_with_netflix(app, client, db, start_month="2026-10")
+    create_transaction(client, category["id"], amount_cents=10_000, date="2026-10-20", **on_card)
+    assert _nubank_invoices(client) == [("2026-11", -14_000, "overdue"), ("2026-12", -4_000, "open")]
 
 
 def test_overdue_invoice_enters_today_with_its_bank_due_date(app, client):
