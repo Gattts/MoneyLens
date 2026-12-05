@@ -119,7 +119,9 @@ export function CardForm({ initial, onSubmit, onCancel }: CardFormProps) {
             A fatura é de outra pessoa; eu mando a minha parte
           </label>
           <p id="paid_by_other-help" className="pl-6 text-xs text-muted-foreground">
-            Lance só as suas compras. O pagamento da fatura ao banco não conta como seu.
+            Lance só as suas compras. Quando mandar a sua parte, registre em Cartões → Ver faturas → Antecipar pagamento
+            (ou Marcar como paga), e não como despesa. O pagamento que quem é dono do cartão faz ao banco não conta como
+            seu.
           </p>
         </div>
       </FieldGroup>

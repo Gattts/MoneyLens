@@ -58,4 +58,13 @@ describe('CardForm', () => {
     render(<CardForm initial={card} onSubmit={vi.fn()} onCancel={vi.fn()} />)
     expect(screen.getByLabelText('A fatura é de outra pessoa; eu mando a minha parte')).toBeChecked()
   })
+
+  it('a ajuda diz como registrar a parte mandada, e não como despesa', () => {
+    render(<CardForm onSubmit={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.getByLabelText('A fatura é de outra pessoa; eu mando a minha parte')).toHaveAccessibleDescription(
+      'Lance só as suas compras. Quando mandar a sua parte, registre em Cartões → Ver faturas → Antecipar ' +
+        'pagamento (ou Marcar como paga), e não como despesa. O pagamento que quem é dono do cartão faz ao ' +
+        'banco não conta como seu.',
+    )
+  })
 })
