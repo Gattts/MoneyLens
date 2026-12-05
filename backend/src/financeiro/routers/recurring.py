@@ -75,7 +75,9 @@ def confirm_occurrence(
         description=rule.description,
         kind=rule.kind,
         amount_cents=body.amount_cents or rule.amount_cents,
-        date=body.date or occurrence_date(body.month, rule.day_of_month),
+        # Confirmar é dizer que já aconteceu: antes do dia da agenda (salário adiantado), vale hoje. Com data
+        # futura, o lançamento entraria de novo na conta do que vai sobrar, em cima do saldo que já o tem.
+        date=body.date or min(occurrence_date(body.month, rule.day_of_month), today),
         category_id=rule.category_id,
         bucket=rule.bucket,
         payment_method=rule.payment_method,

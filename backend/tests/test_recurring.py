@@ -1,7 +1,10 @@
+from datetime import date
+
 import pytest
 
 from financeiro.routers import recurring as recurring_router
 from tests.factories import create_card, create_category, create_income_category, create_recurring
+from tests.leftover_samples import at
 
 
 @pytest.fixture
@@ -70,6 +73,23 @@ def test_confirm_creates_the_transaction_of_the_month(client, housing):
         "Aluguel",
     )
     assert (transaction["recurring_rule_id"], transaction["recurrence_month"]) == (rule["id"], "2026-10")
+
+
+def test_confirming_before_the_schedule_date_records_today(app, client):
+    """Confirmar é dizer que já aconteceu: o salário do dia 25 que caiu em 23/12 não fica com data futura."""
+    at(app, date(2026, 12, 23))
+    salary = create_income_category(client)
+    rule = create_recurring(client, salary["id"], kind="income", payment_method="transfer", day_of_month=25)
+    response = client.post(f"/api/recurring/{rule['id']}/confirm", json={"month": "2026-12"})
+    assert response.status_code == 201, response.text
+    assert (response.json()["date"], response.json()["recurrence_month"]) == ("2026-12-23", "2026-12")
+
+
+def test_confirming_after_the_schedule_date_keeps_it(app, client, housing):
+    at(app, date(2026, 12, 27))
+    rule = create_recurring(client, housing["id"], day_of_month=10)
+    response = client.post(f"/api/recurring/{rule['id']}/confirm", json={"month": "2026-12"})
+    assert response.json()["date"] == "2026-12-10"
 
 
 def test_confirm_with_the_amount_actually_paid(client):

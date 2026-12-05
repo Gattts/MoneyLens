@@ -281,6 +281,18 @@ def test_horizon_is_today_on_the_last_day_without_salary(app, client):
     assert _rows(body) == [("2026-11-30", "recurring", "Luz", -5_000, 45_000)]
 
 
+def test_salary_confirmed_early_is_not_counted_twice(app, client):
+    """O salário do dia 25 caiu em 23/12: confirmado só com o mês e com o saldo depois, conta uma vez."""
+    at(app, date(2026, 12, 23))
+    rule = income_fixa(client, "Salário", 300_000, 25)
+    pix_fixa(client, "Aluguel", 120_000, 10, "2026-12")
+    assert client.post(f"/api/recurring/{rule['id']}/confirm", json={"month": "2026-12"}).status_code == 201
+    save_balance(client, 500_000, "2026-12-23")  # já com o salário
+    body = _leftover(client)
+    assert body["horizon"] == "2027-01-24"
+    assert _rows(body) == [("2027-01-10", "recurring", "Aluguel", -120_000, 380_000)]
+
+
 def test_save_balance_accepts_negative_and_zero(app, client):
     at(app, NOV_30)
     assert save_balance(client, -10_000)["today_cents"] == -10_000
