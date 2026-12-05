@@ -14,14 +14,12 @@ from financeiro.schemas.invoices import (
     InvoiceLineOut,
     PaymentSuggestionOut,
 )
-from financeiro.services.card_payments import claim_manual_payment, payable_invoices
+from financeiro.services.card_payments import payable_invoices
 from financeiro.services.invoices.installments import DATE_TOLERANCE
 from financeiro.services.invoices.statement_importer import investment_totals, matching_recurring
 from financeiro.services.summary import pending_occurrences
 
 IS_PENDING = InvoiceLine.status == LineStatus.PENDING
-# Linhas puladas que podem ser um pagamento de fatura já registrado à mão.
-MANUAL_PAYMENT_REASONS = frozenset({SkipReason.DUPLICATE, SkipReason.CARD_PAYMENT})
 
 
 def import_out(session: Session, invoice: InvoiceImport) -> InvoiceImportOut:
@@ -66,27 +64,15 @@ def import_detail(session: Session, invoice: InvoiceImport) -> InvoiceImportDeta
     investment = None
     if invoice.source is ImportSource.ACCOUNT_STATEMENT:
         _name_recurring_duplicates(session, invoice, out)
-        _flag_manual_payments(session, invoice, out)
+        for row, item in zip(lines, out, strict=True):
+            # "Já registrado à mão": o pagamento de fatura feito à mão que a leitura ligou a esta linha.
+            item.manual_payment = row.manual_payment_id is not None
         _suggest_card_payments(session, invoice, out)
         applied, redeemed = investment_totals(session, invoice)
         investment = InvestmentOut(applied_cents=applied, redeemed_cents=redeemed)
     return InvoiceImportDetailOut(
         **import_out(session, invoice).model_dump(), lines=out, investment=investment
     )
-
-
-def _flag_manual_payments(session: Session, invoice: InvoiceImport, lines: list[InvoiceLineOut]) -> None:
-    """Linha com o valor de um pagamento de fatura feito à mão: "Já registrado à mão".
-
-    Cada pagamento cobre uma linha só, na ordem do extrato.
-    """
-    claimed: set[int] = set()
-    for line in sorted(lines, key=lambda item: item.position):
-        if line.payment_id is not None or line.skip_reason not in MANUAL_PAYMENT_REASONS:
-            continue
-        line.manual_payment = claim_manual_payment(
-            session, invoice.user_id, line.amount_cents, line.date, claimed
-        )
 
 
 def _suggest_card_payments(session: Session, invoice: InvoiceImport, lines: list[InvoiceLineOut]) -> None:

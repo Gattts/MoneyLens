@@ -1,4 +1,5 @@
-"""quanto vai sobrar: saldo em conta, cartão de outra pessoa e os avisos de sobra
+"""quanto vai sobrar: saldo em conta, cartão de outra pessoa, os avisos de sobra e o vínculo da linha do extrato
+com o pagamento à mão
 
 A tabela nova recebe a mesma proteção das anteriores no Supabase (RLS sem políticas e sem acesso das roles da API
 pública).
@@ -67,6 +68,17 @@ def upgrade() -> None:
         batch.create_check_constraint(
             op.f("ck_notices_notice_kind"), _kinds_check((*OLD_NOTICE_KINDS, *LEFTOVER_KINDS))
         )
+    with op.batch_alter_table("invoice_lines") as batch:
+        # O pagamento à mão que a linha do extrato repete; cada um cobre uma linha só.
+        batch.add_column(sa.Column("manual_payment_id", sa.Integer(), nullable=True))
+        batch.create_unique_constraint(op.f("uq_invoice_lines_manual_payment_id"), ["manual_payment_id"])
+        batch.create_foreign_key(
+            op.f("fk_invoice_lines_manual_payment_id_card_payments"),
+            "card_payments",
+            ["manual_payment_id"],
+            ["id"],
+            ondelete="SET NULL",
+        )
     _protect_on_supabase()
 
 
@@ -83,6 +95,10 @@ def _protect_on_supabase() -> None:
 
 
 def downgrade() -> None:
+    with op.batch_alter_table("invoice_lines") as batch:
+        batch.drop_constraint(op.f("fk_invoice_lines_manual_payment_id_card_payments"), type_="foreignkey")
+        batch.drop_constraint(op.f("uq_invoice_lines_manual_payment_id"), type_="unique")
+        batch.drop_column("manual_payment_id")
     op.execute("DELETE FROM notices WHERE kind IN ('leftover_short', 'leftover_low')")
     with op.batch_alter_table("notices") as batch:
         batch.drop_constraint(op.f("ck_notices_notice_kind"), type_="check")

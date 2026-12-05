@@ -639,3 +639,114 @@ def test_a_manual_payment_near_one_credit_is_not_taken_by_an_earlier_one(client,
         (50_000, "2026-11-17", "manual"),
     ]
     assert _paid(client, card["id"], "2026-12") == []
+
+
+CARD_PAYMENT_LINE = StatementNature.CARD_PAYMENT
+
+
+def _outflow(
+    position: int, description: str, cents: int, day: int, nature: StatementNature = StatementNature.OUTFLOW
+) -> ParsedStatementLine:
+    method = PaymentMethod.TRANSFER if nature is CARD_PAYMENT_LINE else PaymentMethod.PIX
+    return ParsedStatementLine(
+        position, date(2026, 10, day), nature, False, description, description, cents, method
+    )
+
+
+def _next_statement(db, user, *lines: ParsedStatementLine) -> int:
+    """O recorte seguinte do mesmo extrato, de 20/10 a 05/11, que repete os dias 20 a 27."""
+    parsed = ParsedStatement("nubank", "ANA SOUZA", date(2026, 10, 20), date(2026, 11, 5), list(lines))
+    return import_statement(db, user.id, parsed)[0].id
+
+
+def _lines_of(client, statement_id: int) -> list[tuple]:
+    lines = client.get(f"/api/invoice-imports/{statement_id}").json()["lines"]
+    return [
+        (line["description"], line["status"], line["skip_reason"], line["manual_payment"]) for line in lines
+    ]
+
+
+def test_a_manual_payment_covers_one_line_across_statements(client, db, user):
+    """O Pix da MARIA usou o pagamento à mão; o do JOAO, no recorte seguinte, é uma despesa de verdade."""
+    card = _closed_invoice_card(client, db)
+    _pay(db, card["id"], date(2026, 10, 1), 5_000, date(2026, 10, 24))
+    first = _statement_with(db, user, _outflow(1, "MARIA", 5_000, 24))
+    second = _next_statement(db, user, _outflow(1, "JOAO", 5_000, 26))
+    assert _lines_of(client, first) == [("MARIA", "skipped", "duplicate", True)]
+    assert _lines_of(client, second) == [("JOAO", "pending", None, False)]
+
+
+def test_card_payment_line_takes_the_manual_payment_before_a_pix(client, db, user):
+    """O "Pagamento de fatura" é o pagamento feito à mão; o Pix do mesmo valor, antes dele, é outra saída."""
+    card = _closed_invoice_card(client, db)
+    _pay(db, card["id"], date(2026, 10, 1), 5_000, date(2026, 10, 24))
+    statement = _statement_with(
+        db,
+        user,
+        _outflow(1, "PIX AMIGO", 5_000, 24),
+        _outflow(2, "Pagamento de fatura", 5_000, 25, CARD_PAYMENT_LINE),
+    )
+    assert _lines_of(client, statement) == [
+        ("PIX AMIGO", "pending", None, False),
+        ("Pagamento de fatura", "skipped", "card_payment", True),
+    ]
+
+
+def test_the_second_half_of_an_invoice_can_be_registered(client, db, user):
+    """Fatura de R$ 600,00 paga em duas vezes de R$ 300,00; só a primeira foi marcada à mão."""
+    card = _closed_invoice_card(client, db, cents=60_000)
+    _pay(db, card["id"], date(2026, 10, 1), 30_000, date(2026, 10, 24))
+    statement = _statement_with(
+        db,
+        user,
+        _outflow(1, "Pagamento de fatura", 30_000, 24, CARD_PAYMENT_LINE),
+        _outflow(2, "Pagamento de fatura", 30_000, 26, CARD_PAYMENT_LINE),
+    )
+    first, second = client.get(f"/api/invoice-imports/{statement}").json()["lines"]
+    assert (first["manual_payment"], second["manual_payment"]) == (True, False)
+    assert _register(client, second["id"], card["id"]).status_code == 200
+
+
+def test_a_card_payment_another_statement_brought_is_already_imported(client, db, user):
+    """O vínculo fica na linha do primeiro extrato; a cópia não registra o pagamento de novo."""
+    card = _closed_invoice_card(client, db)
+    _pay(db, card["id"], date(2026, 10, 1), 5_000, date(2026, 10, 24))
+    line = _outflow(1, "Pagamento de fatura", 5_000, 25, CARD_PAYMENT_LINE)
+    _statement_with(db, user, line)
+    copy = _next_statement(db, user, line)
+    assert _lines_of(client, copy) == [("Pagamento de fatura", "skipped", "already_imported", False)]
+
+
+def test_registering_a_covered_line_for_another_card_frees_the_manual_payment(client, db, user):
+    """A linha é outro pagamento, de outro cartão: o pagamento à mão do Inter fica para o Pix da MARIA."""
+    inter = _closed_invoice_card(client, db)
+    other = _closed_invoice_card(client, db, name="Nubank", cents=5_000)
+    _pay(db, inter["id"], date(2026, 10, 1), 5_000, date(2026, 10, 24))
+    statement = _statement_with(db, user, _outflow(1, "Pagamento de fatura", 5_000, 25, CARD_PAYMENT_LINE))
+    line = _first_line(client, statement)
+    assert line["manual_payment"] is True
+    assert _register(client, line["id"], other["id"]).status_code == 200
+    later = _next_statement(db, user, _outflow(1, "MARIA", 5_000, 26))
+    assert _lines_of(client, later) == [("MARIA", "skipped", "duplicate", True)]
+
+
+def test_including_a_covered_line_frees_the_manual_payment(client, db, user):
+    """ "Importar mesmo assim": o Pix da MARIA é despesa, e o pagamento à mão fica para o Pix do JOAO."""
+    card = _closed_invoice_card(client, db)
+    _pay(db, card["id"], date(2026, 10, 1), 5_000, date(2026, 10, 24))
+    first = _statement_with(db, user, _outflow(1, "MARIA", 5_000, 24))
+    line = _first_line(client, first)
+    assert client.post(f"/api/invoice-lines/{line['id']}/include").status_code == 200
+    later = _next_statement(db, user, _outflow(1, "JOAO", 5_000, 26))
+    assert _lines_of(client, later) == [("JOAO", "skipped", "duplicate", True)]
+
+
+def test_a_copy_does_not_take_the_manual_payment_of_the_first_line(client, db, user):
+    """Marcou como paga depois de ler o 1º extrato: a cópia no 2º não fica com o pagamento à mão."""
+    card = _closed_invoice_card(client, db)
+    line = _outflow(1, "Pagamento de fatura", 5_000, 25, CARD_PAYMENT_LINE)
+    first = _statement_with(db, user, line)
+    _pay(db, card["id"], date(2026, 10, 1), 5_000, date(2026, 10, 24))
+    _next_statement(db, user, line)
+    refused = _register(client, _first_line(client, first)["id"], card["id"])
+    assert (refused.status_code, refused.json()["detail"]) == (409, "Este pagamento já foi registrado à mão.")

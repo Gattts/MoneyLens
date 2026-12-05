@@ -334,6 +334,11 @@ class InvoiceLine(Base):
     )
     # Grupo das parcelas futuras que esta linha criou; o "desfazer importação" apaga o grupo inteiro.
     created_installment_group: Mapped[str | None] = mapped_column(String(32))
+    # O pagamento de fatura feito à mão que esta linha do extrato repete (cada um cobre uma linha só, de
+    # qualquer extrato). `use_alter` porque os pagamentos também apontam para as linhas.
+    manual_payment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("card_payments.id", ondelete="SET NULL", use_alter=True), unique=True
+    )
 
 
 class CardPayment(CreatedAtMixin, Base):

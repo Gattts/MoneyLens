@@ -97,6 +97,7 @@ def _lines(session: Session, statement: InvoiceImport, parsed: ParsedStatement) 
         statement.user_id,
     )
     decide = _Decider(session, statement, rules, pending)
+    decide.claim_card_payments(parsed.lines, already)
     lines = [decide.line(line, already=line.position in already) for line in parsed.lines]
     new_investments = [
         line
@@ -162,6 +163,9 @@ def _already_imported(
 
 def _fixed_skip_reason(line: ParsedStatementLine, *, already: bool) -> SkipReason | None:
     """O que fica fora só pela natureza da linha, sem olhar o resto do app."""
+    # O pagamento de fatura que outro extrato já trouxe é registrado (ou repete o pagamento à mão) por lá.
+    if already and line.nature is StatementNature.CARD_PAYMENT:
+        return SkipReason.ALREADY_IMPORTED
     if line.nature in NATURE_SKIPS:
         return NATURE_SKIPS[line.nature]
     if already:
@@ -182,6 +186,29 @@ class _Decider:
         self.session, self.statement, self.rules, self.pending = session, statement, rules, pending
         self.payable: dict[date, list[PayableInvoice]] = {}
         self.claimed: set[int] = set()  # pagamentos à mão já usados por uma linha desta leitura
+        self.manual: dict[int, int] = {}  # posição da linha → pagamento à mão que ela repete
+
+    def claim_card_payments(self, lines: list[ParsedStatementLine], already: set[int]) -> None:
+        """O "Pagamento de fatura" fica com o pagamento à mão do mesmo valor antes de qualquer Pix comum.
+
+        É o mesmo pagamento, visto pelo extrato; o Pix do mesmo valor ao lado tende a ser outra saída.
+        """
+        for line in lines:
+            if (
+                line.nature is StatementNature.CARD_PAYMENT
+                and not line.is_credit
+                and line.position not in already
+            ):
+                self._claim(line)
+
+    def _claim(self, line: ParsedStatementLine) -> bool:
+        payment = claim_manual_payment(
+            self.session, self.statement.user_id, line.amount_cents, line.date, self.claimed
+        )
+        if payment is None:
+            return False
+        self.manual[line.position] = payment
+        return True
 
     def line(self, line: ParsedStatementLine, *, already: bool, key: str | None = None) -> InvoiceLine:
         merchant = key or _key(line)
@@ -197,7 +224,12 @@ class _Decider:
         }
         reason = self._skip_reason(line, already=already)
         if reason is not None:
-            return InvoiceLine(**fields, status=LineStatus.SKIPPED, skip_reason=reason)
+            return InvoiceLine(
+                **fields,
+                status=LineStatus.SKIPPED,
+                skip_reason=reason,
+                manual_payment_id=self.manual.get(line.position),
+            )
         rule = find_rule(merchant, self.rules, kind_of(line.is_credit))
         if rule is None:
             return InvoiceLine(**fields, status=LineStatus.PENDING)
@@ -223,15 +255,13 @@ class _Decider:
     def _repeats_a_manual_payment(self, line: ParsedStatementLine) -> bool:
         """Saída comum com o valor de um pagamento de fatura feito à mão, em data próxima.
 
-        Cada pagamento cobre uma linha só.
+        Cada pagamento cobre uma linha só, entre todos os extratos.
         """
         if line.is_credit or line.nature is not StatementNature.OUTFLOW:
             return False
         if line.payment_method not in STATEMENT_METHODS:
             return False
-        return claim_manual_payment(
-            self.session, self.statement.user_id, line.amount_cents, line.date, self.claimed
-        )
+        return self._claim(line)
 
     def _looks_like_card_payment(self, line: ParsedStatementLine) -> bool:
         """Pix ou transferência que sai com o valor exato do que falta numa fatura perto do vencimento."""

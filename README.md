@@ -262,11 +262,14 @@ PicPay). O extrato não usa cartão. A revisão é a mesma da fatura: identifica
   - pagamento da fatura do cartão (os gastos já vêm pela fatura);
   - transferências entre contas do próprio titular;
   - linhas que outro extrato do mesmo banco já trouxe (mesma data, valor, sentido e nome), para que extratos com
-    períodos sobrepostos não lancem nada duas vezes;
+    períodos sobrepostos não lancem nada duas vezes. Vale também para o "Pagamento de fatura": ele é registrado pela
+    linha do primeiro extrato;
   - aplicações e resgates (RDB no Nubank, cofrinhos no PicPay), um a um;
   - saídas (Pix, transferência, débito ou boleto) com o valor de um pagamento de fatura feito à mão, com data a até
-    3 dias: aparecem como "Já registrado à mão" e têm a opção "importar mesmo assim". Cada pagamento cobre uma linha
-    só, na ordem do extrato. É o caso do Pix da sua parte mandado para quem é dono do cartão, já registrado;
+    3 dias: aparecem como "Já registrado à mão" e têm a opção "importar mesmo assim". É o caso do Pix da sua parte
+    mandado para quem é dono do cartão, já registrado. Cada pagamento cobre uma linha só, de qualquer extrato, e
+    a linha "Pagamento de fatura" do mesmo valor fica com ele antes de um Pix comum. Importar a linha mesmo assim, ou
+    registrá-la como pagamento de outra fatura, libera o pagamento à mão para outra linha;
   - possíveis duplicados de um lançamento feito à mão (fora do cartão) ou de uma fixa ainda não confirmada, com
     a opção "importar mesmo assim".
 - **Pagamento de fatura:** a linha pode ir para a fatura que estava aberta na data dela (antecipação) ou para uma que
@@ -316,6 +319,7 @@ separar o realizado do previsto e calcular o limite usado.
     escolhido, a fatura aberta na data da linha e as duas anteriores; vem marcada a última fechada.
 - **Sem registro em dobro:** um pagamento feito à mão não se repete pelo extrato nem pela fatura do Inter (mesmo valor,
   data a até 3 dias). No extrato, a linha aparece como "Já registrado à mão", e registrá-la na mesma fatura é recusado.
+  Uma fatura paga em duas vezes do mesmo valor, com só uma marcada à mão, aceita a outra pelo extrato.
 
 ## Mês de pagamento
 

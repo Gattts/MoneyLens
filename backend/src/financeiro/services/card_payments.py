@@ -84,10 +84,18 @@ def register_line_payment(
     if line_payment(session, line.id) is not None:
         raise conflict(PAYMENT_EXISTS)
     near = manual_payments_near(
-        session, user_id, line.amount_cents, line.date, card_id=card.id, invoice_month=invoice_month
+        session,
+        user_id,
+        line.amount_cents,
+        line.date,
+        line_id=line.id,
+        card_id=card.id,
+        invoice_month=invoice_month,
     )
     if near:
         raise conflict(MANUAL_EXISTS)
+    # Registrada como pagamento de outra fatura, a linha deixa de repetir o pagamento à mão, que fica livre.
+    line.manual_payment_id = None
     payment = CardPayment(
         user_id=user_id,
         card_id=card.id,
@@ -116,15 +124,23 @@ def manual_payments_near(
     amount_cents: int,
     day: date,
     *,
+    line_id: int | None = None,
     card_id: int | None = None,
     invoice_month: date | None = None,
 ) -> list[int]:
-    """Pagamentos de fatura feitos à mão com o mesmo valor e data a até `DATE_TOLERANCE` de `day`."""
+    """Pagamentos de fatura feitos à mão com o mesmo valor e data a até `DATE_TOLERANCE` de `day`.
+
+    Fica de fora o que outra linha de extrato já repete; `line_id` é a linha da pergunta, se já foi gravada.
+    """
+    covered = select(InvoiceLine.manual_payment_id).where(InvoiceLine.manual_payment_id.is_not(None))
+    if line_id is not None:
+        covered = covered.where(InvoiceLine.id != line_id)
     query = select(CardPayment.id).where(
         CardPayment.user_id == user_id,
         CardPayment.source == PaymentSource.MANUAL,
         CardPayment.amount_cents == amount_cents,
         CardPayment.paid_on.between(day - DATE_TOLERANCE, day + DATE_TOLERANCE),
+        CardPayment.id.not_in(covered),
     )
     if card_id is not None:
         query = query.where(CardPayment.card_id == card_id)
@@ -135,10 +151,11 @@ def manual_payments_near(
 
 def claim_manual_payment(
     session: Session, user_id: int, amount_cents: int, day: date, claimed: set[int]
-) -> bool:
-    """Separa para uma linha do extrato o primeiro pagamento à mão próximo ainda livre.
+) -> int | None:
+    """O primeiro pagamento à mão próximo que nenhuma linha de extrato repete ainda, para uma linha nova.
 
-    Cada pagamento cobre uma linha só; `claimed` guarda os já usados nesta leitura.
+    Cada pagamento cobre uma linha só: os de linhas já gravadas ficam de fora, e `claimed` guarda os usados
+    nesta leitura (e recebe o escolhido).
     """
     free = (
         payment_id
@@ -146,10 +163,9 @@ def claim_manual_payment(
         if payment_id not in claimed
     )
     match = next(free, None)
-    if match is None:
-        return False
-    claimed.add(match)
-    return True
+    if match is not None:
+        claimed.add(match)
+    return match
 
 
 def record_manual_payment(

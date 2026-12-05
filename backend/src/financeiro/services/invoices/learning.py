@@ -108,6 +108,8 @@ def include_line(session: Session, line: InvoiceLine, *, today: date) -> None:
     invoice = session.get_one(InvoiceImport, line.import_id)
     rule = find_rule(line.merchant_key, load_rules(session, invoice.user_id), kind_of(line.is_credit))
     line.skip_reason = None
+    # Incluída, a linha deixa de repetir o pagamento à mão, que fica livre para outra linha.
+    line.manual_payment_id = None
     if rule is None:
         line.status = LineStatus.PENDING
     else:
