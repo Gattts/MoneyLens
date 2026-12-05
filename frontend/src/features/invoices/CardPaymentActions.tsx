@@ -26,6 +26,7 @@ export function CardPaymentActions({
   onChanged: () => void
 }) {
   const suggestion = line.payment_suggestion
+  const [another, setAnother] = useState(false)
   const [cardId, setCardId] = useState('')
   const [chosenMonth, setChosenMonth] = useState('')
   const acting = useSingleFlight()
@@ -54,6 +55,16 @@ export function CardPaymentActions({
   function chooseCard(next: string) {
     setCardId(next)
     setChosenMonth('') // outro cartão, outro fechamento: volta para a última fatura fechada dele
+  }
+
+  // Já registrado à mão: "Não é pagamento" seria lido como dispensar e lançaria o mesmo dinheiro como despesa.
+  // Sobra só a saída para outro pagamento do mesmo valor, que abre a escolha do cartão e da fatura.
+  if (line.manual_payment && !another) {
+    return (
+      <Button size="sm" variant="outline" onClick={() => setAnother(true)}>
+        É outro pagamento
+      </Button>
+    )
   }
 
   return (
@@ -92,14 +103,16 @@ export function CardPaymentActions({
       <Button size="sm" disabled={acting.pending || (!suggestion && !cardId)} onClick={register}>
         Registrar pagamento
       </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={acting.pending}
-        onClick={() => act(() => api.invoiceLines.include(line.id))}
-      >
-        Não é pagamento
-      </Button>
+      {!line.manual_payment && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={acting.pending}
+          onClick={() => act(() => api.invoiceLines.include(line.id))}
+        >
+          Não é pagamento
+        </Button>
+      )}
     </span>
   )
 }
