@@ -218,10 +218,12 @@ Nubank) e clique em **Ler fatura**.
   - **Nubank:** a soma das linhas (com estornos e outros créditos subtraindo) precisa bater com o resumo da fatura
     (total a pagar − fatura anterior + pagamento recebido), e a soma dos pagamentos, com o total do bloco
     "Pagamentos". O subtotal impresso por pessoa não conta, porque o banco arredonda diferente.
-- **Fatura do Nubank:** as linhas não trazem o ano, que vem da data de emissão (vale a data mais recente que não
-  passa dela). O IOF de compra internacional é uma linha própria; uma regra "contém LOJA" leva o IOF para a categoria
-  da compra. Parcelas vêm como "Parcela k/N"; "parcela" em outro formato recusa a fatura, para nenhuma compra
-  parcelada entrar como à vista. Os finais dos cartões (físico e virtual) e o NuPay entram todos no cartão escolhido.
+- **Fatura do Nubank:** as linhas não trazem o ano, que vem da data de emissão (vale a data mais recente que não passa
+  dela). O IOF de compra internacional é uma linha própria; uma regra "contém LOJA" leva o IOF para a categoria da
+  compra. Parcelas vêm como "Parcela k/N"; "parcela" em outro formato recusa a fatura, para nenhuma compra parcelada
+  entrar como à vista. Na parcela k ≥ 2, uma data dentro do período da fatura é a da cobrança da parcela (a compra foi
+  k − 1 meses antes); fora dele, é a da compra. Os finais dos cartões (físico e virtual) e o NuPay entram todos no
+  cartão escolhido. No bloco "Pagamentos", só cabem linhas "Pagamento…" com sinal de menos.
 - **Reconhecimento:** primeiro valem as suas regras exatas e depois as palavras-chave do dicionário inicial (ex.:
   UBER → Transporte). O que não for reconhecido fica **em standby**. Ao resolver um gasto com "lembrar", o app
   aprende a regra e resolve na hora os iguais, inclusive em outras faturas. As regras ficam editáveis na mesma

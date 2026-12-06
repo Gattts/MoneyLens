@@ -1,4 +1,5 @@
 from datetime import date
+from itertools import pairwise
 
 import pytest
 from sqlalchemy import select
@@ -99,11 +100,20 @@ def test_payment_already_registered_is_not_repeated(client, db, nubank):
     assert _paid(client, nubank["id"], "2027-02") == [(10000, "2027-02-11", "manual")]
 
 
-def test_installment_creates_future_parcels(client, db, nubank):
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("15 OUT", (5, 10), date(2027, 2, 15)),  # data da compra
+        ("15 JAN", (14, 24), date(2027, 2, 15)),  # data da compra, mais de 12 meses antes
+        ("20 FEV", (3, 10), date(2027, 2, 20)),  # data da cobrança, dentro do período
+    ],
+)
+def test_installment_creates_future_parcels(client, db, nubank, case):
+    day, (number, total), first = case
     _rule(client, "LOJA PARCELADA", "Compras parceladas")
-    parcel = tx("15 OUT", "Loja Parcelada - Parcela 5/10", "40,00", final="1234")
-    body = upload(client, nubank["id"], nubank_invoice_pdf([(PERSON, [parcel])])).json()
-    assert (body["lines"][0]["status"], body["lines"][0]["installment_number"]) == ("identified", 5)
+    line = tx(day, f"Loja Parcelada - Parcela {number}/{total}", "40,00", final="1234")
+    body = upload(client, nubank["id"], nubank_invoice_pdf([(PERSON, [line])])).json()
+    assert (body["lines"][0]["status"], body["lines"][0]["installment_number"]) == ("identified", number)
     assert client.post(f"/api/invoice-imports/{body['id']}/confirm").status_code == 200
     created = db.scalars(
         select(Transaction)
@@ -111,8 +121,10 @@ def test_installment_creates_future_parcels(client, db, nubank):
         .order_by(Transaction.installment_number)
     ).all()
     assert [(item.installment_number, item.amount_cents) for item in created] == [
-        (number, 4000) for number in range(5, 11)
+        (index, 4000) for index in range(number, total + 1)
     ]
+    assert created[0].date == first
+    assert all(earlier.date < later.date for earlier, later in pairwise(created))
 
 
 def test_same_nubank_invoice_returns_existing_and_undo(client, nubank, transport):

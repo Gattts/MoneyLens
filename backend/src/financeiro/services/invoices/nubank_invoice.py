@@ -9,15 +9,17 @@ mais o pagamento recebido, e a soma dos pagamentos, o total do bloco. Se algo n�
 
 import datetime as dt
 import re
+from contextlib import suppress
 from dataclasses import dataclass, field
 
 from financeiro.domain.invoices import CardSection, ParsedInvoice, ParsedLine
+from financeiro.domain.months import add_months, clamp_day
 from financeiro.errors import AppError, invalid
 from financeiro.services.invoices.text import SHORT_MONTHS, VALUE, brl, cents
 
 BANK = "nubank"
 MONEY = rf"(?P<sign>[−-])?R\$ (?P<value>{VALUE})"
-TITLE_RE = re.compile(r"^\s*TRANSAÇÕES\s+DE \d{2} [A-Z]{3} A \d{2} [A-Z]{3}\s*$")
+TITLE_RE = re.compile(r"^\s*TRANSAÇÕES\s+DE (?P<day>\d{2}) (?P<month>[A-Z]{3}) A \d{2} [A-Z]{3}\s*$")
 DATED_RE = re.compile(r"^\s*\d{2} [A-Z]{3}\b")
 LINE_RE = re.compile(
     rf"^\s*(?P<day>\d{{2}}) (?P<month>[A-Z]{{3}})\s{{2,}}(?:•••• \d{{4}}\s{{2,}})?"
@@ -34,6 +36,7 @@ MIN_PARCELS = 2
 INSTALLMENT_RE = re.compile(r"(?:\s+-)?\s+Parcela (?P<number>\d{1,2})/(?P<total>\d{1,2})\s*$", re.IGNORECASE)
 PAYMENTS = "Pagamentos"
 REFUND_PREFIX = "estorno de "
+PAYMENT_PREFIX = "pagamento"
 SUMMARY_START, SUMMARY_END = "RESUMO DA FATURA ATUAL", "PRÓXIMAS FATURAS"
 NO_DUE_DATE = "Não encontrei a data de vencimento da fatura."
 NO_EMISSION = "Não encontrei a data de emissão da fatura."
@@ -51,14 +54,14 @@ def is_nubank_invoice(text: str) -> bool:
 
 def parse_nubank_invoice(text: str) -> ParsedInvoice:
     due = _full_date(DUE_RE, text, NO_DUE_DATE)
-    reader = _Transactions(_full_date(EMISSION_RE, text, NO_EMISSION))
-    started = False
+    emission = _full_date(EMISSION_RE, text, NO_EMISSION)
+    reader: _Transactions | None = None
     for number, line in enumerate(text.splitlines(), start=1):
-        if TITLE_RE.match(line):
-            started = True
-        elif started:
+        if title := TITLE_RE.match(line):
+            reader = reader or _Transactions(emission, _period_start(number, title, emission))
+        elif reader is not None:
             reader.feed(number, line)
-    if not reader.lines:
+    if reader is None or not reader.lines:
         raise invalid("file", "Não encontrei lançamentos nesta fatura.")
     total = _check(text, reader)
     return ParsedInvoice(
@@ -77,6 +80,24 @@ def _full_date(pattern: re.Pattern[str], text: str, message: str) -> dt.date:
         raise invalid("file", message) from error
 
 
+def _period_start(number: int, title: re.Match[str], emission: dt.date) -> dt.date:
+    """O primeiro dia do período da fatura, pelo título "TRANSAÇÕES DE DD MMM A DD MMM"."""
+    try:
+        return _dated(int(title["day"]), SHORT_MONTHS[title["month"]], emission)
+    except (KeyError, ValueError) as error:
+        raise _not_understood(number) from error
+
+
+def _purchase(day: int, month: int, back: int, emission: dt.date) -> dt.date:
+    """A data da compra cuja parcela `back` meses depois é a mais recente sem passar da emissão."""
+    for year in range(emission.year, emission.year - back // 12 - 2, -1):
+        with suppress(ValueError):  # 29/02 fora de ano bissexto: tenta o ano anterior
+            bought = dt.date(year, month, day)
+            if clamp_day(add_months(bought, back), day) <= emission:
+                return bought
+    raise ValueError
+
+
 def _dated(day: int, month: int, emission: dt.date) -> dt.date:
     """O ano que deixa a data mais recente sem passar da emissão."""
     year = emission.year if (month, day) <= (emission.month, emission.day) else emission.year - 1
@@ -91,6 +112,7 @@ def _signed(match: re.Match[str]) -> int:
 @dataclass
 class _Transactions:
     emission: dt.date
+    period_start: dt.date
     lines: list[ParsedLine] = field(default_factory=list)
     in_payments: bool = False
     payments_total: int = 0  # soma dos cabeçalhos "Pagamentos" impressos
@@ -111,11 +133,11 @@ class _Transactions:
         try:
             if match is None:
                 raise ValueError
-            date = _dated(int(match["day"]), SHORT_MONTHS[match["month"]], self.emission)
             is_credit = match["sign"] is not None
-            if self.in_payments and not is_credit:
-                raise ValueError  # pagamento sem sinal de menos: formato desconhecido
             description, installment = _installment(match["desc"].strip())
+            if self.in_payments and not (is_credit and description.casefold().startswith(PAYMENT_PREFIX)):
+                raise ValueError  # no bloco de pagamentos só cabe "Pagamento…" com sinal de menos
+            date = self._date(int(match["day"]), SHORT_MONTHS[match["month"]], installment)
         except (KeyError, ValueError) as error:
             raise _not_understood(number) from error
         if is_credit and not self.in_payments and description.casefold().startswith(REFUND_PREFIX):
@@ -130,6 +152,18 @@ class _Transactions:
             installment_total=installment[1] if installment else None,
             is_payment=self.in_payments,
         )
+
+    def _date(self, day: int, month: int, installment: tuple[int, int] | None) -> dt.date:
+        """A data da compra. Na parcela k ≥ 2, uma data dentro do período é a da cobrança desta parcela
+        (volta k − 1 meses); fora dele, é a da compra (o ano vem da parcela k, que não passa da emissão).
+        """
+        charged = _dated(day, month, self.emission)
+        if installment is None or installment[0] == 1:
+            return charged
+        back = installment[0] - 1
+        if charged >= self.period_start:
+            return clamp_day(add_months(charged, -back), charged.day)
+        return _purchase(day, month, back, self.emission)
 
 
 def _installment(description: str) -> tuple[str, tuple[int, int] | None]:

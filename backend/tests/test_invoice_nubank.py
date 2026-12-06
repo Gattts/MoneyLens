@@ -266,3 +266,19 @@ def test_installment_suffix_is_read(description, expected):
 def test_unknown_installment_format_is_refused(description):
     text = _one(tx("08 FEV", description, "40,00"))
     assert _message(text) == f"Não entendi a linha {_number(text, description)} da fatura."
+
+
+def test_installment_beyond_twelve_gets_the_purchase_year():
+    line = parse_nubank_invoice(_one(tx("15 JAN", "Loja - Parcela 14/24", "40,00"))).lines[0]
+    assert (line.date, line.installment_number) == (date(2026, 1, 15), 14)
+
+
+def test_installment_dated_in_the_period_is_the_charge_date():
+    line = parse_nubank_invoice(_one(tx("20 FEV", "Loja - Parcela 3/10", "40,00"))).lines[0]
+    assert line.date == date(2026, 12, 20)
+
+
+def test_non_payment_inside_the_payments_block_is_refused():
+    refund = tx("12 FEV", "Estorno de Loja", "5,00", credit=True)
+    text = nubank_invoice_text([(PERSON, [LANCHE])], [PAGO, refund])
+    assert _message(text) == f"Não entendi a linha {_number(text, 'Estorno de Loja')} da fatura."
