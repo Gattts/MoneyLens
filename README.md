@@ -273,7 +273,9 @@ PicPay). O extrato não usa cartão. A revisão é a mesma da fatura: identifica
   - possíveis duplicados de um lançamento feito à mão (fora do cartão) ou de uma fixa ainda não confirmada, com
     a opção "importar mesmo assim".
 - **Pagamento de fatura:** a linha pode ir para a fatura que estava aberta na data dela (antecipação) ou para uma que
-  já fechou. Igual a um pagamento feito à mão, ela aparece como "Já registrado à mão", sem sugestão.
+  já fechou. Quando repete um pagamento já registrado, aparece sem sugestão e só com "É outro pagamento": "Já
+  registrado à mão" (mesmo valor de um pagamento feito à mão) ou "Já registrado pela fatura do cartão" (o crédito
+  "PAGAMENTO" da fatura do Inter, lida antes, mesmo valor e data a até 3 dias).
 - **Dinheiro guardado:** aplicações menos resgates do período viram **uma** linha "Dinheiro guardado no período",
   que a regra padrão leva para Investimentos. Se o saldo for negativo, nada entra.
 - **Não lançar:** tira uma linha da importação (um Pix entre amigos, por exemplo). Ela fica na seção "fora" e pode

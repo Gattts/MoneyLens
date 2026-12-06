@@ -157,6 +157,28 @@ describe('LeftoverCard', () => {
     expect(screen.queryByRole('button', { name: 'Confirmar Aluguel' })).not.toBeInTheDocument()
   })
 
+  it('com duas ocorrências atrasadas da mesma fixa, confirmar a primeira não deixa a segunda com o dia dela', async () => {
+    // Hoje é 01/12: o Aluguel de outubro e o de novembro estão atrasados; cada um confirma no mês da agenda.
+    const october = leftoverItem({ date: '2026-12-01', rule_id: 3, scheduled_date: '2026-10-10' })
+    const november = leftoverItem({ date: '2026-12-01', rule_id: 3, scheduled_date: '2026-11-10' })
+    vi.mocked(api.leftover.get)
+      .mockReset()
+      .mockResolvedValueOnce(leftover({ items: [october, november] }))
+      .mockResolvedValue(leftover({ items: [november] }))
+    vi.mocked(api.recurring.confirm)
+      .mockReset()
+      .mockResolvedValue({} as Transaction)
+    const user = renderCard()
+    const [first] = await screen.findAllByRole('listitem')
+    await user.click(within(first).getByRole('button', { name: 'Confirmar Aluguel' }))
+    await user.click(within(first).getByRole('button', { name: 'Confirmar Aluguel' }))
+    expect(api.recurring.confirm).toHaveBeenCalledWith(3, { month: '2026-10', date: '2026-10-10' })
+    await vi.waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
+    expect(screen.queryByLabelText('Dia em que o dinheiro saiu')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirmar Aluguel' }))
+    expect(screen.getByLabelText('Dia em que o dinheiro saiu')).toHaveValue('2026-11-10')
+  })
+
   it('a fixa atrasada confirma ali mesmo, com o dia da agenda marcado', async () => {
     const late = leftoverItem({
       date: '2026-11-30',

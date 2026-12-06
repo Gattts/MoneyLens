@@ -14,7 +14,7 @@ from financeiro.schemas.invoices import (
     InvoiceLineOut,
     PaymentSuggestionOut,
 )
-from financeiro.services.card_payments import payable_invoices
+from financeiro.services.card_payments import invoice_credit_near, payable_invoices
 from financeiro.services.invoices.installments import DATE_TOLERANCE
 from financeiro.services.invoices.statement_importer import investment_totals, matching_recurring
 from financeiro.services.summary import pending_occurrences
@@ -67,6 +67,7 @@ def import_detail(session: Session, invoice: InvoiceImport) -> InvoiceImportDeta
         for row, item in zip(lines, out, strict=True):
             # "Já registrado à mão": o pagamento de fatura feito à mão que a leitura ligou a esta linha.
             item.manual_payment = row.manual_payment_id is not None
+        _flag_invoice_payments(session, invoice, out)
         _suggest_card_payments(session, invoice, out)
         applied, redeemed = investment_totals(session, invoice)
         investment = InvestmentOut(applied_cents=applied, redeemed_cents=redeemed)
@@ -75,10 +76,26 @@ def import_detail(session: Session, invoice: InvoiceImport) -> InvoiceImportDeta
     )
 
 
+def _flag_invoice_payments(session: Session, invoice: InvoiceImport, lines: list[InvoiceLineOut]) -> None:
+    """A linha "Pagamento de fatura" que o crédito da fatura do cartão (Inter) já registrou.
+
+    Mesmo valor, data próxima. Registrá-la daria 409 em qualquer fatura daquele cartão, e "Não é pagamento" a
+    lançaria como despesa.
+    """
+    for line in lines:
+        if (
+            line.skip_reason is not SkipReason.CARD_PAYMENT
+            or line.payment_id is not None
+            or line.manual_payment
+        ):
+            continue
+        line.invoice_payment = invoice_credit_near(session, invoice.user_id, line.amount_cents, line.date)
+
+
 def _suggest_card_payments(session: Session, invoice: InvoiceImport, lines: list[InvoiceLineOut]) -> None:
     """Pagamento de fatura ainda não registrado: sugere a fatura quando só uma tem o valor exato."""
     for line in lines:
-        registered = line.payment_id is not None or line.manual_payment
+        registered = line.payment_id is not None or line.manual_payment or line.invoice_payment
         if line.skip_reason is not SkipReason.CARD_PAYMENT or registered:
             continue
         matches = [

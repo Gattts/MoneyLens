@@ -1426,6 +1426,11 @@ export interface components {
        * @default false
        */
       manual_payment?: boolean
+      /**
+       * Invoice Payment
+       * @default false
+       */
+      invoice_payment?: boolean
       payment_suggestion?: components['schemas']['PaymentSuggestionOut'] | null
       readonly kind: components['schemas']['Kind']
     }

@@ -806,6 +806,26 @@ def test_a_card_payment_line_does_not_register_again_what_the_inter_invoice_brou
     assert _paid(client, card["id"], "2026-11") == [(50_000, "2026-11-12", "card_invoice")]
 
 
+def test_a_card_payment_line_the_inter_invoice_brought_shows_as_already_registered(client, db, user):
+    """Sem isso, a linha pede cartão e fatura, recusa toda escolha, e só sobra "Não é pagamento".
+
+    O Nubank também deve R$ 500,00 com vencimento em 12/11: a linha não é sugerida para ele.
+    """
+    card = _inter_owing_november(client, db)
+    nubank = create_card(client, name="Nubank", closing_day=5, due_day=12)
+    category = create_category(client, name="Compras do Nubank")
+    on_nubank = {"payment_method": "credit_card", "card_id": nubank["id"]}
+    create_transaction(client, category["id"], amount_cents=50_000, date="2026-10-20", **on_nubank)
+    _track_from(db, nubank["id"], date(2026, 10, 1))
+    _import_december(client, card["id"], NOV_12_PAYMENT)
+    line = _first_line(client, _november_card_payment_line(db, user, 50_000, 12))
+    assert (line["invoice_payment"], line["manual_payment"], line["payment_suggestion"]) == (
+        True,
+        False,
+        None,
+    )
+
+
 def _november_card_payment_line(db, user, cents: int, day: int) -> int:
     description = "PAGAMENTO FATURA"
     line = ParsedStatementLine(

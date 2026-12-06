@@ -209,6 +209,15 @@ describe('SkippedSection, pagamento de fatura', () => {
     await user.click(screen.getByText('Fora da importação (2)'))
     expect(screen.getAllByText('Já registrado à mão')).toHaveLength(2)
   })
+
+  it('linha que a fatura do cartão já registrou aparece assim e só oferece É outro pagamento', async () => {
+    const user = userEvent.setup()
+    const lines = [line({ id: 8, status: 'skipped', skip_reason: 'card_payment', invoice_payment: true })]
+    render(<SkippedSection lines={lines} cards={CARDS} onChanged={vi.fn()} />)
+    await user.click(screen.getByText('Fora da importação (1)'))
+    expect(screen.getByText('Já registrado pela fatura do cartão')).toBeInTheDocument()
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['É outro pagamento'])
+  })
 })
 
 describe('ImportActions', () => {

@@ -81,6 +81,13 @@ export function staleText(leftover: Leftover): string | null {
   if (!balance?.stale) return null
   const since = `Seu saldo é de ${formatDayMonth(balance.as_of)}`
   const last = leftover.salary?.last_date
+  if (last && last <= balance.as_of) {
+    // Antigo porque o salário foi confirmado depois de o saldo ser salvo, com uma data de até o dia dele.
+    return (
+      `O salário de ${formatDayMonth(last)} foi confirmado depois do seu saldo de ${formatDayMonth(balance.as_of)}. ` +
+      'Se ele entrou depois que você informou o saldo, atualize para a conta ficar certa.'
+    )
+  }
   return last
     ? `${since}, antes do salário de ${formatDayMonth(last)}. Atualize para a conta ficar certa.`
     : `${since}. Atualize para a conta ficar certa.`

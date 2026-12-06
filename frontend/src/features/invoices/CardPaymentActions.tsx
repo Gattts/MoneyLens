@@ -57,9 +57,10 @@ export function CardPaymentActions({
     setChosenMonth('') // outro cartão, outro fechamento: volta para a última fatura fechada dele
   }
 
-  // Já registrado à mão: "Não é pagamento" seria lido como dispensar e lançaria o mesmo dinheiro como despesa.
-  // Sobra só a saída para outro pagamento do mesmo valor, que abre a escolha do cartão e da fatura.
-  if (line.manual_payment && !another) {
+  // Já registrado (à mão ou pela fatura do cartão): "Não é pagamento" seria lido como dispensar e lançaria o mesmo
+  // dinheiro como despesa. Sobra só a saída para outro pagamento do mesmo valor, que abre cartão e fatura.
+  const registered = line.manual_payment || line.invoice_payment
+  if (registered && !another) {
     return (
       <Button size="sm" variant="outline" onClick={() => setAnother(true)}>
         É outro pagamento
@@ -103,7 +104,7 @@ export function CardPaymentActions({
       <Button size="sm" disabled={acting.pending || (!suggestion && !cardId)} onClick={register}>
         Registrar pagamento
       </Button>
-      {!line.manual_payment && (
+      {!registered && (
         <Button
           size="sm"
           variant="outline"

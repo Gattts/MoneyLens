@@ -85,6 +85,15 @@ describe('textos do quanto vai sobrar', () => {
     expect(staleText(leftover())).toBeNull()
   })
 
+  it('o salário confirmado depois do saldo, com data de antes dele, não vira "antes do salário"', () => {
+    const salary = { description: 'Salário', amount_cents: 200_000, next_date: '2026-12-25', last_date: '2026-11-25' }
+    const balance = { amount_cents: 60_000, as_of: '2026-11-27', stale: true }
+    expect(staleText(leftover({ salary, balance }))).toBe(
+      'O salário de 25/11 foi confirmado depois do seu saldo de 27/11. Se ele entrou depois que você informou o ' +
+        'saldo, atualize para a conta ficar certa.',
+    )
+  })
+
   it('as fixas que contam como já dentro do saldo novo', () => {
     const pending_until_today = [
       { rule_id: 1, description: 'Internet', date: '2026-10-28', amount_cents: -10_000 },

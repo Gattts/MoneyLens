@@ -95,7 +95,7 @@ def register_line_payment(
     )
     if near:
         raise conflict(MANUAL_EXISTS)
-    if _invoice_credit_near(session, card.id, line.amount_cents, line.date):
+    if invoice_credit_near(session, user_id, line.amount_cents, line.date, card_id=card.id):
         raise conflict(INVOICE_EXISTS)
     # Registrada como pagamento de outra fatura, a linha deixa de repetir o pagamento à mão, que fica livre.
     line.manual_payment_id = None
@@ -117,14 +117,21 @@ def register_line_payment(
     return payment
 
 
-def _invoice_credit_near(session: Session, card_id: int, amount_cents: int, day: date) -> bool:
-    """O crédito "PAGAMENTO" da fatura do cartão já registrou um pagamento do mesmo valor, em data próxima."""
+def invoice_credit_near(
+    session: Session, user_id: int, amount_cents: int, day: date, *, card_id: int | None = None
+) -> bool:
+    """O crédito "PAGAMENTO" da fatura já registrou um pagamento do mesmo valor, em data próxima.
+
+    Num cartão qualquer da pessoa, ou no cartão `card_id`.
+    """
     query = select(CardPayment.id).where(
-        CardPayment.card_id == card_id,
+        CardPayment.user_id == user_id,
         CardPayment.source == PaymentSource.CARD_INVOICE,
         CardPayment.amount_cents == amount_cents,
         CardPayment.paid_on.between(day - DATE_TOLERANCE, day + DATE_TOLERANCE),
     )
+    if card_id is not None:
+        query = query.where(CardPayment.card_id == card_id)
     return session.scalar(query.limit(1)) is not None
 
 

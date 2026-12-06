@@ -31,6 +31,16 @@ import {
 
 const DAILY_SPENDING_NOTE = 'Não conta o gasto do dia a dia que ainda vai acontecer (mercado, transporte, comida).'
 
+/**
+ * A chave de cada linha diz que item ela é, não a posição: duas ocorrências atrasadas da mesma fixa (outubro e
+ * novembro) entram no mesmo dia, e confirmar a primeira não pode deixar o formulário dela na segunda.
+ */
+function itemKey(item: LeftoverItem, index: number): string {
+  if (item.rule_id != null && item.scheduled_date) return `fixa-${item.rule_id}-${item.scheduled_date}`
+  if (item.card_id != null && item.invoice_month) return `fatura-${item.card_id}-${item.invoice_month}`
+  return `${item.date}-${item.kind}-${item.name}-${index}`
+}
+
 /** Quanto vai sobrar até a véspera do próximo salário: o saldo de hoje e o que ainda sai e entra até lá. */
 export function LeftoverCard() {
   const leftover = useLeftover()
@@ -135,7 +145,7 @@ export function LeftoverCard() {
                 const detail = itemDetail(item)
                 const after = item.balance_after_cents
                 return (
-                  <li key={`${item.date}-${item.kind}-${item.name}-${index}`} className="flex flex-col gap-1">
+                  <li key={itemKey(item, index)} className="flex flex-col gap-1">
                     <span className="tabular-nums">
                       {formatDayMonth(item.date)} · {itemName(item)} · {formatCents(item.amount_cents)}
                       {after !== null && (
