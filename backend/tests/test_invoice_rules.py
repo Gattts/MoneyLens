@@ -9,9 +9,15 @@ PAYMENT, REFUND, CREDIT = SkipReason.PAYMENT, SkipReason.REFUND, SkipReason.CRED
 
 
 def _line(
-    position: int, description: str, cents: int, *, credit: bool = False, payment: bool = False
+    position: int,
+    description: str,
+    cents: int,
+    *,
+    credit: bool = False,
+    payment: bool = False,
+    day: int = 1,
 ) -> ParsedLine:
-    return ParsedLine(position, date(2026, 9, 1), description, cents, credit, is_payment=payment)
+    return ParsedLine(position, date(2026, 9, day), description, cents, credit, is_payment=payment)
 
 
 def test_merchant_key_normalizes():
@@ -101,6 +107,42 @@ def test_partial_refund_does_not_cancel_purchase():
 def test_one_debit_cancels_only_one_credit():
     lines = [_line(1, "LOJA", 4770), _line(2, "LOJA", 4770, credit=True), _line(3, "LOJA", 4770, credit=True)]
     assert credit_reasons(lines) == {1: REFUND, 2: REFUND, 3: CREDIT}
+
+
+def test_refund_cancels_the_nearest_earlier_purchase():
+    lines = [
+        _line(1, "UBER", 500, day=13),
+        _line(2, "UBER", 500, credit=True, day=20),
+        _line(3, "UBER", 500, day=20),
+    ]
+    assert credit_reasons(lines) == {2: REFUND, 3: REFUND}
+
+
+def test_refund_prefers_an_earlier_purchase_over_a_later_one():
+    lines = [
+        _line(1, "LOJA", 500, day=10),
+        _line(2, "LOJA", 500, credit=True, day=12),
+        _line(3, "LOJA", 500, day=13),
+    ]
+    assert credit_reasons(lines) == {1: REFUND, 2: REFUND}
+
+
+def test_refund_without_earlier_purchase_takes_the_nearest_later():
+    lines = [
+        _line(1, "LOJA", 500, credit=True, day=5),
+        _line(2, "LOJA", 500, day=20),
+        _line(3, "LOJA", 500, day=8),
+    ]
+    assert credit_reasons(lines) == {1: REFUND, 3: REFUND}
+
+
+def test_refund_tie_goes_to_the_first_in_the_invoice():
+    lines = [
+        _line(1, "LOJA", 500, day=10),
+        _line(2, "LOJA", 500, day=10),
+        _line(3, "LOJA", 500, credit=True, day=12),
+    ]
+    assert credit_reasons(lines) == {1: REFUND, 3: REFUND}
 
 
 def test_debits_without_credits_are_not_classified():

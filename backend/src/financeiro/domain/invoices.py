@@ -47,8 +47,9 @@ def credit_reasons(lines: Sequence[ParsedLine]) -> dict[int, SkipReason]:
     """Por posição, as linhas que ficam fora da importação por causa de créditos.
 
     Pagamento da fatura (marcado pelo leitor) fica fora. Um estorno anula um débito do mesmo estabelecimento
-    e valor (os dois ficam fora; cada débito anula um crédito só). Um crédito sem par fica fora com aviso para
-    lançar à mão.
+    e valor (os dois ficam fora; cada débito anula um crédito só): o de data mais próxima até a do estorno;
+    sem nenhum até ela, o mais próximo depois; no empate, o primeiro na fatura. Um crédito sem par fica fora
+    com aviso para lançar à mão.
     """
     reasons: dict[int, SkipReason] = {}
     debits = [line for line in lines if not line.is_credit]
@@ -57,7 +58,7 @@ def credit_reasons(lines: Sequence[ParsedLine]) -> dict[int, SkipReason]:
             reasons[credit.position] = SkipReason.PAYMENT
             continue
         key = merchant_key(credit.description)
-        match = next(
+        match = min(
             (
                 debit
                 for debit in debits
@@ -65,7 +66,12 @@ def credit_reasons(lines: Sequence[ParsedLine]) -> dict[int, SkipReason]:
                 and debit.amount_cents == credit.amount_cents
                 and merchant_key(debit.description) == key
             ),
-            None,
+            key=lambda debit: (
+                debit.date > credit.date,
+                abs((debit.date - credit.date).days),
+                debit.position,
+            ),
+            default=None,
         )
         if match is None:
             reasons[credit.position] = SkipReason.CREDIT
