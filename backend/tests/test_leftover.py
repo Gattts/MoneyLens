@@ -187,6 +187,21 @@ def test_invoice_paid_before_its_due_date_does_not_bring_back_the_card_fixa(app,
     assert [item["invoice_month"] for item in _leftover(client)["items"] if item["name"] == "PicPay"] == []
 
 
+def test_closed_invoice_not_charged_yet_counts_its_only_card_fixa(app, client):
+    """Cartão só de assinatura: o PicPay fecha dia 26, o banco cobra em 07/12; ninguém confirma o Netflix."""
+    at(app, NOV_30)
+    income_fixa(client, "Salário", 200_000, 25)
+    category = create_category(client)
+    picpay = create_card(client, name="PicPay", closing_day=26, due_day=5)
+    on_card = {"payment_method": "credit_card", "card_id": picpay["id"]}
+    netflix = {"description": "Netflix", "amount_cents": 4_000, "day_of_month": 15, "start_month": "2026-11"}
+    create_recurring(client, category["id"], **netflix, **on_card)
+    picpay_items = [item for item in _leftover(client)["items"] if item["name"] == "PicPay"]
+    assert [(item["date"], item["invoice_month"], item["amount_cents"]) for item in picpay_items] == [
+        ("2026-12-07", "2026-11", -4_000)
+    ]
+
+
 def test_unpaid_overdue_invoice_still_counts_its_pending_card_fixa(app, client, db):
     """Sem pagamento, a fixa a confirmar pode ser uma cobrança só não lançada: na dúvida, ela conta."""
     category, on_card = _nubank_with_netflix(app, client, db, start_month="2026-10")
@@ -375,6 +390,26 @@ def test_salary_confirmed_after_a_balance_of_the_same_day_asks_for_a_new_one(app
     assert _leftover(client)["balance"]["stale"] is True
     save_balance(client, 210_000)  # o saldo novo, já com o salário
     assert _leftover(client)["balance"]["stale"] is False
+
+
+def test_a_salary_confirmed_after_the_balance_counts_even_with_an_older_one_before_it(app, client):
+    """Outubro confirmado antes do saldo de 30/11 e novembro, atrasado, depois: o card pede outro saldo."""
+    at(app, NOV_30)
+    rule = income_fixa(client, "Salário", 200_000, 25, start="2026-10")
+    assert client.post(f"/api/recurring/{rule['id']}/confirm", json={"month": "2026-10"}).status_code == 201
+    save_balance(client, 10_000)
+    confirm = {"month": "2026-11", "date": "2026-11-25"}
+    assert client.post(f"/api/recurring/{rule['id']}/confirm", json=confirm).status_code == 201
+    assert _leftover(client)["balance"]["stale"] is True
+
+
+def test_balance_of_a_past_day_saved_through_the_api_has_that_whole_day(app, client):
+    """Em 30/11, o saldo do fim do dia 28/11: o Pix de 28/11 lançado depois já estava nele."""
+    at(app, NOV_30)
+    category = create_category(client)
+    save_balance(client, 100_000, "2026-11-28")
+    create_transaction(client, category["id"], amount_cents=1_000, date="2026-11-28")
+    assert _leftover(client)["today_cents"] == 100_000
 
 
 def test_late_salary_confirmed_with_the_real_date_enters_the_balance(app, client):

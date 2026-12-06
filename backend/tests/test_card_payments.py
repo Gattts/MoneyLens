@@ -804,3 +804,47 @@ def test_a_card_payment_line_does_not_register_again_what_the_inter_invoice_brou
         "Este pagamento já veio pela fatura do cartão.",
     )
     assert _paid(client, card["id"], "2026-11") == [(50_000, "2026-11-12", "card_invoice")]
+
+
+def _november_card_payment_line(db, user, cents: int, day: int) -> int:
+    description = "PAGAMENTO FATURA"
+    line = ParsedStatementLine(
+        1,
+        date(2026, 11, day),
+        StatementNature.CARD_PAYMENT,
+        False,
+        description,
+        description,
+        cents,
+        PaymentMethod.TRANSFER,
+    )
+    parsed = ParsedStatement("nubank", "ANA SOUZA", date(2026, 11, 1), date(2026, 11, 30), [line])
+    statement, _ = import_statement(db, user.id, parsed)
+    return statement.id
+
+
+def test_the_inter_credit_bars_a_statement_line_two_days_later(client, db, user):
+    """O banco pode lançar o débito na conta em outro dia: 14/11 ainda é o "PAGAMENTO" de 12/11."""
+    card = _inter_owing_november(client, db)
+    _import_december(client, card["id"], NOV_12_PAYMENT)
+    statement = _november_card_payment_line(db, user, 50_000, 14)
+    refused = _register(client, _first_line(client, statement)["id"], card["id"], "2026-11")
+    assert refused.status_code == 409
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("outro cartão", True, 50_000, 12),
+        ("outro valor", False, 40_000, 12),
+        ("4 dias depois", False, 50_000, 16),
+    ],
+)
+def test_the_inter_credit_does_not_bar_another_payment(client, db, user, case):
+    """Só barra o mesmo cartão, o mesmo valor e a data a até 3 dias do crédito."""
+    _, other_card, cents, day = case
+    inter = _inter_owing_november(client, db)
+    _import_december(client, inter["id"], NOV_12_PAYMENT)
+    card = create_card(client, name="Nubank", closing_day=5, due_day=12) if other_card else inter
+    statement = _november_card_payment_line(db, user, cents, day)
+    assert _register(client, _first_line(client, statement)["id"], card["id"], "2026-11").status_code == 200
