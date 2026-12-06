@@ -1,0 +1,144 @@
+from datetime import date
+
+import pytest
+from sqlalchemy import select
+
+from financeiro.domain.enums import PaymentSource
+from financeiro.domain.invoices import ParsedInvoice
+from financeiro.errors import AppError
+from financeiro.models import CardPayment, CreditCard, Transaction
+from financeiro.services.invoices.reader import parse_document
+from tests.factories import create_card, create_category
+from tests.invoice_samples import upload
+from tests.nubank_invoice_samples import PAGO, PERSON, SAMPLE, SAMPLE_PEOPLE, nubank_invoice_pdf, tx
+
+UNKNOWN = (
+    "Ainda não sei ler este arquivo. Por enquanto: faturas do Inter e do Nubank e "
+    "extratos do Nubank e do PicPay."
+)
+
+
+@pytest.fixture
+def nubank(client) -> dict:
+    """Fecha dia 3 e vence dia 12, como a fatura sintética (período 03/02 a 02/03, vencimento 12/03/2027)."""
+    return create_card(client, name="Nubank", closing_day=3, due_day=12)
+
+
+def _sample_pdf() -> bytes:
+    return nubank_invoice_pdf(SAMPLE_PEOPLE, [PAGO])
+
+
+def _rule(client, pattern: str, name: str) -> dict:
+    category = create_category(client, name=name)
+    rule = {"pattern": pattern, "match_type": "contains", "category_id": category["id"]}
+    assert client.post("/api/category-rules", json=rule).status_code == 201
+    return category
+
+
+def _paid(client, card_id: int, month: str) -> list[tuple[int, str, str]]:
+    invoice = client.get(f"/api/cards/{card_id}/invoice", params={"month": month}).json()
+    return [
+        (payment["amount_cents"], payment["paid_on"], payment["source"]) for payment in invoice["payments"]
+    ]
+
+
+def test_upload_classifies_nubank_lines(client, nubank, transport):
+    response = upload(client, nubank["id"], _sample_pdf())
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["bank"] == "nubank"
+    assert [(line["description"], line["status"], line["skip_reason"]) for line in body["lines"]] == [
+        ("Lanche - NuPay", "pending", None),
+        ("Servidor Web", "pending", None),
+        ('IOF de "Servidor Web"', "pending", None),
+        ("Padaria", "pending", None),
+        ("Uber - NuPay", "identified", None),
+        ("Uber - NuPay", "skipped", "refund"),
+        ("Uber - NuPay", "skipped", "refund"),
+        ("Pagamento em 10 FEV", "skipped", "payment"),
+    ]
+    assert body["lines"][4]["date"] == "2027-02-13"
+    assert (body["pending_count"], body["pending_cents"], body["total_cents"], body["line_count"]) == (
+        4,
+        9375,
+        9875,
+        8,
+    )
+
+
+def test_iof_follows_the_purchase_rule(client, nubank):
+    category = _rule(client, "SERVIDOR WEB", "Servidores")
+    lines = upload(client, nubank["id"], _sample_pdf()).json()["lines"]
+    assert [
+        (line["status"], line["category_id"])
+        for line in lines
+        if line["description"] in ("Servidor Web", 'IOF de "Servidor Web"')
+    ] == [("identified", category["id"]), ("identified", category["id"])]
+
+
+def test_nubank_payment_pays_the_previous_invoice(client, nubank):
+    assert upload(client, nubank["id"], _sample_pdf()).status_code == 201
+    assert _paid(client, nubank["id"], "2027-02") == [(10000, "2027-02-10", "card_invoice")]
+    assert _paid(client, nubank["id"], "2027-03") == []
+
+
+def test_payment_already_registered_is_not_repeated(client, db, nubank):
+    card = db.get(CreditCard, nubank["id"])
+    db.add(
+        CardPayment(
+            user_id=card.user_id,
+            card_id=card.id,
+            invoice_month=date(2027, 2, 1),
+            paid_on=date(2027, 2, 11),
+            amount_cents=10000,
+            source=PaymentSource.MANUAL,
+        )
+    )
+    db.commit()
+    assert upload(client, nubank["id"], _sample_pdf()).status_code == 201
+    assert _paid(client, nubank["id"], "2027-02") == [(10000, "2027-02-11", "manual")]
+
+
+def test_installment_creates_future_parcels(client, db, nubank):
+    _rule(client, "LOJA PARCELADA", "Compras parceladas")
+    parcel = tx("15 OUT", "Loja Parcelada - Parcela 5/10", "40,00", final="1234")
+    body = upload(client, nubank["id"], nubank_invoice_pdf([(PERSON, [parcel])])).json()
+    assert (body["lines"][0]["status"], body["lines"][0]["installment_number"]) == ("identified", 5)
+    assert client.post(f"/api/invoice-imports/{body['id']}/confirm").status_code == 200
+    created = db.scalars(
+        select(Transaction)
+        .where(Transaction.card_id == nubank["id"])
+        .order_by(Transaction.installment_number)
+    ).all()
+    assert [(item.installment_number, item.amount_cents) for item in created] == [
+        (number, 4000) for number in range(5, 11)
+    ]
+
+
+def test_same_nubank_invoice_returns_existing_and_undo(client, nubank, transport):
+    first = upload(client, nubank["id"], _sample_pdf()).json()
+    second = upload(client, nubank["id"], _sample_pdf())
+    assert second.status_code == 200
+    assert (second.json()["id"], second.json()["already_imported"]) == (first["id"], True)
+    assert client.delete(f"/api/invoice-imports/{first['id']}").status_code == 204
+    assert _paid(client, nubank["id"], "2027-02") == []
+
+
+def test_nubank_invoice_as_statement_is_refused(client, nubank):
+    response = upload(client, nubank["id"], _sample_pdf(), source="account_statement")
+    assert response.status_code == 422
+    assert response.json()["errors"] == [
+        {
+            "field": "file",
+            "message": "Este arquivo é uma fatura de cartão. Escolha Fatura do cartão e o cartão.",
+        }
+    ]
+
+
+def test_parse_document_dispatches_the_nubank_invoice():
+    parsed = parse_document(SAMPLE)
+    assert isinstance(parsed, ParsedInvoice)
+    assert parsed.bank == "nubank"
+    with pytest.raises(AppError) as unknown:
+        parse_document("Fatura do Banco Qualquer")
+    assert unknown.value.message == UNKNOWN

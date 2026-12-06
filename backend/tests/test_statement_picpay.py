@@ -267,7 +267,8 @@ def test_reader_picks_picpay():
     with pytest.raises(AppError) as unknown:
         parse_document("Extrato do Banco Qualquer")
     assert unknown.value.message == (
-        "Ainda não sei ler este arquivo. Por enquanto: fatura do Inter e extratos do Nubank e do PicPay."
+        "Ainda não sei ler este arquivo. Por enquanto: faturas do Inter e do Nubank e "
+        "extratos do Nubank e do PicPay."
     )
     with pytest.raises(AppError) as swapped:
         parse_as(picpay, ImportSource.CARD_INVOICE)
