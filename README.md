@@ -320,10 +320,11 @@ separar o realizado do previsto e calcular o limite usado.
     é pagamento" devolve a linha ao fluxo normal. Sem sugestão, "Fatura paga" oferece, pelo fechamento do cartão
     escolhido, a fatura aberta na data da linha e as duas anteriores; vem marcada a última fechada.
 - **Sem registro em dobro:** um pagamento feito à mão não se repete pelo extrato nem pela fatura do Inter (mesmo valor,
-  data a até 3 dias). No extrato, a linha aparece como "Já registrado à mão", e registrá-la na mesma fatura é recusado,
-  mesmo quando o pagamento à mão ficou com um Pix de outro extrato. Uma fatura paga em duas vezes do mesmo valor, com só
-  uma marcada à mão, aceita a outra pelo extrato. O pagamento que veio pela fatura do Inter (mesmo cartão e valor, data
-  a até 3 dias) também não se registra de novo pelo extrato.
+  data a até 3 dias). No extrato, a linha aparece como "Já registrado à mão", e registrá-la na mesma fatura é recusado.
+  Quando o pagamento à mão ficou com um Pix de outro extrato, lido antes, a linha "Pagamento de fatura" aparece sem a
+  marca, mas o registro na mesma fatura também é recusado; se o Pix era outra despesa, use "Importar mesmo assim" nele.
+  Uma fatura paga em duas vezes do mesmo valor, com só uma marcada à mão, aceita a outra pelo extrato. O pagamento que
+  veio pela fatura do Inter (mesmo cartão e valor, data a até 3 dias) também não se registra de novo pelo extrato.
 
 ## Mês de pagamento
 
@@ -373,8 +374,8 @@ sobrar até DD/MM" (ou "Vai faltar até DD/MM", em vermelho); sem saldo, ele con
     botão "Confirmar" ali mesmo;
   - os lançamentos com data futura.
 - **Fica de fora:** o gasto do dia a dia que ainda vai acontecer (mercado, transporte, comida).
-- **Saldo antigo:** um saldo de antes do último salário confirmado (sem salário, de antes do dia 1º do mês), ou
-  informado antes de o salário ser confirmado, continua valendo, mas o card pede para atualizar. O salário atrasado
+- **Saldo antigo:** um saldo de antes do último salário confirmado (sem salário, de antes do dia 1º do mês), ou o saldo
+  informado no próprio dia antes de um salário ser confirmado, continua valendo, mas o card pede para atualizar. O salário atrasado
   entra na conta como se caísse hoje, e o card só pede outro saldo depois que ele é confirmado: antes disso, o saldo
   novo o tiraria da conta.
 - **Fixa vencida:** confirmar uma fixa fora do cartão cuja data já passou pergunta o dia em que o dinheiro entrou ou
