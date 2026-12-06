@@ -25,7 +25,7 @@ function reasonText(line: InvoiceLine): string | null {
   }
   // O valor bate com um pagamento de fatura feito à mão (a parte mandada à dona do cartão, por exemplo).
   if (line.manual_payment) return 'Já registrado à mão'
-  // O crédito "PAGAMENTO" da fatura do cartão (Inter) já registrou este pagamento.
+  // O pagamento lido na fatura do cartão (Inter ou Nubank) já registrou este pagamento.
   if (line.invoice_payment) return 'Já registrado pela fatura do cartão'
   if (line.skip_reason === 'card_payment') {
     const suggestion = line.payment_suggestion

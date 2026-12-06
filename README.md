@@ -206,27 +206,35 @@ Cada pessoa tem os próprios dados (lançamentos, cartões, categorias, regras e
 
 ## Leitor de faturas
 
-Na página **Importar**, escolha **Fatura do cartão**, o cartão e o PDF da fatura (por enquanto, só do Inter) e
-clique em **Ler fatura**.
+Na página **Importar**, escolha **Fatura do cartão**, o cartão e o PDF da fatura (por enquanto, do Inter ou do
+Nubank) e clique em **Ler fatura**.
 
 - **Senha do PDF:** se a fatura tiver senha, um pop-up pede a senha. Ela é usada só naquela leitura, a menos que
   você marque "Salvar a senha no cartão". Nesse caso, ela fica cifrada no banco com uma chave derivada do
   `FIN_SECRET_KEY` e nunca volta pela API. Para apagá-la, use **Esquecer senha** na página Cartões. O PDF nunca é
   gravado: ele é lido em memória e descartado.
-- **Conferência:** a soma das compras lidas precisa bater com o total que o banco imprime para cada cartão. Se não
-  bater, nada é importado.
+- **Conferência:** se algo não bater, nada é importado.
+  - **Inter:** a soma das compras lidas precisa bater com o total que o banco imprime para cada cartão.
+  - **Nubank:** a soma das linhas (com estornos e outros créditos subtraindo) precisa bater com o resumo da fatura
+    (total a pagar − fatura anterior + pagamento recebido), e a soma dos pagamentos, com o total do bloco
+    "Pagamentos". O subtotal impresso por pessoa não conta, porque o banco arredonda diferente.
+- **Fatura do Nubank:** as linhas não trazem o ano, que vem da data de emissão (vale a data mais recente que não
+  passa dela). O IOF de compra internacional é uma linha própria; uma regra "contém LOJA" leva o IOF para a categoria
+  da compra. Parcelas vêm como "Parcela k/N"; "parcela" em outro formato recusa a fatura, para nenhuma compra
+  parcelada entrar como à vista. Os finais dos cartões (físico e virtual) e o NuPay entram todos no cartão escolhido.
 - **Reconhecimento:** primeiro valem as suas regras exatas e depois as palavras-chave do dicionário inicial (ex.:
   UBER → Transporte). O que não for reconhecido fica **em standby**. Ao resolver um gasto com "lembrar", o app
   aprende a regra e resolve na hora os iguais, inclusive em outras faturas. As regras ficam editáveis na mesma
   página.
 - **Ficam fora da importação:**
   - pagamentos da fatura;
-  - estornos, junto com a compra que eles anulam;
+  - estornos (no Nubank, "Estorno de …"), junto com a compra igual mais próxima antes deles;
   - créditos sem compra correspondente;
   - parcelas que já existem;
   - possíveis duplicados de lançamentos feitos à mão (mesmo cartão e valor, data até 3 dias de diferença), que
     têm a opção "importar mesmo assim".
-- **Créditos "PAGAMENTO":** cada um vira um pagamento, em ordem de data:
+- **Pagamentos lidos na fatura** ("PAGAMENTO …" no Inter; "Pagamento em DD MMM", no bloco "Pagamentos", no
+  Nubank): cada um vira um pagamento, em ordem de data:
   1. no cartão de outra pessoa, nunca (é o pagamento de quem é dono do cartão ao banco);
   2. se já existe pagamento do mesmo valor na fatura anterior ou na importada, não se repete. Vale o pagamento com
      data a até 3 dias do crédito ou o marcado à mão com data no período da fatura importada (quem pagou em 12/11
@@ -239,7 +247,7 @@ clique em **Ler fatura**.
 - **Limites:** até 5 MiB e 30 páginas por arquivo. A mesma fatura (mesmo cartão e vencimento) não entra duas vezes.
 
 Guarde faturas reais só na pasta `referencia/`, que fica fora do git. Os testes usam faturas sintéticas, geradas
-por `backend/tests/invoice_samples.py`.
+por `backend/tests/invoice_samples.py` (Inter) e `backend/tests/nubank_invoice_samples.py` (Nubank).
 
 ## Extrato da conta
 
@@ -274,8 +282,8 @@ PicPay). O extrato não usa cartão. A revisão é a mesma da fatura: identifica
     a opção "importar mesmo assim".
 - **Pagamento de fatura:** a linha pode ir para a fatura que estava aberta na data dela (antecipação) ou para uma que
   já fechou. Quando repete um pagamento já registrado, aparece sem sugestão e só com "É outro pagamento": "Já
-  registrado à mão" (mesmo valor de um pagamento feito à mão) ou "Já registrado pela fatura do cartão" (o crédito
-  "PAGAMENTO" da fatura do Inter, lida antes, mesmo valor e data a até 3 dias).
+  registrado à mão" (mesmo valor de um pagamento feito à mão) ou "Já registrado pela fatura do cartão" (o
+  pagamento lido na fatura do Inter ou do Nubank, lida antes, mesmo valor e data a até 3 dias).
 - **Dinheiro guardado:** aplicações menos resgates do período viram **uma** linha "Dinheiro guardado no período",
   que a regra padrão leva para Investimentos. Se o saldo for negativo, nada entra.
 - **Não lançar:** tira uma linha da importação (um Pix entre amigos, por exemplo). Ela fica na seção "fora" e pode
@@ -298,7 +306,7 @@ separar o realizado do previsto e calcular o limite usado.
   hoje, em qualquer forma de registro feita à mão.
 - **Cartão de outra pessoa:** marque "A fatura é de outra pessoa; eu mando a minha parte" no cadastro do cartão. Nele,
   lance só as suas compras; mandar a sua parte para quem é dono do cartão é registrar um pagamento (ou uma antecipação)
-  daquela fatura. O crédito "PAGAMENTO" da fatura importada desse cartão nunca vira pagamento seu, e a conta de
+  daquela fatura. O pagamento lido na fatura importada desse cartão nunca vira pagamento seu, e a conta de
   "quanto vai sobrar" mostra "Sua parte da fatura do X". **Marque a opção nos cartões de outras pessoas:** sem ela, o
   pagamento feito pelo dono ao banco entraria como seu.
 - **Vencimento em dia útil:** se o dia de vencimento cair num sábado, domingo ou feriado nacional (inclusive Carnaval,
@@ -312,19 +320,20 @@ separar o realizado do previsto e calcular o limite usado.
 - **Três formas de registrar:**
   - **à mão:** em Cartões → Ver faturas → "Marcar como paga" ou "Antecipar pagamento" (data e valor; valor menor
     registra pagamento em parte);
-  - **pela fatura seguinte:** ao importar a fatura do Inter, o crédito "PAGAMENTO" registra o pagamento da fatura
-    anterior ou antecipa a importada (veja [Leitor de faturas](#leitor-de-faturas)); desfazer a importação apaga o
-    registro;
+  - **pela fatura seguinte:** ao importar a fatura do Inter ou do Nubank, o pagamento lido nela registra o pagamento
+    da fatura anterior ou antecipa a importada (veja [Leitor de faturas](#leitor-de-faturas)); desfazer a importação
+    apaga o registro;
   - **pelo extrato:** o "Pagamento de fatura" (no PicPay, "Fatura PicPay Card") ou um Pix com o valor exato do que
     falta numa fatura perto do vencimento fica fora da importação como sugestão; "Registrar pagamento" confirma e "Não
     é pagamento" devolve a linha ao fluxo normal. Sem sugestão, "Fatura paga" oferece, pelo fechamento do cartão
     escolhido, a fatura aberta na data da linha e as duas anteriores; vem marcada a última fechada.
-- **Sem registro em dobro:** um pagamento feito à mão não se repete pelo extrato nem pela fatura do Inter (mesmo valor,
-  data a até 3 dias). No extrato, a linha aparece como "Já registrado à mão", e registrá-la na mesma fatura é recusado.
-  Quando o pagamento à mão ficou com um Pix de outro extrato, lido antes, a linha "Pagamento de fatura" aparece sem a
-  marca, mas o registro na mesma fatura também é recusado; se o Pix era outra despesa, use "Importar mesmo assim" nele.
-  Uma fatura paga em duas vezes do mesmo valor, com só uma marcada à mão, aceita a outra pelo extrato. O pagamento que
-  veio pela fatura do Inter (mesmo cartão e valor, data a até 3 dias) também não se registra de novo pelo extrato.
+- **Sem registro em dobro:** um pagamento feito à mão não se repete pelo extrato nem pela fatura do cartão (mesmo
+  valor, data a até 3 dias). No extrato, a linha aparece como "Já registrado à mão", e registrá-la na mesma fatura é
+  recusado. Quando o pagamento à mão ficou com um Pix de outro extrato, lido antes, a linha "Pagamento de fatura"
+  aparece sem a marca, mas o registro na mesma fatura também é recusado; se o Pix era outra despesa, use "Importar
+  mesmo assim" nele. Uma fatura paga em duas vezes do mesmo valor, com só uma marcada à mão, aceita a outra pelo
+  extrato. O pagamento que veio pela fatura do cartão (mesmo cartão e valor, data a até 3 dias) também não se registra
+  de novo pelo extrato.
 
 ## Mês de pagamento
 
