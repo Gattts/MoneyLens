@@ -13,15 +13,11 @@ from dataclasses import dataclass, field
 from financeiro.domain.enums import PaymentMethod
 from financeiro.domain.statements import ParsedStatement, ParsedStatementLine, StatementNature
 from financeiro.errors import invalid
-from financeiro.services.invoices.text import FULL_MONTHS, VALUE, cents, plain
+from financeiro.services.invoices.text import FULL_MONTHS, SHORT_MONTHS, VALUE, cents, plain
 
 BANK = "nubank"
 MISMATCH = "Não consegui conferir o extrato: os totais não batem. Nada foi importado."
 NO_PERIOD = "Não encontrei o período do extrato."
-MONTHS = {
-    "JAN": 1, "FEV": 2, "MAR": 3, "ABR": 4, "MAI": 5, "JUN": 6,
-    "JUL": 7, "AGO": 8, "SET": 9, "OUT": 10, "NOV": 11, "DEZ": 12,
-}  # fmt: skip
 SIGNED = rf"(?P<sign>[+-])?\s?(?P<value>{VALUE})"
 PERIOD_RE = re.compile(r"(\d{2}) DE ([A-ZÇ]+) DE (\d{4}) a (\d{2}) DE ([A-ZÇ]+) DE (\d{4})")
 DAY_RE = re.compile(r"^(?P<day>\d{2}) (?P<month>[A-Z]{3}) (?P<year>\d{4})(?=\s|$)")
@@ -161,7 +157,7 @@ def _blocks(lines: list[str]) -> list[_Block]:
 
 def _day(match: re.Match[str]) -> dt.date:
     try:
-        return dt.date(int(match["year"]), MONTHS[match["month"]], int(match["day"]))
+        return dt.date(int(match["year"]), SHORT_MONTHS[match["month"]], int(match["day"]))
     except (KeyError, ValueError) as error:
         raise invalid("file", MISMATCH) from error
 

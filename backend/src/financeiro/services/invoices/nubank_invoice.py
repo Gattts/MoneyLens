@@ -1,0 +1,172 @@
+"""Leitor da fatura do cartão Nubank, a partir do texto extraído do PDF no modo layout.
+
+Os lançamentos começam no título "TRANSAÇÕES DE DD MMM A DD MMM" e vêm em blocos: um por pessoa (o subtotal
+impresso arredonda diferente da soma e não é usado) e o bloco "Pagamentos". As linhas não trazem o ano: vale o
+que deixa a data mais recente sem passar da data de emissão. O resumo da fatura confere a leitura: a soma das
+linhas fora do bloco de pagamentos (créditos subtraindo) precisa dar o total a pagar menos a fatura anterior
+mais o pagamento recebido, e a soma dos pagamentos, o total do bloco. Se algo não conferir, nada é importado.
+"""
+
+import datetime as dt
+import re
+from dataclasses import dataclass, field
+
+from financeiro.domain.invoices import CardSection, ParsedInvoice, ParsedLine
+from financeiro.errors import AppError, invalid
+from financeiro.services.invoices.text import SHORT_MONTHS, VALUE, brl, cents
+
+BANK = "nubank"
+MONEY = rf"(?P<sign>[−-])?R\$ (?P<value>{VALUE})"
+TITLE_RE = re.compile(r"^\s*TRANSAÇÕES\s+DE \d{2} [A-Z]{3} A \d{2} [A-Z]{3}\s*$")
+DATED_RE = re.compile(r"^\s*\d{2} [A-Z]{3}\b")
+LINE_RE = re.compile(
+    rf"^\s*(?P<day>\d{{2}}) (?P<month>[A-Z]{{3}})\s{{2,}}(?:•••• \d{{4}}\s{{2,}})?"
+    rf"(?P<desc>\S.*?)\s{{2,}}{MONEY}\s*$"
+)
+HEADER_RE = re.compile(rf"^\s*(?P<label>\S.*?)\s{{2,}}{MONEY}\s*$")
+SUMMARY_RE = re.compile(
+    rf"^\s*(?P<label>Fatura anterior|Pagamento recebido|Total a pagar)\s{{2,}}{MONEY}\s*$"
+)
+DUE_RE = re.compile(r"Data de vencimento: (\d{2}) ([A-Z]{3}) (\d{4})")
+EMISSION_RE = re.compile(r"EMISSÃO E ENVIO (\d{2}) ([A-Z]{3}) (\d{4})")
+IGNORED_STARTS = ("USD ", "Conversão:")
+PAYMENTS = "Pagamentos"
+REFUND_PREFIX = "estorno de "
+SUMMARY_START, SUMMARY_END = "RESUMO DA FATURA ATUAL", "PRÓXIMAS FATURAS"
+NO_DUE_DATE = "Não encontrei a data de vencimento da fatura."
+NO_EMISSION = "Não encontrei a data de emissão da fatura."
+NO_TOTAL = "Não encontrei o total a pagar no resumo da fatura."
+
+
+def is_nubank_invoice(text: str) -> bool:
+    folded = text.casefold()
+    return (
+        "nu pagamentos" in folded
+        and "resumo da fatura atual" in folded
+        and any(TITLE_RE.match(line) for line in text.splitlines())
+    )
+
+
+def parse_nubank_invoice(text: str) -> ParsedInvoice:
+    due = _full_date(DUE_RE, text, NO_DUE_DATE)
+    reader = _Transactions(_full_date(EMISSION_RE, text, NO_EMISSION))
+    started = False
+    for number, line in enumerate(text.splitlines(), start=1):
+        if TITLE_RE.match(line):
+            started = True
+        elif started:
+            reader.feed(number, line)
+    if not reader.lines:
+        raise invalid("file", "Não encontrei lançamentos nesta fatura.")
+    total = _check(text, reader)
+    return ParsedInvoice(
+        bank=BANK, due_date=due, cards=[CardSection(final="", total_cents=total, lines=reader.lines)]
+    )
+
+
+def _full_date(pattern: re.Pattern[str], text: str, message: str) -> dt.date:
+    match = pattern.search(text)
+    try:
+        if match is None:
+            raise ValueError
+        day, month, year = match.groups()
+        return dt.date(int(year), SHORT_MONTHS[month], int(day))
+    except (KeyError, ValueError) as error:
+        raise invalid("file", message) from error
+
+
+def _dated(day: int, month: int, emission: dt.date) -> dt.date:
+    """O ano que deixa a data mais recente sem passar da emissão."""
+    year = emission.year if (month, day) <= (emission.month, emission.day) else emission.year - 1
+    return dt.date(year, month, day)
+
+
+def _signed(match: re.Match[str]) -> int:
+    amount = cents(match["value"])
+    return -amount if match["sign"] else amount
+
+
+@dataclass
+class _Transactions:
+    emission: dt.date
+    lines: list[ParsedLine] = field(default_factory=list)
+    in_payments: bool = False
+    payments_total: int = 0  # soma dos cabeçalhos "Pagamentos" impressos
+
+    def feed(self, number: int, line: str) -> None:
+        stripped = line.strip()
+        if not stripped or stripped.startswith(IGNORED_STARTS):
+            return
+        if DATED_RE.match(line):
+            self.lines.append(self._parsed(number, line))
+        elif header := HEADER_RE.match(line):
+            self.in_payments = header["label"] == PAYMENTS
+            if self.in_payments:
+                self.payments_total += abs(_signed(header))
+
+    def _parsed(self, number: int, line: str) -> ParsedLine:
+        match = LINE_RE.match(line)
+        try:
+            if match is None:
+                raise ValueError
+            date = _dated(int(match["day"]), SHORT_MONTHS[match["month"]], self.emission)
+            is_credit = match["sign"] is not None
+            if self.in_payments and not is_credit:
+                raise ValueError  # pagamento sem sinal de menos: formato desconhecido
+        except (KeyError, ValueError) as error:
+            raise _not_understood(number) from error
+        description = match["desc"].strip()
+        if is_credit and not self.in_payments and description.casefold().startswith(REFUND_PREFIX):
+            description = description[len(REFUND_PREFIX) :].strip()
+        return ParsedLine(
+            position=len(self.lines) + 1,
+            date=date,
+            description=description,
+            amount_cents=cents(match["value"]),
+            is_credit=is_credit,
+            is_payment=self.in_payments,
+        )
+
+
+def _not_understood(number: int) -> AppError:
+    return invalid("file", f"Não entendi a linha {number} da fatura.")
+
+
+def _summary(text: str) -> dict[str, int]:
+    """Os valores do resumo, lidos só entre "RESUMO DA FATURA ATUAL" e "PRÓXIMAS FATURAS"."""
+    _, start, after = text.partition(SUMMARY_START)
+    section = after.partition(SUMMARY_END)[0] if start else ""
+    return {
+        match["label"]: _signed(match) for line in section.splitlines() if (match := SUMMARY_RE.match(line))
+    }
+
+
+def _check(text: str, reader: _Transactions) -> int:
+    """Confere a leitura com o resumo e com o bloco de pagamentos; devolve a soma das linhas novas."""
+    summary = _summary(text)
+    if "Total a pagar" not in summary:
+        raise invalid("file", NO_TOTAL)
+    expected = (
+        summary["Total a pagar"]
+        - summary.get("Fatura anterior", 0)
+        + abs(summary.get("Pagamento recebido", 0))
+    )
+    read = sum(
+        -line.amount_cents if line.is_credit else line.amount_cents
+        for line in reader.lines
+        if not line.is_payment
+    )
+    if read != expected:
+        raise invalid(
+            "file",
+            f"A soma lida na fatura ({brl(read)}) não confere com o resumo ({brl(expected)}). "
+            "Nada foi importado.",
+        )
+    paid = sum(line.amount_cents for line in reader.lines if line.is_payment)
+    if paid != reader.payments_total:
+        raise invalid(
+            "file",
+            f"A soma dos pagamentos lidos ({brl(paid)}) não confere com o total impresso "
+            f"({brl(reader.payments_total)}). Nada foi importado.",
+        )
+    return read

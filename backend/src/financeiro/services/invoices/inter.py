@@ -6,6 +6,7 @@ import re
 from financeiro.domain.invoices import CardSection, ParsedInvoice, ParsedLine
 from financeiro.domain.merchants import merchant_key
 from financeiro.errors import invalid
+from financeiro.services.invoices.text import brl
 
 MONTHS = {
     "jan": 1, "fev": 2, "mar": 3, "abr": 4, "mai": 5, "jun": 6,
@@ -53,11 +54,6 @@ def _due_date(text: str) -> dt.date:
 
 def _cents(value: str) -> int:
     return int(value.replace(".", "").replace(",", ""))
-
-
-def _brl(cents: int) -> str:
-    reais, centavos = divmod(cents, 100)
-    return f"R$ {reais:,}".replace(",", ".") + f",{centavos:02d}"
 
 
 def _parsed_line(match: re.Match[str], position: int) -> ParsedLine:
@@ -122,7 +118,7 @@ class _Sections:
         if read != total:
             raise invalid(
                 "file",
-                f"A soma lida no cartão final {final} ({_brl(read)}) não confere com o total impresso "
-                f"({_brl(total)}). Nada foi importado.",
+                f"A soma lida no cartão final {final} ({brl(read)}) não confere com o total impresso "
+                f"({brl(total)}). Nada foi importado.",
             )
         return CardSection(final=final, total_cents=total, lines=lines)
