@@ -24,6 +24,7 @@ PAYMENT_EXISTS = "Este pagamento já foi registrado. Exclua o pagamento antes."
 NOT_A_PAYMENT = "Esta linha não é um pagamento de fatura."
 CARD_NOT_FOUND = "Cartão não encontrado."
 MANUAL_EXISTS = "Este pagamento já foi registrado à mão."
+INVOICE_EXISTS = "Este pagamento já veio pela fatura do cartão."
 # Saídas comuns do extrato que podem ser o pagamento de fatura feito à mão (a parte mandada à dona do cartão).
 STATEMENT_METHODS = frozenset(
     {PaymentMethod.PIX, PaymentMethod.TRANSFER, PaymentMethod.DEBIT, PaymentMethod.BANK_SLIP}
@@ -94,6 +95,8 @@ def register_line_payment(
     )
     if near:
         raise conflict(MANUAL_EXISTS)
+    if _invoice_credit_near(session, card.id, line.amount_cents, line.date):
+        raise conflict(INVOICE_EXISTS)
     # Registrada como pagamento de outra fatura, a linha deixa de repetir o pagamento à mão, que fica livre.
     line.manual_payment_id = None
     payment = CardPayment(
@@ -114,6 +117,17 @@ def register_line_payment(
     return payment
 
 
+def _invoice_credit_near(session: Session, card_id: int, amount_cents: int, day: date) -> bool:
+    """O crédito "PAGAMENTO" da fatura do cartão já registrou um pagamento do mesmo valor, em data próxima."""
+    query = select(CardPayment.id).where(
+        CardPayment.card_id == card_id,
+        CardPayment.source == PaymentSource.CARD_INVOICE,
+        CardPayment.amount_cents == amount_cents,
+        CardPayment.paid_on.between(day - DATE_TOLERANCE, day + DATE_TOLERANCE),
+    )
+    return session.scalar(query.limit(1)) is not None
+
+
 def line_payment(session: Session, line_id: int) -> CardPayment | None:
     return session.scalar(select(CardPayment).where(CardPayment.line_id == line_id))
 
@@ -130,11 +144,14 @@ def manual_payments_near(
 ) -> list[int]:
     """Pagamentos de fatura feitos à mão com o mesmo valor e data a até `DATE_TOLERANCE` de `day`.
 
-    Fica de fora o que outra linha de extrato já repete; `line_id` é a linha da pergunta, se já foi gravada.
+    Na leitura de um extrato (sem `line_id`), fica de fora o que alguma linha já repete. Ao registrar a linha
+    `line_id`, fica de fora só o que outra linha de pagamento de fatura repete (a outra metade de uma fatura
+    paga em duas vezes): o pagamento que um Pix de outro extrato segura continua barrando, porque o Pix pode
+    ser a despesa, e o pagamento contaria duas vezes.
     """
     covered = select(InvoiceLine.manual_payment_id).where(InvoiceLine.manual_payment_id.is_not(None))
     if line_id is not None:
-        covered = covered.where(InvoiceLine.id != line_id)
+        covered = covered.where(InvoiceLine.id != line_id, InvoiceLine.skip_reason == SkipReason.CARD_PAYMENT)
     query = select(CardPayment.id).where(
         CardPayment.user_id == user_id,
         CardPayment.source == PaymentSource.MANUAL,

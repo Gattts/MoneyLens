@@ -318,8 +318,10 @@ separar o realizado do previsto e calcular o limite usado.
     é pagamento" devolve a linha ao fluxo normal. Sem sugestão, "Fatura paga" oferece, pelo fechamento do cartão
     escolhido, a fatura aberta na data da linha e as duas anteriores; vem marcada a última fechada.
 - **Sem registro em dobro:** um pagamento feito à mão não se repete pelo extrato nem pela fatura do Inter (mesmo valor,
-  data a até 3 dias). No extrato, a linha aparece como "Já registrado à mão", e registrá-la na mesma fatura é recusado.
-  Uma fatura paga em duas vezes do mesmo valor, com só uma marcada à mão, aceita a outra pelo extrato.
+  data a até 3 dias). No extrato, a linha aparece como "Já registrado à mão", e registrá-la na mesma fatura é recusado,
+  mesmo quando o pagamento à mão ficou com um Pix de outro extrato. Uma fatura paga em duas vezes do mesmo valor, com só
+  uma marcada à mão, aceita a outra pelo extrato. O pagamento que veio pela fatura do Inter (mesmo cartão e valor, data
+  a até 3 dias) também não se registra de novo pelo extrato.
 
 ## Mês de pagamento
 

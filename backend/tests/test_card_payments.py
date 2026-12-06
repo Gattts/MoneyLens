@@ -769,3 +769,38 @@ def test_a_cash_withdrawal_equal_to_a_manual_payment_is_a_normal_line(client, db
         1, date(2026, 10, 25), StatementNature.OUTFLOW, False, "SAQUE", "SAQUE", 5_000, PaymentMethod.CASH
     )
     assert _lines_of(client, _statement_with(db, user, cash)) == [("SAQUE", "pending", None, False)]
+
+
+def test_a_card_payment_line_does_not_register_again_what_a_pix_of_another_statement_holds(client, db, user):
+    """O Pix da MARIA, lido antes, ficou com o pagamento à mão; o "Pagamento de fatura" de outro extrato não o
+    registra de novo."""
+    card = _closed_invoice_card(client, db)
+    _pay(db, card["id"], date(2026, 10, 1), 5_000, date(2026, 10, 24))
+    _statement_with(db, user, _outflow(1, "MARIA", 5_000, 24))
+    later = _next_statement(db, user, _outflow(1, "Pagamento de fatura", 5_000, 25, CARD_PAYMENT_LINE))
+    refused = _register(client, _first_line(client, later)["id"], card["id"])
+    assert (refused.status_code, refused.json()["detail"]) == (409, "Este pagamento já foi registrado à mão.")
+
+
+def test_a_card_payment_line_does_not_register_again_what_the_inter_invoice_brought(client, db, user):
+    """A fatura do Inter, lida antes, já registrou o "PAGAMENTO" de 12/11; o extrato não registra de novo."""
+    card = _inter_owing_november(client, db)
+    _import_december(client, card["id"], NOV_12_PAYMENT)
+    line = ParsedStatementLine(
+        1,
+        date(2026, 11, 12),
+        StatementNature.CARD_PAYMENT,
+        False,
+        "PAGAMENTO FATURA INTER",
+        "PAGAMENTO FATURA INTER",
+        50_000,
+        PaymentMethod.TRANSFER,
+    )
+    parsed = ParsedStatement("nubank", "ANA SOUZA", date(2026, 11, 1), date(2026, 11, 30), [line])
+    statement, _ = import_statement(db, user.id, parsed)
+    refused = _register(client, _first_line(client, statement.id)["id"], card["id"], "2026-11")
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409,
+        "Este pagamento já veio pela fatura do cartão.",
+    )
+    assert _paid(client, card["id"], "2026-11") == [(50_000, "2026-11-12", "card_invoice")]
