@@ -27,7 +27,7 @@ class ParsedLine:
 
 @dataclass(frozen=True)
 class CardSection:
-    final: str  # últimos 4 dígitos do cartão
+    final: str  # últimos 4 dígitos do cartão; vazio quando a fatura não separa por cartão (Nubank)
     total_cents: int
     lines: list[ParsedLine]
 

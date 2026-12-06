@@ -237,3 +237,32 @@ def test_detectors_do_not_overlap():
     assert is_nubank_invoice(SAMPLE)
     assert not any(is_nubank_invoice(text) for text in others)
     assert not (is_nubank_statement(SAMPLE) or is_inter(SAMPLE) or is_picpay_statement(SAMPLE))
+
+
+@pytest.mark.parametrize(
+    ("description", "expected"),
+    [
+        ("Loja Parcelada - Parcela 5/10", ("Loja Parcelada", 5, 10)),
+        ("LOJA PARCELA 2/3", ("LOJA", 2, 3)),
+    ],
+)
+def test_installment_suffix_is_read(description, expected):
+    line = parse_nubank_invoice(_one(tx("15 OUT", description, "40,00", final="1234"))).lines[0]
+    assert (line.description, line.installment_number, line.installment_total) == expected
+    assert line.date == date(2026, 10, 15)
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Loja - Parcela 2 de 10",
+        "Loja - Parcela 11/10",
+        "Loja - Parcela 0/10",
+        "Loja - Parcela 1/1",
+        "Parcelamento de fatura",
+        "Loja (parcela 2/10) extra",
+    ],
+)
+def test_unknown_installment_format_is_refused(description):
+    text = _one(tx("08 FEV", description, "40,00"))
+    assert _message(text) == f"Não entendi a linha {_number(text, description)} da fatura."

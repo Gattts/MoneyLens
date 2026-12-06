@@ -30,6 +30,8 @@ SUMMARY_RE = re.compile(
 DUE_RE = re.compile(r"Data de vencimento: (\d{2}) ([A-Z]{3}) (\d{4})")
 EMISSION_RE = re.compile(r"EMISSÃO E ENVIO (\d{2}) ([A-Z]{3}) (\d{4})")
 IGNORED_STARTS = ("USD ", "Conversão:")
+MIN_PARCELS = 2
+INSTALLMENT_RE = re.compile(r"(?:\s+-)?\s+Parcela (?P<number>\d{1,2})/(?P<total>\d{1,2})\s*$", re.IGNORECASE)
 PAYMENTS = "Pagamentos"
 REFUND_PREFIX = "estorno de "
 SUMMARY_START, SUMMARY_END = "RESUMO DA FATURA ATUAL", "PRÓXIMAS FATURAS"
@@ -113,9 +115,9 @@ class _Transactions:
             is_credit = match["sign"] is not None
             if self.in_payments and not is_credit:
                 raise ValueError  # pagamento sem sinal de menos: formato desconhecido
+            description, installment = _installment(match["desc"].strip())
         except (KeyError, ValueError) as error:
             raise _not_understood(number) from error
-        description = match["desc"].strip()
         if is_credit and not self.in_payments and description.casefold().startswith(REFUND_PREFIX):
             description = description[len(REFUND_PREFIX) :].strip()
         return ParsedLine(
@@ -124,8 +126,26 @@ class _Transactions:
             description=description,
             amount_cents=cents(match["value"]),
             is_credit=is_credit,
+            installment_number=installment[0] if installment else None,
+            installment_total=installment[1] if installment else None,
             is_payment=self.in_payments,
         )
+
+
+def _installment(description: str) -> tuple[str, tuple[int, int] | None]:
+    """Tira "Parcela k/N" do fim; sem ele, "parcela" em qualquer outro formato é desconhecido (ValueError).
+
+    Um palpite errado lançaria a compra parcelada como à vista, sem as parcelas futuras e sem aviso.
+    """
+    found = INSTALLMENT_RE.search(description)
+    if found is None:
+        if "parcela" in description.casefold():
+            raise ValueError
+        return description, None
+    number, total = int(found["number"]), int(found["total"])
+    if not 1 <= number <= total or total < MIN_PARCELS:
+        raise ValueError
+    return description[: found.start()].strip(), (number, total)
 
 
 def _not_understood(number: int) -> AppError:
