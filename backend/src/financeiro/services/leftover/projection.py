@@ -121,6 +121,7 @@ def leftover_out(projection: Projection) -> LeftoverOut:
 
 def _item_out(item: Item, balance_after: int | None) -> LeftoverItemOut:
     invoice = asdict(item.invoice) if item.invoice is not None else {}
+    recurring = asdict(item.recurring) if item.recurring is not None else {}
     return LeftoverItemOut(
         date=item.date,
         kind=item.kind,
@@ -128,4 +129,5 @@ def _item_out(item: Item, balance_after: int | None) -> LeftoverItemOut:
         amount_cents=item.amount_cents,
         balance_after_cents=balance_after,
         **invoice,
+        **recurring,
     )

@@ -1,12 +1,16 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 
 import { SectionCard } from '@/components/page'
 import { LoadingBlock } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
 import { InvoiceDialog } from '@/features/cards/InvoiceDialog'
-import { formatDayMonth } from '@/lib/dates'
+import { ConfirmFixa } from '@/features/recurring/ConfirmFixa'
+import { useSingleFlight } from '@/hooks/useSingleFlight'
+import { api } from '@/lib/api'
+import { formatDayMonth, monthOf } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
-import { useCards, useLeftover } from '@/lib/queries'
+import { useCards, useLeftover, useRefreshData } from '@/lib/queries'
 import type { Card, LeftoverItem } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -15,6 +19,7 @@ import {
   VISIBLE_ROWS,
   cycleTitle,
   footerText,
+  isLateFixa,
   isOverdueInvoice,
   itemDetail,
   itemName,
@@ -33,6 +38,8 @@ export function LeftoverCard() {
   const [editing, setEditing] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [paying, setPaying] = useState<{ card: Card; month: string } | null>(null)
+  const confirming = useSingleFlight()
+  const refresh = useRefreshData()
 
   if (leftover.isError) {
     return (
@@ -56,6 +63,34 @@ export function LeftoverCard() {
   const hidden = data.items.length - items.length
   const stale = staleText(data)
   const negative = negativeText(data)
+
+  function confirmButton(item: LeftoverItem) {
+    const ruleId = item.rule_id
+    const scheduled = item.scheduled_date
+    if (!isLateFixa(item) || ruleId == null || !scheduled) return null
+    return (
+      <span className="self-start">
+        <ConfirmFixa
+          name={item.name}
+          scheduled={scheduled}
+          kind={item.amount_cents > 0 ? 'income' : 'expense'}
+          disabled={confirming.pending}
+          onConfirm={(date) =>
+            void confirming.run(async () => {
+              try {
+                const month = monthOf(scheduled)
+                await api.recurring.confirm(ruleId, date ? { month, date } : { month })
+                toast.success(`“${item.name}” confirmada.`)
+                void refresh()
+              } catch (failure) {
+                toast.error(failure instanceof Error ? failure.message : 'Não foi possível confirmar.')
+              }
+            })
+          }
+        />
+      </span>
+    )
+  }
 
   function payButton(item: LeftoverItem) {
     const card = cards.data?.find((candidate) => candidate.id === item.card_id)
@@ -112,6 +147,7 @@ export function LeftoverCard() {
                     </span>
                     {detail && <span className="text-xs text-muted-foreground">{detail}</span>}
                     {payButton(item)}
+                    {confirmButton(item)}
                   </li>
                 )
               })}

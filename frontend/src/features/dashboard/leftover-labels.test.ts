@@ -42,6 +42,12 @@ describe('textos do quanto vai sobrar', () => {
     expect(itemDetail(RENT)).toBeNull()
   })
 
+  it('a fixa atrasada diz o dia da agenda; a do dia, nada', () => {
+    const late = leftoverItem({ date: '2026-11-30', name: 'Salário', rule_id: 3, scheduled_date: '2026-11-25' })
+    expect(itemDetail(late)).toBe('era para 25/11, ainda não confirmada')
+    expect(itemDetail({ ...late, scheduled_date: '2026-11-30' })).toBeNull()
+  })
+
   it('fatura cobrada que a tela de Cartões chama de paga não aparece como sem pagamento', () => {
     expect(itemDetail({ ...OVERDUE, status: 'paid' })).toBeNull()
   })

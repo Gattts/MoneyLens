@@ -73,11 +73,12 @@ export const useTransactions = (filters: TransactionFilters) =>
     placeholderData: keepPreviousData,
   })
 
-export const useMonthSummary = (month: string) =>
+export const useMonthSummary = (month: string, enabled = true) =>
   useQuery({
     queryKey: keys.monthSummary(month),
     queryFn: () => api.summary.month(month),
     placeholderData: keepPreviousData,
+    enabled,
   })
 
 export const useYearSummary = (year: number) =>

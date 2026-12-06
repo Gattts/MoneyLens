@@ -14,7 +14,7 @@ from financeiro.domain.cards import (
     invoice_status,
 )
 from financeiro.domain.enums import InvoiceStatus, PaymentMethod
-from financeiro.domain.leftover import InvoiceInfo, Item, LeftoverKind, signed_amount
+from financeiro.domain.leftover import InvoiceInfo, Item, LeftoverKind, RecurringInfo, signed_amount
 from financeiro.domain.months import add_months
 from financeiro.models import CardPayment, CreditCard, Transaction
 from financeiro.services.card_payments import paid_by_month
@@ -83,9 +83,9 @@ def _card_invoices(session: Session, card: CreditCard, today: date, horizon: dat
             tracked_since=card.payments_since,
         )
         bank = effective_due_date(month, card.closing_day, card.due_day)
-        # Fatura que o banco já cobrou e que os pagamentos cobrem: a fixa que segue a confirmar entrou como
-        # compra comum (ou nem veio). Somá-la traria de volta, como saída de hoje, uma fatura paga.
-        settled = bank < today and status is InvoiceStatus.PAID
+        # Fatura fechada que os pagamentos cobrem (antes ou depois de vencer): a fixa que segue a confirmar
+        # entrou como compra comum (ou nem veio). Somá-la traria de volta uma fatura paga.
+        settled = status is InvoiceStatus.PAID
         value = purchases[month] + (0 if settled else pending_fixas[month]) - paid_cents
         prepaid = paid_cents if status is InvoiceStatus.OPEN else 0
         if value <= 0 and prepaid <= 0:
@@ -117,6 +117,7 @@ def recurring_items(
             LeftoverKind.RECURRING,
             occurrence.rule.description,
             signed_amount(occurrence.rule.kind, occurrence.rule.amount_cents),
+            recurring=RecurringInfo(occurrence.rule.id, occurrence.date),
         )
         for occurrence in pending_occurrences(session, start, horizon + ONE_DAY, user_id)
         if occurrence.rule.payment_method is not PaymentMethod.CREDIT_CARD

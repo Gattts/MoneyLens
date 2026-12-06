@@ -23,7 +23,17 @@ export function isOverdueInvoice(item: LeftoverItem): boolean {
   return item.kind === 'invoice' && unpaid && item.due_date != null && item.due_date < item.date
 }
 
+/** Fixa ainda a confirmar cuja data da agenda já passou: entra hoje, e o card a confirma ali mesmo. */
+export function isLateFixa(item: LeftoverItem): boolean {
+  return (
+    item.kind === 'recurring' && item.rule_id != null && item.scheduled_date != null && item.scheduled_date < item.date
+  )
+}
+
 export function itemDetail(item: LeftoverItem): string | null {
+  if (isLateFixa(item) && item.scheduled_date) {
+    return `era para ${formatDayMonth(item.scheduled_date)}, ainda não confirmada`
+  }
   if (item.kind !== 'invoice') return null
   if (isOverdueInvoice(item) && item.due_date) {
     const due = formatDayMonth(item.due_date)

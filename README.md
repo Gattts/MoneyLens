@@ -367,7 +367,8 @@ sobrar até DD/MM" (ou "Vai faltar até DD/MM", em vermelho); sem saldo, ele con
 - **O que entra:**
   - as faturas a pagar, na data em que o banco cobra; a vencida entra hoje, com "sem pagamento registrado" e o botão
     "Marcar como paga";
-  - as fixas a confirmar fora do cartão (as atrasadas entram hoje);
+  - as fixas a confirmar fora do cartão. As atrasadas entram hoje, com "era para DD/MM, ainda não confirmada" e o
+    botão "Confirmar" ali mesmo;
   - os lançamentos com data futura.
 - **Fica de fora:** o gasto do dia a dia que ainda vai acontecer (mercado, transporte, comida).
 - **Saldo antigo:** um saldo de antes do último salário confirmado (sem salário, de antes do dia 1º do mês), ou
@@ -377,7 +378,8 @@ sobrar até DD/MM" (ou "Vai faltar até DD/MM", em vermelho); sem saldo, ele con
 - **Fixa vencida:** confirmar uma fixa fora do cartão cuja data já passou pergunta o dia em que o dinheiro entrou ou
   saiu, com o dia da agenda marcado: no caso comum ela foi paga em dia e só confirmada depois. Quem recebeu com atraso
   troca o dia, e o lançamento fica no mês e do lado do saldo certos. A fixa no cartão confirma direto, com a data da
-  agenda, que escolhe a fatura.
+  agenda, que escolhe a fatura. No mês atual, "Fixas a confirmar" também lista as do mês anterior ainda a confirmar,
+  com o mês delas.
 - **Avisos:** "Vai faltar dinheiro" quando algum dia fica negativo, e "Vai sobrar pouco" quando o fim fica abaixo de 10%
   do salário (sem salário, de R$ 100,00). Veja [Avisos](#avisos).
 

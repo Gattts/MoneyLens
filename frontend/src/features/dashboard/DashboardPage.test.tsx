@@ -8,7 +8,7 @@ import { api } from '@/lib/api'
 import type { Card, Invoice, MonthSummary, Transaction } from '@/lib/types'
 
 import { forecast } from '../forecast/test-data'
-import { addMonths, currentMonth } from '@/lib/dates'
+import { addMonths, currentMonth, formatMonthLabel } from '@/lib/dates'
 
 import { DashboardPage } from './DashboardPage'
 import { leftover, withoutBalance } from './test-data'
@@ -483,6 +483,17 @@ describe('DashboardPage, fixas a confirmar', () => {
     renderAt('/?mes=2026-08')
     await user.click(await screen.findByRole('button', { name: 'Confirmar Salário' }))
     expect(screen.getByLabelText('Dia em que o dinheiro entrou')).toHaveValue('2026-08-10')
+  })
+
+  it('no mês atual, as fixas do mês anterior ainda a confirmar aparecem, com o mês delas', async () => {
+    const user = userEvent.setup()
+    const previous = addMonths(currentMonth(), -1)
+    pendingIn(previous, { ...RENT, date: `${previous}-10`, payment_month: previous })
+    renderAt('/')
+    expect(await screen.findByText(new RegExp(`de ${formatMonthLabel(previous)}`))).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirmar Aluguel' }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar Aluguel' }))
+    expect(api.recurring.confirm).toHaveBeenCalledWith(1, { month: previous, date: `${previous}-10` })
   })
 
   it('a fixa no cartão vencida confirma num clique, sem perguntar o dia', async () => {

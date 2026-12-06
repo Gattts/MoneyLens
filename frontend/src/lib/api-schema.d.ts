@@ -1530,6 +1530,10 @@ export interface components {
       closing_date?: string | null
       /** Prepaid Cents */
       prepaid_cents?: number | null
+      /** Rule Id */
+      rule_id?: number | null
+      /** Scheduled Date */
+      scheduled_date?: string | null
     }
     /**
      * LeftoverKind

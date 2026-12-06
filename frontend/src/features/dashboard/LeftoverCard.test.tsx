@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
-import type { Card, Invoice } from '@/lib/types'
+import type { Card, Invoice, Transaction } from '@/lib/types'
 
 import { LeftoverCard } from './LeftoverCard'
 import { leftover, leftoverItem, PICPAY, withoutBalance } from './test-data'
@@ -19,6 +19,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       leftover: { get: vi.fn() },
       accountBalance: { save: vi.fn() },
       cards: { ...original.api.cards, list: vi.fn(), invoice: vi.fn() },
+      recurring: { ...original.api.recurring, confirm: vi.fn() },
     },
   }
 })
@@ -153,6 +154,27 @@ describe('LeftoverCard', () => {
     renderCard()
     expect(await screen.findAllByRole('listitem')).toHaveLength(3)
     expect(screen.queryByRole('button', { name: 'Marcar como paga' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirmar Aluguel' })).not.toBeInTheDocument()
+  })
+
+  it('a fixa atrasada confirma ali mesmo, com o dia da agenda marcado', async () => {
+    const late = leftoverItem({
+      date: '2026-11-30',
+      name: 'Salário',
+      amount_cents: 200_000,
+      rule_id: 3,
+      scheduled_date: '2026-11-25',
+    })
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [late] }))
+    vi.mocked(api.recurring.confirm)
+      .mockReset()
+      .mockResolvedValue({} as Transaction)
+    const user = renderCard()
+    expect(await screen.findByText('era para 25/11, ainda não confirmada')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirmar Salário' }))
+    expect(screen.getByLabelText('Dia em que o dinheiro entrou')).toHaveValue('2026-11-25')
+    await user.click(screen.getByRole('button', { name: 'Confirmar Salário' }))
+    expect(api.recurring.confirm).toHaveBeenCalledWith(3, { month: '2026-11', date: '2026-11-25' })
   })
 
   it('fatura já cobrada com status pago não oferece Marcar como paga', async () => {

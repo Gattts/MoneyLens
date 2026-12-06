@@ -33,12 +33,19 @@ class InvoiceInfo:
 
 
 @dataclass(frozen=True)
+class RecurringInfo:
+    rule_id: int
+    scheduled_date: date  # o dia da agenda; antes de `date` quando a fixa está atrasada
+
+
+@dataclass(frozen=True)
 class Item:
     date: date
     kind: LeftoverKind
     name: str  # o nome do cartão na fatura e no pagamento
     amount_cents: int  # com sinal: saída negativa
     invoice: InvoiceInfo | None = None
+    recurring: RecurringInfo | None = None
 
 
 @dataclass(frozen=True)

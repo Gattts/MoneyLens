@@ -44,6 +44,9 @@ class LeftoverItemOut(OutputModel):
     due_date: dt.date | None = None  # o dia em que o banco cobra (antes de `date`: vencida)
     closing_date: dt.date | None = None
     prepaid_cents: int | None = None  # o que já foi pago na fatura aberta
+    # Só nas fixas (para confirmar ali mesmo):
+    rule_id: int | None = None
+    scheduled_date: dt.date | None = None  # o dia da agenda; antes de `date`: atrasada
 
 
 class FirstNegativeOut(OutputModel):

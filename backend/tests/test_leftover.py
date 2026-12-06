@@ -169,6 +169,24 @@ def test_old_pending_card_fixa_does_not_bring_back_paid_invoices(app, client, db
     assert _nubank_invoices(client) == [("2026-12", -4_000, "open")]
 
 
+def test_invoice_paid_before_its_due_date_does_not_bring_back_the_card_fixa(app, client):
+    """O PicPay fecha dia 26 e o banco cobra em 07/12. O Netflix de 15/11 entrou como compra comum.
+
+    A fatura de novembro foi paga inteira em 28/11: a fixa que segue a confirmar não a traz de volta.
+    """
+    at(app, NOV_30)
+    income_fixa(client, "Salário", 200_000, 25)
+    category = create_category(client)
+    picpay = create_card(client, name="PicPay", closing_day=26, due_day=5)
+    on_card = {"payment_method": "credit_card", "card_id": picpay["id"]}
+    netflix = {"description": "Netflix", "amount_cents": 4_000, "day_of_month": 15, "start_month": "2026-11"}
+    create_recurring(client, category["id"], **netflix, **on_card)
+    create_transaction(client, category["id"], amount_cents=4_000, date="2026-11-15", **on_card)
+    payment = {"invoice_month": "2026-11", "paid_on": "2026-11-28", "amount_cents": 4_000}
+    assert client.post(f"/api/cards/{picpay['id']}/payments", json=payment).status_code == 201
+    assert [item["invoice_month"] for item in _leftover(client)["items"] if item["name"] == "PicPay"] == []
+
+
 def test_unpaid_overdue_invoice_still_counts_its_pending_card_fixa(app, client, db):
     """Sem pagamento, a fixa a confirmar pode ser uma cobrança só não lançada: na dúvida, ela conta."""
     category, on_card = _nubank_with_netflix(app, client, db, start_month="2026-10")
@@ -335,6 +353,15 @@ def test_late_salary_enters_today_and_the_balance_is_not_stale_until_it_is_confi
         False,
     )
     assert _rows(body) == [("2026-11-30", "recurring", "Salário", 200_000, 210_000)]
+
+
+def test_fixa_items_carry_the_rule_and_the_schedule_date(app, client):
+    """O card confirma ali mesmo a fixa atrasada: precisa da regra e do dia da agenda."""
+    at(app, NOV_30)
+    rule = income_fixa(client, "Salário", 200_000, 25, start="2026-11")
+    save_balance(client, 10_000, "2026-11-24")
+    [item] = _leftover(client)["items"]
+    assert (item["date"], item["rule_id"], item["scheduled_date"]) == ("2026-11-30", rule["id"], "2026-11-25")
 
 
 def test_salary_confirmed_after_a_balance_of_the_same_day_asks_for_a_new_one(app, client):

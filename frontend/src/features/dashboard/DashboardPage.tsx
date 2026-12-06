@@ -17,7 +17,15 @@ import { ConfirmFixa } from '@/features/recurring/ConfirmFixa'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 import { useMonthParam } from '@/hooks/usePeriodParams'
 import { api } from '@/lib/api'
-import { addMonths, currentMonth, formatDate, formatDayMonth, formatMonthShort, monthOf } from '@/lib/dates'
+import {
+  addMonths,
+  currentMonth,
+  formatDate,
+  formatDayMonth,
+  formatMonthLabel,
+  formatMonthShort,
+  monthOf,
+} from '@/lib/dates'
 import { BUCKET_LABELS, THERMOMETER_LABELS } from '@/lib/labels'
 import { formatCents } from '@/lib/money'
 import { useCards, useInvoice, useInvoiceImports, useLeftover, useMonthSummary, useRefreshData } from '@/lib/queries'
@@ -132,39 +140,50 @@ function BudgetSection({ summary }: { summary: MonthSummary }) {
   )
 }
 
-function PendingSection({ month, pending }: { month: string; pending: PendingOccurrence[] }) {
+/** Uma ocorrência é a fixa num mês: o mesmo salário pode estar atrasado no anterior e a confirmar neste. */
+const occurrenceKey = (occurrence: PendingOccurrence) => `${occurrence.rule_id}-${occurrence.date}`
+
+function PendingSection({ pending, late }: { pending: PendingOccurrence[]; late: PendingOccurrence[] }) {
   const refresh = useRefreshData()
   const confirm = useMutation({
-    mutationFn: ({ occurrence, date }: { occurrence: PendingOccurrence; date?: string }) =>
-      api.recurring.confirm(occurrence.rule_id, date ? { month, date } : { month }),
+    // O mês da confirmação é o da ocorrência (a do mês anterior aparece junto no mês atual).
+    mutationFn: ({ occurrence, date }: { occurrence: PendingOccurrence; date?: string }) => {
+      const month = monthOf(occurrence.date)
+      return api.recurring.confirm(occurrence.rule_id, date ? { month, date } : { month })
+    },
     onSuccess: (_transaction, { occurrence }) => {
       toast.success(`“${occurrence.description}” confirmada.`)
       void refresh()
     },
     onError: (error) => toast.error(error.message),
-    onSettled: (_result, _error, { occurrence }) => inFlight.current.delete(occurrence.rule_id),
+    onSettled: (_result, _error, { occurrence }) => inFlight.current.delete(occurrenceKey(occurrence)),
   })
   // O `disabled` só chega na próxima renderização; num clique duplo, o 2º clique viria antes dele.
-  const inFlight = useRef(new Set<number>())
+  const inFlight = useRef(new Set<string>())
 
   function confirmOnce(occurrence: PendingOccurrence, date?: string) {
-    if (inFlight.current.has(occurrence.rule_id)) return
-    inFlight.current.add(occurrence.rule_id)
+    if (inFlight.current.has(occurrenceKey(occurrence))) return
+    inFlight.current.add(occurrenceKey(occurrence))
     confirm.mutate({ occurrence, date })
   }
 
+  const rows = [
+    ...late.map((occurrence) => ({ occurrence, late: true })),
+    ...pending.map((occurrence) => ({ occurrence, late: false })),
+  ]
   return (
     <SectionCard title="Fixas a confirmar" description="Entram como previstas; confirme quando pagar ou receber.">
-      {pending.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhuma fixa pendente neste mês.</p>
       ) : (
         <ul className="flex flex-col divide-y">
-          {pending.map((occurrence) => (
-            <li key={occurrence.rule_id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+          {rows.map(({ occurrence, late: fromLastMonth }) => (
+            <li key={occurrenceKey(occurrence)} className="flex flex-wrap items-center justify-between gap-3 py-2">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{occurrence.description}</p>
                 <p className="text-xs text-muted-foreground">
                   {formatDate(occurrence.date)} · <Amount cents={occurrence.amount_cents} kind={occurrence.kind} />
+                  {fromLastMonth && ` · de ${formatMonthLabel(monthOf(occurrence.date))}`}
                   {occurrence.payment_month !== monthOf(occurrence.date) &&
                     ` · entra em ${formatMonthShort(occurrence.payment_month)}`}
                 </p>
@@ -347,6 +366,11 @@ function StandbyNotice() {
 export function DashboardPage() {
   const [month, setMonth] = useMonthParam()
   const summary = useMonthSummary(month)
+  // No mês atual, as fixas do mês anterior ainda a confirmar também aparecem: o salário atrasado que caiu
+  // depois da virada do mês só se confirma por aqui ou pelo card do saldo.
+  const isCurrent = month === currentMonth()
+  const previous = useMonthSummary(addMonths(month, -1), isCurrent)
+  const late = isCurrent ? (previous.data?.pending ?? []) : []
   const [creating, setCreating] = useState(false)
 
   return (
@@ -380,7 +404,7 @@ export function DashboardPage() {
             </div>
             <div data-dashboard-column className="flex flex-col gap-4">
               {month === currentMonth() && <LeftoverCard />}
-              <PendingSection month={month} pending={summary.data.pending} />
+              <PendingSection pending={summary.data.pending} late={late} />
               {month === currentMonth() && <ForecastCard />}
               <CardsSection month={month} />
               <DeferredSection deferred={summary.data.deferred} />
