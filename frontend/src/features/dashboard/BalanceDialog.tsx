@@ -19,9 +19,10 @@ import { fixasInside, fixasInsideText } from './leftover-labels'
 
 const MAX_AGE_DAYS = 60 // a API recusa saldo de mais de 60 dias atrás
 const HELP =
-  'Some o saldo das contas de onde saem seus pagamentos, sem caixinhas e aplicações. O que já estiver registrado ' +
-  'com data até esse dia conta como dentro do saldo. Se uma fatura ou fixa desse dia já saiu da conta, marque como ' +
-  'paga ou confirme antes de salvar: o que você pagar ou lançar depois, com a data do saldo, conta como saída.'
+  'Some o saldo das contas de onde saem seus pagamentos, sem caixinhas e aplicações. Conta como dentro dele o que ' +
+  'já estiver registrado com data até esse dia, e as fixas da lista abaixo. Se uma fatura desse dia já saiu da ' +
+  'conta, marque como paga antes de salvar: o pagamento ou a despesa com a data do saldo que você lançar depois ' +
+  'conta como saída.'
 const SIGNS = [
   { value: 'positive', label: 'Tenho na conta' },
   { value: 'negative', label: 'Estou no negativo (cheque especial)' },

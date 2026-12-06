@@ -153,9 +153,9 @@ describe('ações dos avisos', () => {
     const { user, panel } = await openBell([rent])
     await user.click(await within(panel).findByRole('button', { name: 'Confirmar Aluguel' }))
     expect(api.recurring.confirm).not.toHaveBeenCalled()
-    expect(within(panel).getByLabelText('Dia em que o dinheiro saiu')).toHaveValue(todayIso())
+    expect(within(panel).getByLabelText('Dia em que o dinheiro saiu')).toHaveValue('2026-11-10')
     await user.click(within(panel).getByRole('button', { name: 'Confirmar Aluguel' }))
-    expect(api.recurring.confirm).toHaveBeenCalledWith(3, { month: '2026-11', date: todayIso() })
+    expect(api.recurring.confirm).toHaveBeenCalledWith(3, { month: '2026-11', date: '2026-11-10' })
     await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('“Aluguel” confirmada.'))
   })
 

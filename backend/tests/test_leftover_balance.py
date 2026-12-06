@@ -8,14 +8,14 @@ from financeiro.models import AccountBalance, RecurringRule
 from financeiro.services.leftover.balance import balance_today, latest_balance, new_balance
 from financeiro.services.leftover.salary import Salary, find_salary, horizon_for, is_stale
 from tests.factories import create_card, create_category, create_income_category, create_transaction
-from tests.leftover_samples import NOV_30, at
+from tests.leftover_samples import NOV_30, at, pix_fixa
 from tests.leftover_samples import income_fixa as _income
 
 NOV_28 = date(2026, 11, 28)
 
 
-def _balance(db, user, cents: int, as_of: date) -> AccountBalance:
-    balance = new_balance(db, user.id, cents, as_of)
+def _balance(db, user, cents: int, as_of: date, today: date = NOV_30) -> AccountBalance:
+    balance = new_balance(db, user.id, cents, as_of, today)
     db.commit()
     return balance
 
@@ -87,6 +87,29 @@ def test_same_day_outflows_recorded_after_the_balance_leave_it(app, client, db, 
     after = {"invoice_month": "2026-12", "paid_on": "2026-11-30", "amount_cents": 30_000}
     assert client.post(payments, json=after).status_code == 201
     assert balance_today(db, user.id, balance, NOV_30) == 100_000 - 2_000 - 30_000
+
+
+def test_a_fixa_the_balance_already_counted_stays_inside_when_confirmed_after_it(app, client, db, user):
+    """Saldo de 30/11 de manhã. A Internet do dia 30, a confirmar, contava como dentro dele (a janela diz).
+
+    Confirmada à tarde, continua dentro. O Aluguel do dia 10, pago hoje, não estava no saldo e sai.
+    """
+    at(app, NOV_30)
+    internet = pix_fixa(client, "Internet", 10_000, 30, "2026-11")
+    rent = pix_fixa(client, "Aluguel", 45_000, 10, "2026-12")
+    balance = _balance(db, user, 100_000, NOV_30)
+    for rule, month in ((internet, "2026-11"), (rent, "2026-12")):
+        assert client.post(f"/api/recurring/{rule['id']}/confirm", json={"month": month}).status_code == 201
+    assert balance_today(db, user.id, balance, NOV_30) == 100_000 - 45_000
+
+
+def test_a_balance_of_a_past_day_already_has_that_whole_day(app, client, db, user):
+    """Informado em 30/11 com o fim do dia 28/11: o Pix de 28/11 lançado depois já estava nele."""
+    at(app, NOV_30)
+    category = create_category(client)
+    balance = _balance(db, user, 100_000, NOV_28)
+    create_transaction(client, category["id"], amount_cents=1_000, date="2026-11-28")
+    assert balance_today(db, user.id, balance, NOV_30) == 100_000
 
 
 def test_future_dated_transaction_is_left_out_of_today(app, client, db, user):

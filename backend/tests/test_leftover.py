@@ -337,6 +337,19 @@ def test_late_salary_enters_today_and_the_balance_is_not_stale_until_it_is_confi
     assert _rows(body) == [("2026-11-30", "recurring", "Salário", 200_000, 210_000)]
 
 
+def test_salary_confirmed_after_a_balance_of_the_same_day_asks_for_a_new_one(app, client):
+    """O de 25/11 atrasou. Saldo de 30/11 informado de manhã; o salário caiu e foi confirmado à tarde."""
+    at(app, NOV_30)
+    rule = income_fixa(client, "Salário", 200_000, 25, start="2026-11")
+    save_balance(client, 10_000)
+    assert _leftover(client)["balance"]["stale"] is False
+    confirm = {"month": "2026-11", "date": "2026-11-30"}
+    assert client.post(f"/api/recurring/{rule['id']}/confirm", json=confirm).status_code == 201
+    assert _leftover(client)["balance"]["stale"] is True
+    save_balance(client, 210_000)  # o saldo novo, já com o salário
+    assert _leftover(client)["balance"]["stale"] is False
+
+
 def test_late_salary_confirmed_with_the_real_date_enters_the_balance(app, client):
     """Saldo de 20/11; o salário do dia 25 caiu em 27/11 e foi confirmado com essa data.
 

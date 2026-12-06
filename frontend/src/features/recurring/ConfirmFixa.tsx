@@ -5,14 +5,18 @@ import { Input } from '@/components/ui/input'
 import { todayIso } from '@/lib/dates'
 
 /**
- * Confirmar uma fixa. A de hoje ou de depois confirma direto. A vencida pede o dia em que o dinheiro entrou ou
- * saiu (vem hoje): com a data da agenda, um salário atrasado ficaria antes do saldo informado e não entraria na
- * conta do que vai sobrar.
+ * Confirmar uma fixa. A de hoje ou de depois confirma direto. A vencida pergunta o dia em que o dinheiro entrou ou
+ * saiu, com o dia da agenda marcado: no caso comum ela foi paga em dia e só confirmada depois. Quem recebeu com
+ * atraso troca o dia, e o lançamento fica no mês e do lado do saldo certos.
+ *
+ * Com `askDate` falso (fixa no cartão), confirma direto: a data da agenda escolhe a fatura, e o dinheiro sai pelo
+ * pagamento dela.
  */
 export function ConfirmFixa({
   name,
   scheduled,
   kind,
+  askDate = true,
   icon = null,
   disabled = false,
   onConfirm,
@@ -20,18 +24,19 @@ export function ConfirmFixa({
   name: string
   scheduled: string
   kind: 'income' | 'expense'
+  askDate?: boolean
   icon?: ReactNode
   disabled?: boolean
   onConfirm: (date?: string) => void
 }) {
   const today = todayIso()
   const [asking, setAsking] = useState(false)
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useState(scheduled < today ? scheduled : today)
   const inputId = useId()
   const label = `Confirmar ${name}`
 
-  if (scheduled >= today || !asking) {
-    const overdue = scheduled < today
+  if (scheduled >= today || !askDate || !asking) {
+    const overdue = askDate && scheduled < today
     return (
       <Button
         size="sm"

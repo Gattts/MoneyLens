@@ -349,15 +349,17 @@ sobrar até DD/MM" (ou "Vai faltar até DD/MM", em vermelho); sem saldo, ele con
 (receitas menos despesas do mês).
 
 - **Saldo em conta:** em "Informar saldo", some o saldo das contas de onde saem os pagamentos, sem caixinhas e
-  aplicações, e escolha a data (de hoje até 60 dias atrás; "Estou no negativo" para o cheque especial). O que já
-  estava registrado com data até ela está dentro do saldo. Vale o último informado.
+  aplicações, e escolha a data (de hoje até 60 dias atrás; "Estou no negativo" para o cheque especial). Está dentro
+  do saldo o que já estava registrado com data até ela, e as fixas a confirmar até essa data (a janela lista quais).
+  Vale o último informado.
 - **Saldo de hoje:** o informado, mais as receitas, menos as despesas fora do cartão (inclusive as que vão para a
   poupança) e os pagamentos de fatura, com data depois do saldo e até hoje. Compra no cartão só mexe no saldo pelo
   pagamento da fatura.
-- **No dia do saldo:** a despesa ou o pagamento com a data do saldo, registrado depois de informá-lo, conta como saída
-  (informou de manhã, pagou à tarde). A receita desse dia continua dentro do saldo: se ela já tivesse caído antes,
-  contá-la de novo deixaria a conta otimista. Por isso, marque como paga ou confirme antes de salvar o saldo o que já
-  saiu da conta.
+- **Saldo informado no próprio dia:** a despesa ou o pagamento com a data dele, registrado depois de informá-lo, conta
+  como saída (informou de manhã, pagou à tarde). Por isso, marque como paga antes de salvar o saldo a fatura que já
+  saiu da conta. Ficam dentro do saldo a receita desse dia (se ela já tivesse caído antes, contá-la de novo deixaria a
+  conta otimista) e a fixa que a janela listou, mesmo confirmada depois. O saldo de um dia que já passou tem o dia
+  inteiro: o que se registrar depois com a data dele não muda nada.
 - **Até quando:** a véspera da próxima ocorrência ainda não confirmada da maior fixa de receita (o salário). Confirmar o
   salário antes do dia leva a conta para o ciclo seguinte. Sem fixa de receita, a conta vai até o fim do mês.
 - **O que entra:**
@@ -366,11 +368,14 @@ sobrar até DD/MM" (ou "Vai faltar até DD/MM", em vermelho); sem saldo, ele con
   - as fixas a confirmar fora do cartão (as atrasadas entram hoje);
   - os lançamentos com data futura.
 - **Fica de fora:** o gasto do dia a dia que ainda vai acontecer (mercado, transporte, comida).
-- **Saldo antigo:** um saldo de antes do último salário confirmado (sem salário, de antes do dia 1º do mês) continua
-  valendo, mas o card pede para atualizar. O salário atrasado não conta até ser confirmado: pedir outro saldo antes de
-  ele cair o tiraria da conta.
-- **Fixa vencida:** confirmar uma fixa cuja data já passou pergunta o dia em que o dinheiro entrou ou saiu (vem
-  marcado hoje). Com a data da agenda, um salário atrasado ficaria antes do saldo informado e não entraria na conta.
+- **Saldo antigo:** um saldo de antes do último salário confirmado (sem salário, de antes do dia 1º do mês), ou
+  informado antes de o salário ser confirmado, continua valendo, mas o card pede para atualizar. O salário atrasado
+  entra na conta como se caísse hoje, e o card só pede outro saldo depois que ele é confirmado: antes disso, o saldo
+  novo o tiraria da conta.
+- **Fixa vencida:** confirmar uma fixa fora do cartão cuja data já passou pergunta o dia em que o dinheiro entrou ou
+  saiu, com o dia da agenda marcado: no caso comum ela foi paga em dia e só confirmada depois. Quem recebeu com atraso
+  troca o dia, e o lançamento fica no mês e do lado do saldo certos. A fixa no cartão confirma direto, com a data da
+  agenda, que escolhe a fatura.
 - **Avisos:** "Vai faltar dinheiro" quando algum dia fica negativo, e "Vai sobrar pouco" quando o fim fica abaixo de 10%
   do salário (sem salário, de R$ 100,00). Veja [Avisos](#avisos).
 

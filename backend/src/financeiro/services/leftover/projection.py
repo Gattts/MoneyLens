@@ -61,7 +61,7 @@ def project(session: Session, user_id: int, today: date) -> Projection:
         horizon=horizon,
         salary=salary,
         balance=balance,
-        stale=balance is not None and is_stale(balance.as_of, salary, today),
+        stale=balance is not None and is_stale(balance.as_of, salary, today, balance.last_transaction_id),
         today_cents=today_cents,
         items=items,
         run=result,

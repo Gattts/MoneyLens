@@ -173,6 +173,7 @@ function PendingSection({ month, pending }: { month: string; pending: PendingOcc
                 name={occurrence.description}
                 scheduled={occurrence.date}
                 kind={occurrence.kind}
+                askDate={occurrence.payment_method !== 'credit_card'}
                 icon={<CheckIcon />}
                 disabled={confirm.isPending}
                 onConfirm={(date) => confirmOnce(occurrence, date)}

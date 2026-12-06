@@ -29,6 +29,6 @@ def save_balance(body: AccountBalanceIn, session: DbSession, user: CurrentUser, 
         raise invalid("as_of", FUTURE_BALANCE)
     if body.as_of < today - MAX_BALANCE_AGE:
         raise invalid("as_of", OLD_BALANCE)
-    new_balance(session, user.id, body.amount_cents, body.as_of)
+    new_balance(session, user.id, body.amount_cents, body.as_of, today)
     session.commit()
     return leftover(session, user.id, today)

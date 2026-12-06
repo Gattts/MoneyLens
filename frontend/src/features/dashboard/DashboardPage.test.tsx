@@ -8,7 +8,7 @@ import { api } from '@/lib/api'
 import type { Card, Invoice, MonthSummary, Transaction } from '@/lib/types'
 
 import { forecast } from '../forecast/test-data'
-import { addMonths, currentMonth, todayIso } from '@/lib/dates'
+import { addMonths, currentMonth } from '@/lib/dates'
 
 import { DashboardPage } from './DashboardPage'
 import { leftover, withoutBalance } from './test-data'
@@ -453,19 +453,52 @@ describe('DashboardPage, fixas a confirmar', () => {
     payment_month: '2026-08',
   }
 
-  it('a fixa vencida pede o dia em que o dinheiro saiu e confirma com ele', async () => {
-    const user = userEvent.setup()
+  function pendingIn(month: string, ...pending: MonthSummary['pending']) {
     vi.mocked(api.summary.month)
       .mockReset()
-      .mockResolvedValue({ ...SUMMARY, pending: [RENT] })
+      .mockImplementation(async (asked: string) => ({
+        ...SUMMARY,
+        month: asked,
+        pending: asked === month ? pending : [],
+      }))
     vi.mocked(api.recurring.confirm)
       .mockReset()
       .mockResolvedValue({} as Transaction)
+  }
+
+  it('a fixa vencida pede o dia em que o dinheiro saiu, com o dia da agenda marcado', async () => {
+    const user = userEvent.setup()
+    pendingIn('2026-08', RENT)
     renderAt('/?mes=2026-08')
     await user.click(await screen.findByRole('button', { name: 'Confirmar Aluguel' }))
     expect(api.recurring.confirm).not.toHaveBeenCalled()
-    expect(screen.getByLabelText('Dia em que o dinheiro saiu')).toHaveValue(todayIso())
+    expect(screen.getByLabelText('Dia em que o dinheiro saiu')).toHaveValue('2026-08-10')
     await user.click(screen.getByRole('button', { name: 'Confirmar Aluguel' }))
-    expect(api.recurring.confirm).toHaveBeenCalledWith(1, { month: '2026-08', date: todayIso() })
+    expect(api.recurring.confirm).toHaveBeenCalledWith(1, { month: '2026-08', date: '2026-08-10' })
+  })
+
+  it('a receita vencida pergunta o dia em que o dinheiro entrou', async () => {
+    const user = userEvent.setup()
+    pendingIn('2026-08', { ...RENT, rule_id: 2, description: 'Salário', kind: 'income', bucket: null })
+    renderAt('/?mes=2026-08')
+    await user.click(await screen.findByRole('button', { name: 'Confirmar Salário' }))
+    expect(screen.getByLabelText('Dia em que o dinheiro entrou')).toHaveValue('2026-08-10')
+  })
+
+  it('a fixa no cartão vencida confirma num clique, sem perguntar o dia', async () => {
+    const user = userEvent.setup()
+    const netflix = {
+      ...RENT,
+      rule_id: 9,
+      description: 'Netflix',
+      payment_method: 'credit_card' as const,
+      card_id: 7,
+      payment_month: '2026-09',
+    }
+    pendingIn('2026-08', netflix)
+    renderAt('/?mes=2026-08')
+    await user.click(await screen.findByRole('button', { name: 'Confirmar Netflix' }))
+    expect(api.recurring.confirm).toHaveBeenCalledWith(9, { month: '2026-08' })
+    expect(screen.queryByLabelText('Dia em que o dinheiro saiu')).not.toBeInTheDocument()
   })
 })
