@@ -289,16 +289,18 @@ def test_prepaid_installments_of_one_purchase_are_refused():
     assert _message(text) == f"Não entendi a linha {_number(text, 'Loja - Parcela 6/10')} da fatura."
 
 
-def test_installments_of_different_purchases_on_the_same_day_are_read():
-    text = _one(
-        tx("20 FEV", "Loja A - Parcela 2/10", "40,00"),
-        tx("20 FEV", "Loja B - Parcela 3/10", "40,00"),
-    )
-    lines = parse_nubank_invoice(text).lines
-    assert [(line.date, line.installment_number) for line in lines] == [
-        (date(2027, 1, 20), 2),
-        (date(2026, 12, 20), 3),
-    ]
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (("20 FEV", "Loja A - Parcela 2/10", "40,00"), ("20 FEV", "Loja B - Parcela 3/10", "40,00")),
+        (("20 FEV", "Loja - Parcela 2/10", "40,00"), ("20 FEV", "Loja - Parcela 3/10", "55,00")),
+        (("20 FEV", "Loja - Parcela 2/10", "40,00"), ("20 FEV", "Loja - Parcela 3/12", "40,00")),
+        (("20 FEV", "Loja - Parcela 2/10", "40,00"), ("21 FEV", "Loja - Parcela 3/10", "40,00")),
+    ],
+)
+def test_installments_of_different_purchases_are_read(first, second):
+    lines = parse_nubank_invoice(_one(tx(*first), tx(*second))).lines
+    assert [line.installment_number for line in lines] == [2, 3]
 
 
 @pytest.mark.parametrize(
@@ -320,11 +322,35 @@ def test_installment_charged_two_months_before_the_period_is_read():
     assert (line.date, line.installment_number) == (date(2026, 11, 1), 2)
 
 
-def test_parcel_with_two_readings_in_a_long_period_is_refused():
+@pytest.mark.parametrize("day", ["10 JAN", "15 JAN"])  # 15 JAN: a parcela 2 cairia no dia da emissão
+def test_parcel_with_two_readings_in_a_long_period_is_refused(day):
     text = _one(
-        tx("10 JAN", "Loja - Parcela 2/5", "40,00"),
+        tx(day, "Loja - Parcela 2/5", "40,00"),
         due="25 FEV 2027",
         emission="15 FEV 2027",
         period="03 JAN A 15 FEV",
     )
     assert _message(text) == f"Não entendi a linha {_number(text, 'Loja - Parcela 2/5')} da fatura."
+
+
+def test_line_on_the_emission_day_keeps_the_emission_year():
+    text = nubank_invoice_text([(PERSON, [tx("02 MAR", "Loja", "1,00")])], [payment("02 MAR", "100,00")])
+    assert [line.date for line in parse_nubank_invoice(text).lines] == [date(2027, 3, 2), date(2027, 3, 2)]
+
+
+def test_installment_charged_on_the_first_day_of_the_period():
+    line = parse_nubank_invoice(_one(tx("03 FEV", "Loja - Parcela 3/10", "40,00"))).lines[0]
+    assert line.date == date(2026, 12, 3)
+
+
+def test_installment_whose_charge_falls_on_the_emission_day():
+    line = parse_nubank_invoice(_one(tx("02 JAN", "Loja - Parcela 3/10", "40,00"))).lines[0]
+    assert line.date == date(2027, 1, 2)
+
+
+def test_all_twelve_months():
+    months = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
+    items = [tx(f"10 {month}", f"Loja {month}", "1,00") for month in months]
+    text = _one(*items, due="30 DEZ 2027", emission="20 DEZ 2027", period="21 NOV A 20 DEZ")
+    dates = [line.date for line in parse_nubank_invoice(text).lines]
+    assert dates == [date(2027, month, 10) for month in range(1, 13)]
