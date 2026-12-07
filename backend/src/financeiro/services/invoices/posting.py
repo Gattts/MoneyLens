@@ -38,6 +38,9 @@ def post_line(session: Session, invoice: InvoiceImport, line: InvoiceLine) -> No
     number, total = line.installment_number, line.installment_total
     if number is not None and total is not None and invoice.card_id is not None:
         existing = series_parcels(session, invoice.card_id, line)
+        if number in existing and is_linked(session, existing[number].id):
+            # Outra linha já é esta parcela (compra igual nesta fatura): esta é outra, com série própria.
+            existing = {}
         if number in existing:
             # Outra fatura (ou um lançamento à mão) já criou esta parcela: a linha só aponta para ela.
             _mark_existing(session, line, existing[number])
@@ -93,8 +96,7 @@ def _transaction_fields(invoice: InvoiceImport, line: InvoiceLine, category: Cat
 def _mark_existing(session: Session, line: InvoiceLine, parcel: Transaction) -> None:
     parcel.amount_cents = line.amount_cents  # corrige o centavo que a divisão do app arredondou
     line.status, line.skip_reason = LineStatus.SKIPPED, SkipReason.EXISTING_INSTALLMENT
-    if not is_linked(session, parcel.id):
-        line.transaction_id = parcel.id
+    line.transaction_id = parcel.id  # post_line só chega aqui com a parcela livre
     session.flush()
 
 

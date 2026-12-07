@@ -7,12 +7,14 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from financeiro.domain.banks import bank_name
 from financeiro.domain.cards import effective_due_date, invoice_month_due_on, invoice_period
 from financeiro.domain.enums import Kind, LineStatus, PaymentSource, SkipReason
 from financeiro.domain.invoices import ParsedInvoice, ParsedLine, credit_reasons
 from financeiro.domain.merchants import merchant_key
 from financeiro.domain.months import add_months
 from financeiro.domain.rules import RuleView, find_rule
+from financeiro.errors import invalid
 from financeiro.models import (
     CardPayment,
     Category,
@@ -50,7 +52,22 @@ def load_rules(session: Session, user_id: int) -> list[RuleView]:
 
 
 def import_invoice(session: Session, card: CreditCard, parsed: ParsedInvoice) -> tuple[InvoiceImport, bool]:
-    """Grava a fatura e as linhas; a mesma fatura (cartão + vencimento) devolve a já gravada, com False."""
+    """Grava a fatura e as linhas; a mesma fatura (cartão + vencimento) devolve a já gravada, com False.
+
+    O cartão que já recebeu faturas de outro banco recusa: o PDF foi mandado para o cartão errado, e os
+    pagamentos lidos nele seriam registrados no outro cartão já na leitura.
+    """
+    other = session.scalar(
+        select(InvoiceImport.bank)
+        .where(InvoiceImport.card_id == card.id, InvoiceImport.bank != parsed.bank)
+        .limit(1)
+    )
+    if other is not None:
+        raise invalid(
+            "card_id",
+            f"Este cartão já recebeu faturas do {bank_name(other)}, e este PDF é uma fatura do "
+            f"{bank_name(parsed.bank)}. Escolha o cartão certo.",
+        )
     existing = find_import(session, card.id, parsed.due_date)
     if existing is not None:
         return existing, False

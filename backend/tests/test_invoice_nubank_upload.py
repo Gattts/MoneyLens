@@ -10,7 +10,7 @@ from financeiro.errors import AppError
 from financeiro.models import CardPayment, CreditCard, Transaction
 from financeiro.services.invoices.reader import parse_document
 from tests.factories import create_card, create_category
-from tests.invoice_samples import upload
+from tests.invoice_samples import LOJA, UBER, invoice_pdf, upload
 from tests.nubank_invoice_samples import PAGO, PERSON, SAMPLE, SAMPLE_PEOPLE, nubank_invoice_pdf, tx
 
 UNKNOWN = (
@@ -154,3 +154,33 @@ def test_parse_document_dispatches_the_nubank_invoice():
     with pytest.raises(AppError) as unknown:
         parse_document("Fatura do Banco Qualquer")
     assert unknown.value.message == UNKNOWN
+
+
+def test_invoice_of_another_bank_is_refused(client, db):
+    inter = create_card(client, name="Inter", closing_day=5, due_day=12)
+    assert upload(client, inter["id"], invoice_pdf(UBER, LOJA)).status_code == 201
+    response = upload(client, inter["id"], _sample_pdf())
+    assert response.status_code == 422
+    assert response.json()["errors"] == [
+        {
+            "field": "card_id",
+            "message": "Este cartão já recebeu faturas do Inter, e este PDF é uma fatura do Nubank. "
+            "Escolha o cartão certo.",
+        }
+    ]
+    assert db.scalars(select(CardPayment)).all() == []
+
+
+def test_two_equal_installment_purchases_create_both_series(client, db, nubank):
+    _rule(client, "LOJA", "Compras parceladas")
+    lines = [
+        tx("05 FEV", "Loja Aurora - Parcela 1/10", "150,00"),
+        tx("07 FEV", "Loja Boreal - Parcela 1/10", "150,00"),
+    ]
+    body = upload(client, nubank["id"], nubank_invoice_pdf([(PERSON, lines)])).json()
+    assert [line["status"] for line in body["lines"]] == ["identified", "identified"]
+    assert client.post(f"/api/invoice-imports/{body['id']}/confirm").status_code == 200
+    created = db.scalars(select(Transaction).where(Transaction.card_id == nubank["id"])).all()
+    assert sorted((item.description, item.installment_number) for item in created) == [
+        (name, number) for name in ("Loja Aurora", "Loja Boreal") for number in range(1, 11)
+    ]
