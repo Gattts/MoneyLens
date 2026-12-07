@@ -221,17 +221,23 @@ Nubank) e clique em **Ler fatura**.
 - **Fatura do Nubank:** as linhas não trazem o ano, que vem da data de emissão (vale a data mais recente que não passa
   dela). O IOF de compra internacional é uma linha própria; uma regra "contém LOJA" leva o IOF para a categoria da
   compra. Parcelas vêm como "Parcela k/N"; "parcela" em outro formato recusa a fatura, para nenhuma compra parcelada
-  entrar como à vista. Na parcela k ≥ 2, uma data dentro do período da fatura é a da cobrança da parcela (a compra foi
-  k − 1 meses antes); fora dele, é a da compra. Os finais dos cartões (físico e virtual) e o NuPay entram todos no
-  cartão escolhido. No bloco "Pagamentos", só cabem linhas "Pagamento…" com sinal de menos.
+  entrar como à vista. Da segunda parcela em diante, se a data impressa cai dentro do período da fatura, ela é a da
+  cobrança, e o app volta os meses até a compra; fora do período, é a da compra. Também recusam a fatura: a mesma
+  compra com mais de uma parcela nela (antecipação de parcelas), a parcela cuja cobrança cairia mais de dois meses
+  antes do período e, num período mais longo que um mês (troca de vencimento), a data que serve tanto como compra
+  quanto como cobrança. Os finais dos cartões (físico e virtual) e o NuPay entram todos no cartão escolhido. No bloco
+  "Pagamentos", só cabem linhas "Pagamento…" com sinal de menos; qualquer outra linha nele recusa a fatura. O total
+  da importação é o líquido do mês (compras menos estornos e créditos), que difere do "Total a pagar" quando sobrou
+  algo da fatura anterior ou houve antecipação.
 - **Reconhecimento:** primeiro valem as suas regras exatas e depois as palavras-chave do dicionário inicial (ex.:
   UBER → Transporte). O que não for reconhecido fica **em standby**. Ao resolver um gasto com "lembrar", o app
   aprende a regra e resolve na hora os iguais, inclusive em outras faturas. As regras ficam editáveis na mesma
   página.
 - **Ficam fora da importação:**
   - pagamentos da fatura;
-  - estornos (no Nubank, "Estorno de …"), junto com a compra igual mais próxima antes deles;
-  - créditos sem compra correspondente;
+  - estornos (no Nubank, "Estorno de …"), junto com a compra igual de data mais próxima até a deles (sem nenhuma
+    até ela, a mais próxima depois);
+  - créditos sem compra correspondente, como o estorno de uma compra de outra fatura;
   - parcelas que já existem;
   - possíveis duplicados de lançamentos feitos à mão (mesmo cartão e valor, data até 3 dias de diferença), que
     têm a opção "importar mesmo assim".
@@ -244,9 +250,12 @@ Nubank) e clique em **Ler fatura**.
   3. se o crédito tem data até o vencimento da fatura anterior, se ela não tem compras no app ou se ainda tem algo
      a pagar (contando o que esta importação já registrou), ele vai para ela, como pagamento dela;
   4. senão, é uma antecipação e vai para a fatura importada.
-- **Confirmar:** cria os lançamentos. Numa compra parcelada, cria também as parcelas futuras. **Desfazer
-  importação** apaga tudo o que a fatura criou.
+- **Confirmar:** cria os lançamentos. Numa compra parcelada, cria também as parcelas futuras; duas compras
+  parceladas iguais na mesma fatura criam cada uma a sua série. **Desfazer importação** apaga tudo o que a fatura
+  criou.
 - **Limites:** até 5 MiB e 30 páginas por arquivo. A mesma fatura (mesmo cartão e vencimento) não entra duas vezes.
+  O cartão que já recebeu faturas de um banco recusa a fatura de outro banco, para os pagamentos lidos nela não
+  caírem no cartão errado.
 
 Guarde faturas reais só na pasta `referencia/`, que fica fora do git. Os testes usam faturas sintéticas, geradas
 por `backend/tests/invoice_samples.py` (Inter) e `backend/tests/nubank_invoice_samples.py` (Nubank).
@@ -343,7 +352,8 @@ O Painel, o Balanço anual, os Tetos e a Previsão contam cada despesa no **mês
 
 - **Cartão de crédito:** o mês em que vence a fatura da compra (o fechamento define a fatura; o vencimento, o mês).
   Uma compra de 10/11 num cartão que fecha no dia 29 e vence no dia 5 conta em dezembro. Compra no próprio dia do
-  fechamento já vai para a fatura seguinte. Vale o dia de vencimento do cartão: se ele cair num fim de semana no fim
+  fechamento já vai para a fatura seguinte. No Nubank, esse dia é o que a fatura chama de "Fechamento" (o dia seguinte
+  ao fim do "Período vigente"). Vale o dia de vencimento do cartão: se ele cair num fim de semana no fim
   do mês e o banco só cobrar no dia útil seguinte, já no outro mês, a compra continua no mês do vencimento.
 - **Pix, débito, dinheiro, boleto e transferência:** o mês da data. Receitas sempre ficam no mês da data.
 - **Parcelas e fixas no cartão:** cada parcela cai na fatura dela; a fixa no cartão entra no mês da fatura onde vai

@@ -124,7 +124,7 @@ def _summary(previous: int | None, received: int, net: int, total: int | None, p
         "",
         "PRÓXIMAS FATURAS",
         "",
-        _summary_line("Fechamento da próxima fatura", "02 ABR 2027"),
+        _summary_line("Fechamento da próxima fatura", "03 ABR 2027"),  # o dia seguinte ao fim do período
         "",
         "LIMITES DISPONÍVEIS",
         _summary_line("Limite total", "R$ 1.000,00"),

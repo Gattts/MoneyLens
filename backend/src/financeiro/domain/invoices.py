@@ -17,7 +17,7 @@ def kind_of(is_credit: bool) -> Kind:
 class ParsedLine:
     position: int  # ordem na fatura, a partir de 1
     date: dt.date
-    description: str  # sem o "(Parcela k de N)"
+    description: str  # sem o sufixo da parcela ("(Parcela k de N)" no Inter, "Parcela k/N" no Nubank)
     amount_cents: int  # sempre positivo; crédito é indicado por is_credit
     is_credit: bool
     installment_number: int | None = None

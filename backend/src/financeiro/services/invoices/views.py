@@ -77,7 +77,7 @@ def import_detail(session: Session, invoice: InvoiceImport) -> InvoiceImportDeta
 
 
 def _flag_invoice_payments(session: Session, invoice: InvoiceImport, lines: list[InvoiceLineOut]) -> None:
-    """A linha "Pagamento de fatura" que o crédito da fatura do cartão (Inter) já registrou.
+    """A linha "Pagamento de fatura" que o pagamento lido na fatura do cartão (Inter ou Nubank) já registrou.
 
     Mesmo valor, data próxima. Registrá-la daria 409 em qualquer fatura daquele cartão, e "Não é pagamento" a
     lançaria como despesa.

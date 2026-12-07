@@ -2,9 +2,10 @@
 
 Os lançamentos começam no título "TRANSAÇÕES DE DD MMM A DD MMM" e vêm em blocos: um por pessoa (o subtotal
 impresso arredonda diferente da soma e não é usado) e o bloco "Pagamentos". As linhas não trazem o ano: vale o
-que deixa a data mais recente sem passar da data de emissão. O resumo da fatura confere a leitura: a soma das
-linhas fora do bloco de pagamentos (créditos subtraindo) precisa dar o total a pagar menos a fatura anterior
-mais o pagamento recebido, e a soma dos pagamentos, o total do bloco. Se algo não conferir, nada é importado.
+que deixa a data mais recente sem passar da data de emissão (nas parcelas, veja `_Transactions._date`). O
+resumo da fatura confere a leitura: a soma das linhas fora do bloco de pagamentos (créditos subtraindo)
+precisa dar o total a pagar menos a fatura anterior mais o pagamento recebido, e a soma dos pagamentos, o
+total do bloco. Se algo não conferir, nada é importado.
 """
 
 import datetime as dt
