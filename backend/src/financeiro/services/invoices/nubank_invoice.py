@@ -33,6 +33,7 @@ DUE_RE = re.compile(r"Data de vencimento: (\d{2}) ([A-Z]{3}) (\d{4})")
 EMISSION_RE = re.compile(r"EMISSÃO E ENVIO (\d{2}) ([A-Z]{3}) (\d{4})")
 IGNORED_STARTS = ("USD ", "Conversão:")
 MIN_PARCELS = 2
+PARCEL_SLACK_MONTHS = 2  # a parcela k pode ter sido cobrada até 2 meses antes do período (lançada com atraso)
 INSTALLMENT_RE = re.compile(r"(?:\s+-)?\s+Parcela (?P<number>\d{1,2})/(?P<total>\d{1,2})\s*$", re.IGNORECASE)
 PAYMENTS = "Pagamentos"
 REFUND_PREFIX = "estorno de "
@@ -88,12 +89,16 @@ def _period_start(number: int, title: re.Match[str], emission: dt.date) -> dt.da
         raise _not_understood(number) from error
 
 
+def _shift(day: dt.date, months: int) -> dt.date:
+    return clamp_day(add_months(day, months), day.day)
+
+
 def _purchase(day: int, month: int, back: int, emission: dt.date) -> dt.date:
     """A data da compra cuja parcela `back` meses depois é a mais recente sem passar da emissão."""
     for year in range(emission.year, emission.year - back // 12 - 2, -1):
         with suppress(ValueError):  # 29/02 fora de ano bissexto: tenta o ano anterior
             bought = dt.date(year, month, day)
-            if clamp_day(add_months(bought, back), day) <= emission:
+            if _shift(bought, back) <= emission:
                 return bought
     raise ValueError
 
@@ -116,6 +121,7 @@ class _Transactions:
     lines: list[ParsedLine] = field(default_factory=list)
     in_payments: bool = False
     payments_total: int = 0  # soma dos cabeçalhos "Pagamentos" impressos
+    parcels: dict[tuple[str, str, int, int], int] = field(default_factory=dict)  # compra parcelada -> k lido
 
     def feed(self, number: int, line: str) -> None:
         stripped = line.strip()
@@ -134,9 +140,12 @@ class _Transactions:
             if match is None:
                 raise ValueError
             is_credit = match["sign"] is not None
+            amount = cents(match["value"])
             description, installment = _installment(match["desc"].strip())
             if self.in_payments and not (is_credit and description.casefold().startswith(PAYMENT_PREFIX)):
                 raise ValueError  # no bloco de pagamentos só cabe "Pagamento…" com sinal de menos
+            if installment is not None:
+                self._claim(f"{match['day']} {match['month']}", description, amount, installment)
             date = self._date(int(match["day"]), SHORT_MONTHS[match["month"]], installment)
         except (KeyError, ValueError) as error:
             raise _not_understood(number) from error
@@ -146,24 +155,42 @@ class _Transactions:
             position=len(self.lines) + 1,
             date=date,
             description=description,
-            amount_cents=cents(match["value"]),
+            amount_cents=amount,
             is_credit=is_credit,
             installment_number=installment[0] if installment else None,
             installment_total=installment[1] if installment else None,
             is_payment=self.in_payments,
         )
 
+    def _claim(self, printed: str, description: str, amount: int, installment: tuple[int, int]) -> None:
+        """A mesma compra (data impressa, nome, valor e N) com outra parcela nesta fatura é ValueError.
+
+        É a antecipação de parcelas, que ainda não sabemos ler: cada parcela viraria uma compra diferente.
+        """
+        key = (printed, description.casefold(), amount, installment[1])
+        if self.parcels.setdefault(key, installment[0]) != installment[0]:
+            raise ValueError
+
     def _date(self, day: int, month: int, installment: tuple[int, int] | None) -> dt.date:
-        """A data da compra. Na parcela k ≥ 2, uma data dentro do período é a da cobrança desta parcela
+        """A data da compra. Da parcela 2 em diante, uma data dentro do período é a da cobrança desta parcela
         (volta k − 1 meses); fora dele, é a da compra (o ano vem da parcela k, que não passa da emissão).
+
+        Recusa (ValueError) o que não fecha com esta fatura: a data que pode ser lida dos dois jeitos (num
+        período mais longo que um mês, na troca de vencimento) e a compra cuja parcela k foi cobrada mais de
+        dois meses antes do período.
         """
         charged = _dated(day, month, self.emission)
         if installment is None or installment[0] == 1:
             return charged
         back = installment[0] - 1
         if charged >= self.period_start:
-            return clamp_day(add_months(charged, -back), charged.day)
-        return _purchase(day, month, back, self.emission)
+            if _shift(charged, back) <= self.emission:
+                raise ValueError  # também pode ser a data da compra, com a parcela k neste período
+            return _shift(charged, -back)
+        bought = _purchase(day, month, back, self.emission)
+        if _shift(bought, back) < add_months(self.period_start, -PARCEL_SLACK_MONTHS):
+            raise ValueError  # a parcela k desta compra é de outra fatura
+        return bought
 
 
 def _installment(description: str) -> tuple[str, tuple[int, int] | None]:

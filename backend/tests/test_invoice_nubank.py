@@ -240,16 +240,16 @@ def test_detectors_do_not_overlap():
 
 
 @pytest.mark.parametrize(
-    ("description", "expected"),
+    ("day", "description", "expected", "bought"),
     [
-        ("Loja Parcelada - Parcela 5/10", ("Loja Parcelada", 5, 10)),
-        ("LOJA PARCELA 2/3", ("LOJA", 2, 3)),
+        ("15 OUT", "Loja Parcelada - Parcela 5/10", ("Loja Parcelada", 5, 10), date(2026, 10, 15)),
+        ("15 JAN", "LOJA PARCELA 2/3", ("LOJA", 2, 3), date(2027, 1, 15)),
     ],
 )
-def test_installment_suffix_is_read(description, expected):
-    line = parse_nubank_invoice(_one(tx("15 OUT", description, "40,00", final="1234"))).lines[0]
+def test_installment_suffix_is_read(day, description, expected, bought):
+    line = parse_nubank_invoice(_one(tx(day, description, "40,00", final="1234"))).lines[0]
     assert (line.description, line.installment_number, line.installment_total) == expected
-    assert line.date == date(2026, 10, 15)
+    assert line.date == bought
 
 
 @pytest.mark.parametrize(
@@ -282,3 +282,49 @@ def test_non_payment_inside_the_payments_block_is_refused():
     refund = tx("12 FEV", "Estorno de Loja", "5,00", credit=True)
     text = nubank_invoice_text([(PERSON, [LANCHE])], [PAGO, refund])
     assert _message(text) == f"Não entendi a linha {_number(text, 'Estorno de Loja')} da fatura."
+
+
+def test_prepaid_installments_of_one_purchase_are_refused():
+    text = _one(*[tx("20 FEV", f"Loja - Parcela {number}/10", "40,00") for number in range(5, 11)])
+    assert _message(text) == f"Não entendi a linha {_number(text, 'Loja - Parcela 6/10')} da fatura."
+
+
+def test_installments_of_different_purchases_on_the_same_day_are_read():
+    text = _one(
+        tx("20 FEV", "Loja A - Parcela 2/10", "40,00"),
+        tx("20 FEV", "Loja B - Parcela 3/10", "40,00"),
+    )
+    lines = parse_nubank_invoice(text).lines
+    assert [(line.date, line.installment_number) for line in lines] == [
+        (date(2027, 1, 20), 2),
+        (date(2026, 12, 20), 3),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("day", "description"),
+    [
+        ("02 FEV", "Loja - Parcela 3/10"),
+        ("15 OUT", "LOJA PARCELA 2/3"),
+        ("15 JAN", "Loja - Parcela 15/24"),
+        ("30 OUT", "Loja - Parcela 2/10"),
+    ],
+)
+def test_installment_far_from_this_invoice_is_refused(day, description):
+    text = _one(tx(day, description, "40,00"))
+    assert _message(text) == f"Não entendi a linha {_number(text, description)} da fatura."
+
+
+def test_installment_charged_two_months_before_the_period_is_read():
+    line = parse_nubank_invoice(_one(tx("01 NOV", "Loja - Parcela 2/10", "40,00"))).lines[0]
+    assert (line.date, line.installment_number) == (date(2026, 11, 1), 2)
+
+
+def test_parcel_with_two_readings_in_a_long_period_is_refused():
+    text = _one(
+        tx("10 JAN", "Loja - Parcela 2/5", "40,00"),
+        due="25 FEV 2027",
+        emission="15 FEV 2027",
+        period="03 JAN A 15 FEV",
+    )
+    assert _message(text) == f"Não entendi a linha {_number(text, 'Loja - Parcela 2/5')} da fatura."
