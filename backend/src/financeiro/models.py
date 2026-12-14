@@ -21,8 +21,13 @@ from sqlalchemy import (
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, object_session, relationship
 
 from financeiro.domain import cash
+from financeiro.domain.calendar import MIN_MONTH, CardCalendar, CardRule, KnownDate
 from financeiro.domain.enums import (
     Bucket,
+    DateField,
+    DateSource,
+    DueShift,
+    GapFrom,
     ImportSource,
     Kind,
     LimitAlertKind,
@@ -132,6 +137,31 @@ class CreditCard(CreatedAtMixin, Base):
     invoice_password_encrypted: Mapped[str | None] = mapped_column(String(255))
     # A fatura é paga pela dona do cartão; a pessoa só manda a parte dela.
     paid_by_other: Mapped[bool] = mapped_column(default=False)
+    invoice_dates: Mapped[list["InvoiceDate"]] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
+    )
+    rule_periods: Mapped[list["CardRulePeriod"]] = relationship(
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="CardRulePeriod.from_month",
+    )
+
+    @property
+    def calendar(self) -> CardCalendar:
+        """As datas das faturas: os períodos de regra (sem nenhum, os dias do cadastro) e as datas aplicadas.
+
+        Nas datas de uma fatura, a impressa vale mais que a digitada.
+        """
+        rows = sorted(self.rule_periods, key=lambda period: period.from_month)
+        periods = tuple((period.from_month, period.rule) for period in rows)
+        if not periods:
+            periods = ((MIN_MONTH, CardRule.registered(self.closing_day, self.due_day)),)
+        known: dict[tuple[dt.date, DateField], KnownDate] = {}
+        for row in sorted(self.invoice_dates, key=lambda row: row.source is DateSource.PRINTED):
+            if row.applied:
+                known[(row.invoice_month, row.field)] = KnownDate(row.day, row.source)
+        return CardCalendar(periods=periods, known=known)
 
 
 class Goal(CreatedAtMixin, Base):
@@ -295,6 +325,77 @@ class InvoiceImport(CreatedAtMixin, Base):
     period_end: Mapped[dt.date | None]
     total_cents: Mapped[int] = mapped_column(BigInteger)
     confirmed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class InvoiceDate(CreatedAtMixin, Base):
+    """Fechamento ou vencimento de uma fatura, impresso no PDF de uma importação ou digitado no Painel.
+
+    - `applied`: vale para a própria fatura (chegou antes de ela fechar, ou de vencer, no caso do vencimento);
+      a que chegou depois só ensina, e a fatura fica como estava;
+    - `hit`: a previsão acertava esta data quando ela foi gravada;
+    - `teaches`: entra no aprendizado da regra (mudar os dias do cartão desliga as antigas).
+    """
+
+    __tablename__ = "invoice_dates"
+    __table_args__ = (
+        UniqueConstraint("card_id", "invoice_month", "field", "source"),
+        CheckConstraint("source IN ('printed', 'typed')", name="known_source"),
+        CheckConstraint("(source = 'printed') = (import_id IS NOT NULL)", name="import_matches_source"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    card_id: Mapped[int] = mapped_column(ForeignKey("credit_cards.id", ondelete="CASCADE"), index=True)
+    invoice_month: Mapped[dt.date]  # mês em que a fatura fecha (o rótulo)
+    field: Mapped[DateField] = mapped_column(str_enum(DateField, "invoice_date_field"))
+    source: Mapped[DateSource] = mapped_column(str_enum(DateSource, "date_source"))
+    day: Mapped[dt.date]  # como o banco mostra (o vencimento pode cair num fim de semana)
+    applied: Mapped[bool]
+    hit: Mapped[bool]
+    teaches: Mapped[bool] = mapped_column(default=True)
+    import_id: Mapped[int | None] = mapped_column(
+        ForeignKey("invoice_imports.id", ondelete="CASCADE"), index=True
+    )
+    recorded_on: Mapped[dt.date]
+
+
+class CardRulePeriod(CreatedAtMixin, Base):
+    """A regra do cartão a partir de uma fatura: a do cadastro ou uma aprendida com as datas conferidas."""
+
+    __tablename__ = "card_rule_periods"
+    __table_args__ = (
+        UniqueConstraint("card_id", "from_month"),
+        CheckConstraint("due_day BETWEEN 1 AND 31", name="due_day_range"),
+        CheckConstraint("due_offset IN (0, 1)", name="due_offset_range"),
+        CheckConstraint("closing_day BETWEEN 1 AND 31", name="closing_day_range"),
+        CheckConstraint("closing_gap BETWEEN 1 AND 20", name="closing_gap_range"),
+        CheckConstraint("(closing_day IS NULL) != (closing_gap IS NULL)", name="one_closing"),
+        CheckConstraint("(gap_from IS NULL) = (closing_gap IS NULL)", name="gap_from_matches"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    card_id: Mapped[int] = mapped_column(ForeignKey("credit_cards.id", ondelete="CASCADE"), index=True)
+    from_month: Mapped[dt.date]
+    due_day: Mapped[int]
+    due_offset: Mapped[int]
+    due_shift: Mapped[DueShift] = mapped_column(str_enum(DueShift, "due_shift"))
+    closing_day: Mapped[int | None]
+    closing_gap: Mapped[int | None]
+    gap_from: Mapped[GapFrom | None] = mapped_column(str_enum(GapFrom, "gap_from"))
+    learned: Mapped[bool]
+    hits: Mapped[int] = mapped_column(default=0)
+
+    @property
+    def rule(self) -> CardRule:
+        return CardRule(
+            due_day=self.due_day,
+            due_offset=self.due_offset,
+            due_shift=self.due_shift,
+            closing_day=self.closing_day,
+            closing_gap=self.closing_gap,
+            gap_from=self.gap_from,
+        )
 
 
 class InvoiceLine(Base):

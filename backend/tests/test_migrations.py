@@ -335,3 +335,37 @@ def test_existing_cards_are_paid_by_the_person(tmp_path):
     command.upgrade(config, "head")
     with engine.connect() as connection:
         assert connection.execute(text("SELECT paid_by_other FROM credit_cards")).scalar_one() == 0  # falso
+
+
+def test_existing_invoice_imports_teach_their_due_date(tmp_path):
+    settings = _settings(tmp_path)
+    config = _config(settings)
+    command.upgrade(config, "0011")
+    engine = create_engine(settings.resolved_database_url)
+    with engine.begin() as connection:
+        connection.execute(text(USER_ROW))
+        connection.execute(
+            text(
+                "INSERT INTO credit_cards (id, user_id, name, limit_cents, closing_day, due_day, archived, "
+                "payments_since, paid_by_other) "
+                "VALUES (1, 1, 'Inter', 100, 10, 17, false, '2026-10-01', false)"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO invoice_imports (id, user_id, card_id, source, bank, due_date, total_cents, "
+                "created_at) VALUES (7, 1, 1, 'card_invoice', 'inter', '2026-10-12', 100, "
+                "'2026-10-03 12:00:00')"
+            )
+        )
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT field, source, day, invoice_month, applied, hit, teaches, import_id, recorded_on "
+                "FROM invoice_dates"
+            )
+        ).all()
+    assert [tuple(str(value) for value in row) for row in rows] == [
+        ("due", "printed", "2026-10-12", "2026-09-01", "0", "0", "1", "7", "2026-10-03")
+    ]
