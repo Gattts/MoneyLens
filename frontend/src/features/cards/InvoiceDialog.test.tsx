@@ -37,6 +37,7 @@ function invoice(overrides: Partial<Invoice>): Invoice {
     due_source: 'predicted',
     can_edit_closing: false,
     can_edit_due: false,
+    also_due: [],
     period_start: '2026-09-20',
     period_end: '2026-10-19',
     total_cents: 12_345,

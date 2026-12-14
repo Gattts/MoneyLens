@@ -345,6 +345,11 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
         detail={invoice.data ? `${invoiceDates(invoice.data)} · ${available}` : available}
       />
       {due && canCheck(due) && <CheckDatesButton invoice={due} onClick={() => setChecking(due)} />}
+      {due?.also_due.map((other) => (
+        <p key={other} className="text-xs text-muted-foreground">
+          Também vence neste mês a fatura de {formatMonthLabel(other)}.
+        </p>
+      ))}
       {showOpen && (
         <div className="flex flex-wrap items-baseline gap-x-2">
           <p className="text-xs text-muted-foreground">

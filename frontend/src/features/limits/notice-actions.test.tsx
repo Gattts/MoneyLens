@@ -49,6 +49,7 @@ const INVOICE = {
   due_source: 'predicted',
   can_edit_closing: false,
   can_edit_due: false,
+  also_due: [],
   period_start: '2026-08-20',
   period_end: '2026-09-19',
   total_cents: 7_880,

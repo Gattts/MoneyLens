@@ -201,7 +201,8 @@ def test_card_with_payment_cannot_be_deleted(client):
 
 
 def _upload_with_payment(client, card_id: int) -> dict:
-    """A fatura traz o crédito "PAGAMENTO ON LINE" (R$ 100,00 em 07/09), que paga a fatura de agosto."""
+    """A fatura que vence 12/10 (a de outubro, prevista para 17/10) traz o crédito "PAGAMENTO ON LINE"
+    (R$ 100,00 em 07/09), que paga a fatura anterior, a de setembro (vence 17/09)."""
     response = upload(client, card_id, invoice_pdf(UBER, LOJA, PAYMENT))
     assert response.status_code == 201, response.text
     return response.json()
@@ -210,8 +211,8 @@ def _upload_with_payment(client, card_id: int) -> dict:
 def test_next_invoice_registers_the_payment_of_the_previous_one(client, db, card, transport):
     _track_from(db, card["id"], date(2026, 8, 1))
     body = _upload_with_payment(client, card["id"])
-    august = _invoice(client, card["id"], "2026-08")
-    [payment] = august["payments"]
+    september = _invoice(client, card["id"], "2026-09")
+    [payment] = september["payments"]
     assert (payment["paid_on"], payment["amount_cents"], payment["source"]) == (
         "2026-09-07",
         10_000,
@@ -225,20 +226,20 @@ def test_next_invoice_registers_the_payment_of_the_previous_one(client, db, card
 def test_payment_from_an_invoice_is_removed_only_by_undoing_the_import(client, db, card, transport):
     _track_from(db, card["id"], date(2026, 8, 1))
     body = _upload_with_payment(client, card["id"])
-    [payment] = _invoice(client, card["id"], "2026-08")["payments"]
+    [payment] = _invoice(client, card["id"], "2026-09")["payments"]
     refused = client.delete(f"/api/card-payments/{payment['id']}")
     assert refused.status_code == 409
     assert refused.json()["detail"] == "Desfaça a importação da fatura para tirar este pagamento."
     assert client.delete(f"/api/invoice-imports/{body['id']}").status_code == 204
-    assert _invoice(client, card["id"], "2026-08")["payments"] == []
+    assert _invoice(client, card["id"], "2026-09")["payments"] == []
 
 
 def test_payment_of_an_invoice_before_the_mark_changes_nothing(client, card, transport):
-    """O cartão acompanha pagamentos desde hoje (27/10): a fatura de agosto venceu antes do marco."""
+    """O cartão acompanha pagamentos desde hoje (27/10): a fatura de setembro venceu antes do marco."""
     used_before = _card(client, card["id"])["used_cents"]
     _upload_with_payment(client, card["id"])
-    august = _invoice(client, card["id"], "2026-08")
-    assert (august["status"], len(august["payments"])) == ("paid_before_tracking", 1)
+    september = _invoice(client, card["id"], "2026-09")
+    assert (september["status"], len(september["payments"])) == ("paid_before_tracking", 1)
     assert _card(client, card["id"])["used_cents"] == used_before
 
 

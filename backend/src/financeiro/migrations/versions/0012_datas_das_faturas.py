@@ -22,6 +22,7 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 PUBLIC_API_ROLES = ("anon", "authenticated")
+MAX_DISTANCE = dt.timedelta(days=10)  # um vencimento mais longe que isso do cadastro não ensina
 TABLES = ("invoice_dates", "card_rule_periods")
 
 
@@ -147,12 +148,20 @@ def _contract_due(month: dt.date, closing_day: int, due_day: int) -> dt.date:
 
 
 def _invoice_month(due: dt.date, closing_day: int, due_day: int) -> dt.date:
-    """A fatura que vence em `due` pelos dias do cadastro (a conta de `invoice_month_due_on` de hoje)."""
+    """A fatura de um vencimento impresso pelos dias do cadastro: a de vencimento mais perto (no empate, a anterior).
+
+    A mesma conta de `printed_invoice_month`, com o vencimento do contrato no lugar do dia da cobrança.
+    """
     month = due.replace(day=1)
     if due_day <= closing_day:
         month = _add_months(month, -1)
     if _contract_due(month, closing_day, due_day) > due:
         month = _add_months(month, -1)
+    later = _add_months(month, 1)
+    if abs(_contract_due(later, closing_day, due_day) - due) < abs(
+        _contract_due(month, closing_day, due_day) - due
+    ):
+        return later
     return month
 
 
@@ -171,29 +180,34 @@ def _teach_imported_due_dates() -> None:
         sa.text(
             "SELECT i.id, i.user_id, i.card_id, i.due_date, i.created_at, c.closing_day, c.due_day "
             "FROM invoice_imports i JOIN credit_cards c ON c.id = i.card_id "
-            "WHERE i.source = 'card_invoice'"
+            "WHERE i.source = 'card_invoice' ORDER BY i.id"
         )
     ).all()
     insert = sa.text(
         "INSERT INTO invoice_dates (user_id, card_id, invoice_month, field, source, day, applied, hit, teaches, "
         "import_id, recorded_on) VALUES (:user_id, :card_id, :invoice_month, 'due', 'printed', :day, "
-        ":no, :no, :yes, :import_id, :recorded_on)"
+        ":no, :no, :teaches, :import_id, :recorded_on)"
     ).bindparams(
         sa.bindparam("invoice_month", type_=sa.Date()),
         sa.bindparam("day", type_=sa.Date()),
         sa.bindparam("recorded_on", type_=sa.Date()),
     )
+    seen: set[tuple[int, dt.date]] = set()
     for row in rows:
         due = row.due_date if isinstance(row.due_date, dt.date) else dt.date.fromisoformat(row.due_date)
+        month = _invoice_month(due, row.closing_day, row.due_day)
+        if (row.card_id, month) in seen:  # duas importações da mesma fatura: fica a primeira
+            continue
+        seen.add((row.card_id, month))
         bind.execute(
             insert,
             {
                 "user_id": row.user_id,
                 "card_id": row.card_id,
-                "invoice_month": _invoice_month(due, row.closing_day, row.due_day),
+                "invoice_month": month,
                 "day": due,
                 "no": False,
-                "yes": True,
+                "teaches": abs(due - _contract_due(month, row.closing_day, row.due_day)) <= MAX_DISTANCE,
                 "import_id": row.id,
                 "recorded_on": _day_of(row.created_at),
             },

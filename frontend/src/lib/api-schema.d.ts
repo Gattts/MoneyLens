@@ -1594,6 +1594,8 @@ export interface components {
       paid_on: string | null
       /** Card Id */
       card_id: number
+      /** Also Due */
+      also_due: string[]
       /**
        * Period Start
        * Format: date

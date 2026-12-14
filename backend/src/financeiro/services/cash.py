@@ -26,29 +26,37 @@ def transactions_paid_in(session: Session, user_id: int, start: date, end: date)
 
 
 def due_invoice_paid(session: Session, user_id: int, month: date, today: date) -> dict[int, tuple[int, int]]:
-    """Por cartão, (pago, total) da fatura que vence em `month`.
+    """Por cartão, (pago, total) das faturas que vencem em `month`.
 
     Paga, ou paga antes do registro, conta inteira. Depois de uma troca de regra, um cartão pode ficar sem
-    fatura vencendo no mês: ele fica de fora.
+    fatura vencendo no mês (fica de fora) ou com duas (as duas somam).
     """
     paid: dict[int, tuple[int, int]] = {}
     for card in session.scalars(owned(CreditCard, user_id)).all():
-        cal = card.calendar
-        invoice = cal.due_invoice_month(month)
-        if invoice is None:
+        months = card.calendar.due_invoice_months(month)
+        if not months:
             continue
-        start, end = cal.period(invoice)
-        total = sum_purchases(session, card.id, start, end)
-        paid_cents = paid_by_month(session, card.id).get(invoice, (0, None))[0]
-        status = cal.status(
-            invoice,
-            today,
-            total_cents=total,
-            paid_cents=paid_cents,
-            tracked_since=card.payments_since,
-        )
-        paid[card.id] = (total, total) if status in PAID_STATUSES else (paid_cents, total)
+        by_month = paid_by_month(session, card.id)
+        sums = [_invoice_paid(session, card, invoice, today, by_month) for invoice in months]
+        paid[card.id] = (sum(done for done, _ in sums), sum(total for _, total in sums))
     return paid
+
+
+def _invoice_paid(
+    session: Session,
+    card: CreditCard,
+    invoice: date,
+    today: date,
+    by_month: dict[date, tuple[int, date]],
+) -> tuple[int, int]:
+    cal = card.calendar
+    start, end = cal.period(invoice)
+    total = sum_purchases(session, card.id, start, end)
+    paid_cents = by_month[invoice][0] if invoice in by_month else 0
+    status = cal.status(
+        invoice, today, total_cents=total, paid_cents=paid_cents, tracked_since=card.payments_since
+    )
+    return (total, total) if status in PAID_STATUSES else (paid_cents, total)
 
 
 def deferred_purchases(session: Session, user_id: int, month: date) -> list[DeferredOut]:

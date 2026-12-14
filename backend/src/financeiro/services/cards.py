@@ -52,6 +52,11 @@ def invoice_detail(session: Session, card: CreditCard, invoice_month: date, toda
     return InvoiceOut(
         **summary.model_dump(),
         card_id=card.id,
+        also_due=[
+            month
+            for month in cal.due_invoice_months(cal.payment_month_of(invoice_month))
+            if month != invoice_month
+        ],
         period_start=start,
         period_end=end - timedelta(days=1),
         transactions=[TransactionOut.model_validate(purchase) for purchase in purchases],

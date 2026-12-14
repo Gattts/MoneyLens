@@ -216,3 +216,39 @@ def test_undoing_the_import_forgets_its_dates(app, client, nubank):  # Review Fo
     march = _dates(client, nubank["id"], "2027-03")
     assert (march["due_date"], march["due_source"]) == ("2027-03-15", "typed")
     assert _dates(client, nubank["id"], "2027-04")["closing_date"] == "2027-04-03"
+
+
+def test_a_printed_due_a_little_early_belongs_to_its_own_invoice(app, client, nubank):
+    app.dependency_overrides[get_today] = lambda: date(2027, 3, 6)
+    pdf = nubank_invoice_pdf(SAMPLE_PEOPLE, [PAGO], due="11 MAR 2027")  # o cadastro diz dia 12
+    assert upload(client, nubank["id"], pdf).status_code == 201
+    march = _dates(client, nubank["id"], "2027-03")
+    assert (march["due_date"], march["due_source"]) == ("2027-03-11", "printed")
+    assert _dates(client, nubank["id"], "2027-04")["due_date"].startswith("2027-04")  # não empurra um mês
+
+
+def test_a_printed_due_far_from_the_prediction_does_not_teach(app, client, nubank):
+    app.dependency_overrides[get_today] = lambda: date(2027, 3, 6)
+    pdf = nubank_invoice_pdf(SAMPLE_PEOPLE, [PAGO], due="25 MAR 2027")  # 13 dias depois do previsto
+    assert upload(client, nubank["id"], pdf).status_code == 201
+    assert _dates(client, nubank["id"], "2027-04")["due_date"] == "2027-04-12"
+    assert client.get("/api/cards").json()[0]["rule_learned"] is False
+
+
+def test_an_import_never_takes_the_dates_of_another(app, client, nubank):
+    app.dependency_overrides[get_today] = lambda: date(2027, 3, 6)
+    first = nubank_invoice_pdf(SAMPLE_PEOPLE, [PAGO])
+    assert upload(client, nubank["id"], first).status_code == 201
+    second = upload(client, nubank["id"], nubank_invoice_pdf(SAMPLE_PEOPLE, due="13 MAR 2027")).json()
+    assert client.delete(f"/api/invoice-imports/{second['id']}").status_code == 204
+    march = _dates(client, nubank["id"], "2027-03")
+    assert (march["due_date"], march["due_source"]) == ("2027-03-12", "printed")
+
+
+def test_undoing_the_only_import_announces_no_rule(app, client, nubank):
+    app.dependency_overrides[get_today] = lambda: date(2027, 3, 6)
+    pdf = nubank_invoice_pdf(SAMPLE_PEOPLE, [PAGO], period="03 FEV A 04 MAR", emission="05 MAR 2027")
+    imported = upload(client, nubank["id"], pdf).json()
+    assert client.delete(f"/api/invoice-imports/{imported['id']}").status_code == 204
+    listed = client.get("/api/cards").json()[0]
+    assert (listed["rule_learned"], listed["new_rule_hits"]) == (False, None)

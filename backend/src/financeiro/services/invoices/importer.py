@@ -102,7 +102,7 @@ def import_invoice(
         ]
         session.add_all(lines)
         session.flush()
-        imported = card.calendar.invoice_month_due_on(parsed.due_date)
+        imported = card.calendar.printed_invoice_month(parsed.due_date)
         session.add_all(_payments_from_credits(session, card, imported, lines))
         record_printed_dates(
             card, invoice, imported, closing=parsed.closing_date, due=parsed.due_date, today=today

@@ -3,10 +3,10 @@
 from datetime import date
 
 from financeiro.deps import get_today
-from financeiro.domain.calendar import MIN_MONTH
+from financeiro.domain.calendar import MIN_MONTH, CardRule
 from financeiro.domain.enums import DateField, DateSource, DueShift
 from financeiro.models import CardRulePeriod, CreditCard, InvoiceDate
-from financeiro.services.invoice_dates import relearn
+from financeiro.services.invoice_dates import relearn, store_period
 from tests.conftest import TODAY
 from tests.factories import create_card, create_category, create_transaction
 
@@ -369,3 +369,55 @@ def test_no_invoice_due_in_a_month_after_the_rule_changes(db, user, client):  # 
     response = client.get(f"/api/cards/{card.id}/invoice", params={"paid_in": "2027-02"})
     assert response.status_code == 404
     assert "Nenhuma fatura deste cartão vence neste mês." in str(response.json())
+
+
+# Revisão final: correções
+
+
+def test_a_learned_rule_without_hits_is_not_announced(client, db):
+    created = create_card(client, closing_day=10, due_day=17)
+    card = db.get(CreditCard, created["id"])
+    store_period(
+        card, date(2026, 11, 1), CardRule(due_day=18, due_offset=0, closing_day=10), learned=True, hits=0
+    )
+    db.commit()
+    listed = client.get("/api/cards").json()[0]
+    assert (listed["rule_learned"], listed["new_rule_hits"]) == (True, None)
+
+
+def test_two_invoices_due_in_the_same_month_both_count(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2026, 11, 1)
+    card = create_card(client, closing_day=29, due_day=5)  # outubro vence 05/11
+    category = create_category(client, default_bucket="needs")
+    card_purchase(client, card, category, "2026-09-30", 7_000)  # fatura de outubro
+    card_purchase(client, card, category, "2026-10-30", 5_000)  # fatura de novembro
+    paid = client.post(
+        f"/api/cards/{card['id']}/payments",
+        json={"invoice_month": "2026-10", "paid_on": "2026-11-01", "amount_cents": 7_000},
+    )
+    assert paid.status_code in (200, 201), paid.text
+    body = {"name": "Inter", "limit_cents": 100_000, "closing_day": 21, "due_day": 28}
+    assert client.put(f"/api/cards/{card['id']}", json=body).status_code == 200  # novembro vence 28/11
+    needs = client.get("/api/summary/month", params={"month": "2026-11"}).json()["needs"]
+    assert (needs["realized_cents"], needs["pending_cents"]) == (7_000, 5_000)
+    shown = client.get(f"/api/cards/{card['id']}/invoice", params={"paid_in": "2026-11"}).json()
+    assert (shown["month"], shown["also_due"]) == ("2026-11", ["2026-10"])
+    assert get_invoice(client, card, "2026-10")["also_due"] == ["2026-11"]
+
+
+def test_editing_the_card_after_a_typed_closing_keeps_the_open_invoice(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2026, 11, 2)
+    card = create_card(client, closing_day=10, due_day=17)  # aberta: novembro, fecha 10/11
+    category = create_category(client)
+    card_purchase(client, card, category, "2026-11-01", 4_000)
+    assert put_dates(client, card, invoice_month="2026-11", closing_date="2026-11-08").status_code == 200
+    body = {"name": "Inter", "limit_cents": 100_000, "closing_day": 1, "due_day": 8}
+    assert client.put(f"/api/cards/{card['id']}", json=body).status_code == 200
+    # O fechamento novo (dia 1) já passou: vale de dezembro em diante. Novembro continua aberta e fecha no dia
+    # que o usuário conferiu (a regra aprendida com ele segue nela), com a compra de 01/11.
+    current = client.get("/api/cards").json()[0]["current_invoice"]
+    assert (current["month"], current["closing_date"], current["total_cents"]) == (
+        "2026-11",
+        "2026-11-08",
+        4_000,
+    )

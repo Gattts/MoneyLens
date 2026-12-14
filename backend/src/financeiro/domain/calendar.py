@@ -119,13 +119,19 @@ class CardCalendar:
             month = add_months(month, -1)
         return month
 
+    def due_invoice_months(self, month: date) -> list[date]:
+        """As faturas que vencem no mês, pelo contrato, a mais recente primeiro.
+
+        Normalmente uma; uma troca de regra pode deixar um mês sem nenhuma, ou com duas.
+        """
+        target = first_day(month)
+        candidates = (add_months(target, -back) for back in range(3))
+        return [candidate for candidate in candidates if self.payment_month_of(candidate) == target]
+
     def due_invoice_month(self, month: date) -> date | None:
-        """A fatura que vence no mês, pelo contrato; com uma troca de regra, um mês pode ficar sem."""
-        for back in range(3):
-            candidate = add_months(month, -back)
-            if self.payment_month_of(candidate) == first_day(month):
-                return candidate
-        return None
+        """A fatura mais recente que vence no mês; com uma troca de regra, um mês pode ficar sem."""
+        months = self.due_invoice_months(month)
+        return months[0] if months else None
 
     def invoice_month_due_on(self, day: date) -> date:
         """A fatura mais recente que já venceu em `day`, pelo contrato ou pela cobrança (o que vier antes)."""
@@ -133,6 +139,18 @@ class CardCalendar:
         while min(self.contract_due(month), self.charge_date(month)) > day:
             month = add_months(month, -1)
         return month
+
+    def printed_invoice_month(self, day: date) -> date:
+        """A fatura de um vencimento impresso: a de cobrança prevista mais perto dele (no empate, a anterior).
+
+        Um vencimento um pouco antes do previsto continua sendo da sua fatura, e não da que venceu no mês
+        anterior.
+        """
+        due = self.invoice_month_due_on(day)
+        later = add_months(due, 1)
+        if abs(self.charge_date(later) - day) < abs(self.charge_date(due) - day):
+            return later
+        return due
 
     def status(
         self, invoice_month: date, today: date, *, total_cents: int, paid_cents: int, tracked_since: date

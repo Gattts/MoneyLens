@@ -108,6 +108,7 @@ class CardOut(OutputModel):
 
 class InvoiceOut(InvoiceSummary):
     card_id: int
+    also_due: list[Month]  # outras faturas que vencem no mesmo mês (só depois de uma troca de regra)
     period_start: dt.date
     period_end: dt.date
     transactions: list[TransactionOut]

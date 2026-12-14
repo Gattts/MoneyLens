@@ -337,7 +337,8 @@ def test_existing_cards_are_paid_by_the_person(tmp_path):
         assert connection.execute(text("SELECT paid_by_other FROM credit_cards")).scalar_one() == 0  # falso
 
 
-def test_existing_invoice_imports_teach_their_due_date(tmp_path):
+def _imports_before_0012(tmp_path, dues: list[tuple[int, str]]):
+    """Cartão (10, 17) com uma importação por (id, vencimento impresso); devolve as datas que a 0012 grava."""
     settings = _settings(tmp_path)
     config = _config(settings)
     command.upgrade(config, "0011")
@@ -351,21 +352,37 @@ def test_existing_invoice_imports_teach_their_due_date(tmp_path):
                 "VALUES (1, 1, 'Inter', 100, 10, 17, false, '2026-10-01', false)"
             )
         )
-        connection.execute(
-            text(
-                "INSERT INTO invoice_imports (id, user_id, card_id, source, bank, due_date, total_cents, "
-                "created_at) VALUES (7, 1, 1, 'card_invoice', 'inter', '2026-10-12', 100, "
-                "'2026-10-03 12:00:00')"
+        for import_id, due in dues:
+            connection.execute(
+                text(
+                    "INSERT INTO invoice_imports (id, user_id, card_id, source, bank, due_date, "
+                    "total_cents, created_at) "
+                    "VALUES (:id, 1, 1, 'card_invoice', 'inter', :due, 100, '2026-10-03 12:00:00')"
+                ),
+                {"id": import_id, "due": due},
             )
-        )
     command.upgrade(config, "head")
     with engine.connect() as connection:
         rows = connection.execute(
             text(
                 "SELECT field, source, day, invoice_month, applied, hit, teaches, import_id, recorded_on "
-                "FROM invoice_dates"
+                "FROM invoice_dates ORDER BY import_id"
             )
         ).all()
-    assert [tuple(str(value) for value in row) for row in rows] == [
-        ("due", "printed", "2026-10-12", "2026-09-01", "0", "0", "1", "7", "2026-10-03")
-    ]
+    return [tuple(str(value) for value in row) for row in rows]
+
+
+def test_existing_invoice_imports_teach_their_due_date(tmp_path):
+    # 12/10 fica com a fatura de outubro (prevista para 17/10, a mais perto), não com a de setembro.
+    rows = _imports_before_0012(tmp_path, [(7, "2026-10-12")])
+    assert rows == [("due", "printed", "2026-10-12", "2026-10-01", "0", "0", "1", "7", "2026-10-03")]
+
+
+def test_an_imported_due_far_from_the_registered_day_does_not_teach(tmp_path):
+    rows = _imports_before_0012(tmp_path, [(7, "2026-12-30")])  # 13 dias depois de 17/12
+    assert rows == [("due", "printed", "2026-12-30", "2026-12-01", "0", "0", "0", "7", "2026-10-03")]
+
+
+def test_two_imports_of_the_same_invoice_keep_the_first(tmp_path):
+    rows = _imports_before_0012(tmp_path, [(7, "2026-11-17"), (8, "2026-11-20")])
+    assert rows == [("due", "printed", "2026-11-17", "2026-11-01", "0", "0", "1", "7", "2026-10-03")]

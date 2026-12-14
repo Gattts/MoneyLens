@@ -87,6 +87,7 @@ const AUGUST_DUE: Invoice = {
   due_source: 'printed',
   can_edit_closing: false,
   can_edit_due: false,
+  also_due: [],
   period_start: '2026-07-05',
   period_end: '2026-08-04',
   total_cents: 45_678,
@@ -301,6 +302,13 @@ describe('DashboardPage, card de cartões', () => {
     await user.click(buttons[0])
     const dialog = await screen.findByRole('dialog', { name: 'Conferir datas' })
     expect(within(dialog).getByLabelText('Vencimento')).toHaveValue(`${addMonths(month, 1)}-05`)
+  })
+
+  it('avisa quando outra fatura vence no mesmo mês', async () => {
+    vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, also_due: ['2026-07'] })
+    renderAt('/?mes=2026-08')
+    const section = await cardsSection()
+    expect(await within(section).findByText('Também vence neste mês a fatura de julho de 2026.')).toBeInTheDocument()
   })
 
   it('sem data para conferir, sem o botão', async () => {

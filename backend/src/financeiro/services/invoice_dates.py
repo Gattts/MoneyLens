@@ -155,6 +155,7 @@ def _record(
     applied: bool,
     cal: CardCalendar,
     import_id: int | None = None,
+    teaches: bool = True,
 ) -> None:
     """Grava (ou troca) a data da fatura pela coleção do cartão, para o calendário já enxergar a mudança."""
     right = hit(cal, Sample(month, field, day))  # antes de gravar: a previsão acertava esta data?
@@ -169,7 +170,7 @@ def _record(
     if row is None:
         row = InvoiceDate(user_id=card.user_id, invoice_month=month, field=field, source=source)
         card.invoice_dates.append(row)
-    row.day, row.applied, row.hit, row.teaches = day, applied, right, True
+    row.day, row.applied, row.hit, row.teaches = day, applied, right, teaches
     row.recorded_on, row.import_id = today, import_id
 
 
@@ -193,7 +194,7 @@ def relearn(card: CreditCard, today: date) -> None:
     if learned.rule == cal.periods[-1][1]:
         return
     start = first_rule_month(cal, learned.rule, today)
-    store_period(card, start, learned.rule, learned=True, hits=learned.hits)
+    store_period(card, start, learned.rule, learned=learned.rule != registered, hits=learned.hits)
 
 
 def first_rule_month(cal: CardCalendar, rule: CardRule, today: date) -> date:
@@ -253,15 +254,15 @@ def register_new_days(card: CreditCard, closing_day: int, due_day: int, today: d
     """
     if (card.closing_day, card.due_day) == (closing_day, due_day):
         return
-    cal = card.calendar
-    open_month = cal.invoice_month_for(today)
-    rule = CardRule.registered(closing_day, due_day)
-    store_period(card, first_rule_month(cal, rule, today), rule, learned=False, hits=0)
+    open_month = card.calendar.invoice_month_for(today)
     for row in list(card.invoice_dates):
         if row.source is DateSource.TYPED and row.invoice_month >= open_month:
             card.invoice_dates.remove(row)
         else:
             row.teaches = False
+    # O início sai do calendário já sem as datas digitadas que saíram: um fechamento digitado não decide mais.
+    rule = CardRule.registered(closing_day, due_day)
+    store_period(card, first_rule_month(card.calendar, rule, today), rule, learned=False, hits=0)
     card.closing_day, card.due_day = closing_day, due_day
 
 
@@ -291,45 +292,48 @@ def rule_of(card: CreditCard, today: date) -> tuple[CardRule, bool, int | None]:
     if not card.rule_periods:
         return registered, False, None
     last = max(card.rule_periods, key=lambda period: period.from_month)
-    new = last.learned and last.from_month >= card.calendar.invoice_month_for(today)
+    new = last.learned and last.hits > 0 and last.from_month >= card.calendar.invoice_month_for(today)
     return last.rule, last.learned and last.rule != registered, last.hits if new else None
 
 
 def record_printed_dates(
     card: CreditCard, invoice: InvoiceImport, month: date, *, closing: date | None, due: date, today: date
 ) -> None:
-    """As datas impressas numa fatura importada: ensinam sempre, e valem para ela só se chegaram a tempo.
+    """As datas impressas numa fatura importada: valem para ela se chegaram a tempo, e ensinam se estão perto.
 
     O fechamento vale se a fatura ainda não fechou; o vencimento, se ela ainda não venceu. Assim uma fatura
-    que já fechou fica como estava, e a regra aprendida vale da aberta em diante.
+    que já fechou fica como estava, e a regra aprendida vale da aberta em diante. Uma data a mais de 10 dias
+    da prevista não ensina (como a digitada, que seria recusada), e a data impressa de outra importação da
+    mesma fatura fica como está.
     """
     cal = card.calendar
-    if closing is not None:
-        applied = today < cal.closing(month)
+    predicted = {DateField.CLOSING: cal.closing(month), DateField.DUE: cal.charge_date(month)}
+    dates = {DateField.CLOSING: closing, DateField.DUE: due}
+    for field, day in dates.items():
+        if day is None or _printed_by_another(card, month, field, invoice):
+            continue
+        applied = today < predicted[field] if field is DateField.CLOSING else today <= predicted[field]
         _record(
             card,
             month,
-            DateField.CLOSING,
-            closing,
+            field,
+            day,
             source=DateSource.PRINTED,
             today=today,
             applied=applied,
             cal=cal,
             import_id=invoice.id,
+            teaches=abs(day - predicted[field]) <= MAX_DISTANCE,
         )
-    applied = today <= cal.charge_date(month)
-    _record(
-        card,
-        month,
-        DateField.DUE,
-        due,
-        source=DateSource.PRINTED,
-        today=today,
-        applied=applied,
-        cal=cal,
-        import_id=invoice.id,
-    )
     relearn(card, today)
+
+
+def _printed_by_another(card: CreditCard, month: date, field: DateField, invoice: InvoiceImport) -> bool:
+    return any(
+        (row.invoice_month, row.field, row.source) == (month, field, DateSource.PRINTED)
+        and row.import_id != invoice.id
+        for row in card.invoice_dates
+    )
 
 
 def forget_printed_dates(card: CreditCard, invoice: InvoiceImport) -> None:

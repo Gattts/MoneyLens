@@ -45,6 +45,7 @@ const NOVEMBER: Invoice = {
   due_source: 'predicted',
   can_edit_closing: false,
   can_edit_due: false,
+  also_due: [],
   period_start: '2026-10-26',
   period_end: '2026-11-25',
   total_cents: 30_000,
