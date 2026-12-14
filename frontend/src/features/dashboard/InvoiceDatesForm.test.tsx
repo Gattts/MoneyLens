@@ -119,6 +119,14 @@ describe('InvoiceDatesForm', () => {
     expect(screen.getByRole('button', { name: 'Está certo' })).toBeDisabled()
   })
 
+  it('no cartão que fecha N dias antes, um domingo conta da segunda da cobrança, e apagar o vencimento não mexe no fechamento', () => {
+    renderForm(OPEN, NUBANK)
+    fireEvent.change(dueField(), { target: { value: '2027-01-17' } }) // domingo: o banco cobra seg. 18/01
+    expect(closingField()).toHaveValue('2027-01-11')
+    fireEvent.change(dueField(), { target: { value: '' } })
+    expect(closingField()).toHaveValue('2027-01-11')
+  })
+
   it('lista as compras que mudam de fatura antes de salvar', async () => {
     vi.mocked(api.cards.previewDates).mockResolvedValue({
       open_before: '2027-01',

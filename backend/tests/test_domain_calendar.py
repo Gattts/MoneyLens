@@ -93,6 +93,10 @@ def test_the_shown_due_of_a_card_charged_the_business_day_after_is_the_contract(
     assert cal.shown_due(date(2026, 12, 1)) == date(2026, 12, 13)  # domingo: o banco cobra seg. 14/12
     typed = {(date(2026, 12, 1), DateField.DUE): KnownDate(date(2026, 12, 15), DateSource.TYPED)}
     assert replace(cal, known=typed).shown_due(date(2026, 12, 1)) == date(2026, 12, 15)  # o banco adiou
+    printed = {(date(2026, 12, 1), DateField.DUE): KnownDate(date(2026, 12, 16), DateSource.PRINTED)}
+    assert replace(cal, known=printed).shown_due(date(2026, 12, 1)) == date(
+        2026, 12, 16
+    )  # o da fatura importada
 
 
 def test_gap_rule_closes_n_days_before_the_charge_or_the_contract():

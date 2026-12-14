@@ -2,6 +2,8 @@
 
 from datetime import date
 
+from sqlalchemy import select
+
 from financeiro.deps import get_today
 from financeiro.domain.calendar import MIN_MONTH, CardRule
 from financeiro.domain.enums import DateField, DateSource, DueShift
@@ -216,6 +218,20 @@ def test_after_editing_the_days_the_refusal_says_from_when_they_apply(app, clien
             "message": "A data está a mais de 10 dias da prevista (28/12/2026). Confira a data. "
             "Os dias novos do cartão valem da fatura de janeiro de 2027 em diante; "
             "esta fatura segue os dias antigos.",
+        }
+    ]
+
+
+def test_the_invoice_where_the_new_days_start_gets_the_card_edit_advice(client, db):
+    card = create_card(client, closing_day=10, due_day=17)  # hoje 27/10: aberta a de novembro, fecha 10/11
+    assert edit_days(client, card, 12, 19).status_code == 200  # 12/11 não passou: os dias novos valem já nela
+    assert db.get(CreditCard, card["id"]).new_days_from == date(2026, 11, 1)
+    refused = put_dates(client, card, invoice_month="2026-11", closing_date="2026-11-25")
+    assert refused.json()["errors"] == [
+        {
+            "field": "closing_date",
+            "message": "A data está a mais de 10 dias da prevista (12/11/2026). "
+            "Confira a data; se o banco mudou o dia do cartão, mude os dias em Cartões → Editar.",
         }
     ]
 
@@ -568,6 +584,38 @@ def test_editing_the_days_to_the_learned_rule_keeps_what_was_confirmed(app, clie
     assert (listed["check_dates"], listed["rule_learned"], listed["new_rule_hits"]) == (False, False, None)
 
 
+def test_after_editing_the_days_to_the_learned_rule_the_closed_invoice_still_teaches(client, db):
+    card = create_card(client, closing_day=25, due_day=5)  # hoje 27/10: outubro fechou 25/10 e vence 05/11
+    assert put_dates(client, card, invoice_month="2026-11", closing_date="2026-11-27", due_date="2026-12-08")
+    assert client.get("/api/cards").json()[0]["rule_learned"] is True
+    assert edit_days(client, card, 27, 8).status_code == 200  # o cadastro passa a dizer o que o app aprendeu
+    assert put_dates(client, card, invoice_month="2026-10", due_date="2026-11-06").status_code == 200
+    october_due = db.scalars(
+        select(InvoiceDate).where(
+            InvoiceDate.card_id == card["id"],
+            InvoiceDate.invoice_month == date(2026, 10, 1),
+            InvoiceDate.field == DateField.DUE,
+        )
+    ).one()
+    assert october_due.teaches is True
+
+
+def test_editing_the_days_to_the_rule_of_the_open_invoice_drops_a_later_learned_rule(client, db):
+    card = create_card(client, closing_day=10, due_day=17)  # hoje 27/10: aberta a de novembro
+    row = db.get(CreditCard, card["id"])
+    row.rule_periods.extend(
+        [
+            _period(row, MIN_MONTH, due_day=17, closing_day=10, learned=False),
+            _period(row, date(2026, 11, 1), due_day=19, closing_day=12, learned=True),
+            _period(row, date(2026, 12, 1), due_day=21, closing_day=14, learned=True),
+        ]
+    )
+    db.commit()
+    assert get_invoice(client, card, "2026-12")["closing_date"] == "2026-12-14"
+    assert edit_days(client, card, 12, 19).status_code == 200  # os dias que a aberta já segue
+    assert get_invoice(client, card, "2026-12")["closing_date"] == "2026-12-12"
+
+
 def preview(client, card: dict, **body) -> dict:
     response = client.post(f"/api/cards/{card['id']}/invoice-dates/preview", json=body)
     assert response.status_code == 200, response.text
@@ -649,6 +697,24 @@ def test_a_typed_closing_that_closed_the_invoice_can_be_corrected_until_it_is_du
     assert listed["rule_learned"] is False
     [back] = get_invoice(client, card, "2026-11")["transactions"]
     assert (back["id"], back["payment_month"]) == (purchase["id"], "2026-12")
+
+
+def test_the_typed_closing_of_the_closed_invoice_is_corrected_up_to_the_charge_day(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2026, 11, 20)
+    card = create_card(
+        client, closing_day=27, due_day=5
+    )  # novembro vence sáb. 05/12, o banco cobra seg. 07/12
+    assert put_dates(client, card, invoice_month="2026-11", closing_date="2026-11-17").status_code == 200
+    app.dependency_overrides[get_today] = lambda: date(2026, 12, 7)
+    assert put_dates(client, card, invoice_month="2026-11", closing_date="2026-11-18").status_code == 200
+    app.dependency_overrides[get_today] = lambda: date(2026, 12, 8)
+    assert put_dates(client, card, invoice_month="2026-11", closing_date="2026-11-19").status_code == 422
+
+
+def test_a_closing_typed_for_tomorrow_does_not_ask_to_close_the_invoice_now(client):
+    card = create_card(client, closing_day=30, due_day=7)  # hoje 27/10: outubro fecha 30/10
+    tomorrow = preview(client, card, invoice_month="2026-10", closing_date="2026-10-28")
+    assert (tomorrow["open_before"], tomorrow["open_after"]) == ("2026-10", "2026-10")
 
 
 def test_correcting_the_typed_closing_of_the_closed_invoice_earlier_lists_the_purchases(app, client):
