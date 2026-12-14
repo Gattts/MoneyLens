@@ -412,6 +412,8 @@ IMPORTS_BEFORE_0012 = [
     (16, 2, 4, "2026-11-16"),  # outubro: vence dom. 15/11
     (17, 1, 1, "9999-12-20"),
     (18, 1, 3, "2027-01-10"),  # dezembro: 10 dias depois do dia 31, ainda ensina
+    (19, 1, 4, "2000-01-01"),  # as pontas dos anos que o app aceita entram (longe do contrato, não ensinam)
+    (20, 1, 4, "2100-12-31"),
 ]
 # (importação, dono, cartão, fatura, dia, ensina): a linha é do dono do cartão.
 COPIED_BY_0012 = [
@@ -422,6 +424,8 @@ COPIED_BY_0012 = [
     (15, 1, 3, "2026-11-01", "2026-11-30", True),
     (16, 1, 4, "2026-10-01", "2026-11-16", True),
     (18, 1, 3, "2026-12-01", "2027-01-10", True),
+    (19, 1, 4, "1999-12-01", "2000-01-01", False),
+    (20, 1, 4, "2100-12-01", "2100-12-31", False),
 ]
 
 

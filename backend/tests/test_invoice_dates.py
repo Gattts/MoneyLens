@@ -162,6 +162,7 @@ def test_a_typed_date_more_than_ten_days_away_is_refused(client):
     far = put_dates(client, card, invoice_month="2026-11", due_date="2026-11-28")
     assert far.status_code == 422
     assert "mais de 10 dias da prevista (17/11/2026)" in str(far.json())
+    assert "mude os dias em Cartões → Editar" in str(far.json())  # o caminho quando o banco mudou o cartão
     assert put_dates(client, card, invoice_month="2026-11", due_date="2026-11-27").status_code == 200
 
 

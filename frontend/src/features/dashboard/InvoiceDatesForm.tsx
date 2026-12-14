@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { ApiError, api } from '@/lib/api'
-import { addDays, daysUntil, formatDayMonth, formatMonthLabel } from '@/lib/dates'
+import { addDays, daysUntil, formatDate, formatDayMonth, formatMonthLabel } from '@/lib/dates'
 import { fieldA11y } from '@/lib/forms'
 import { formatCents } from '@/lib/money'
 import { useRefreshData } from '@/lib/queries'
@@ -148,7 +148,10 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
       open
       onOpenChange={(open) => !open && onDone()}
       title="Conferir datas"
-      description={`Fatura de ${formatMonthLabel(invoice.month)} do ${card.name}, como o app do banco mostra.`}
+      description={
+        `Fatura que fecha em ${formatDayMonth(invoice.closing_date)} e vence em ` +
+        `${formatDate(invoice.shown_due_date)} do ${card.name}, como o app do banco mostra.`
+      }
     >
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <FormError message={errors.form} />

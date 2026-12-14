@@ -111,7 +111,10 @@ export function CardForm({ initial, onSubmit, onCancel }: CardFormProps) {
           </FieldRow>
         </div>
         {initial?.rule_learned && (
-          <p className="text-xs text-muted-foreground">O app aprendeu outra regra: {ruleText(initial.rule)}.</p>
+          <p className="text-xs text-muted-foreground">
+            O app aprendeu: {ruleText(initial.rule)}. Não precisa mudar os dias aqui; mude só se o banco mudou o cartão
+            (aí o app recomeça a aprender).
+          </p>
         )}
         <div className="flex flex-col gap-1">
           <label className="flex items-start gap-2 text-sm">

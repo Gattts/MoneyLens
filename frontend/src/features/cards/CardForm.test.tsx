@@ -82,7 +82,10 @@ describe('CardForm', () => {
     } as Card
     render(<CardForm initial={card} onSubmit={vi.fn()} onCancel={vi.fn()} />)
     expect(
-      screen.getByText('O app aprendeu outra regra: fecha dia 6 e vence dia 13 (ou no dia útil seguinte).'),
+      screen.getByText(
+        'O app aprendeu: fecha dia 6 e vence dia 13 (ou no dia útil seguinte). Não precisa mudar os dias aqui; ' +
+          'mude só se o banco mudou o cartão (aí o app recomeça a aprender).',
+      ),
     ).toBeInTheDocument()
   })
 

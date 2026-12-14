@@ -28,7 +28,10 @@ CLOSING_ONLY_OPEN = (
     "Só dá para mudar o fechamento da fatura aberta, ou o que você digitou na que ainda vai vencer."
 )
 PRINTED = "Esta data veio da fatura importada. Para mudá-la, desfaça a importação."
-TOO_FAR = "A data está a mais de 10 dias da prevista ({:%d/%m/%Y}). Confira se é desta fatura."
+TOO_FAR = (
+    "A data está a mais de 10 dias da prevista ({:%d/%m/%Y}). "
+    "Se o banco mudou o dia do cartão, mude os dias em Cartões → Editar."
+)
 AFTER_PREVIOUS = "O fechamento precisa vir depois do fechamento da fatura anterior ({:%d/%m/%Y})."
 BEFORE_DUE = "O fechamento precisa vir antes do vencimento ({:%d/%m/%Y})."
 DUE_AFTER_CLOSING = "O vencimento precisa vir depois do fechamento ({:%d/%m/%Y})."

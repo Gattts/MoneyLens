@@ -350,25 +350,38 @@ separar o realizado do previsto e calcular o limite usado.
 ## Datas das faturas
 
 Cada fatura tem um fechamento e um vencimento, e o Painel mostra de onde vem cada data: **(fatura importada)**, quando
-veio do PDF; **(conferido)**, quando você conferiu no app do banco; ou **(previsto)**, pela regra do cartão.
+veio do PDF; **(conferido)**, quando você conferiu no app do banco; ou **(previsto)**, pela regra do cartão. O Painel
+mostra o dia em que o banco cobra: um vencimento num fim de semana ou feriado aparece no dia útil seguinte.
 
-- **Conferir datas:** no card Cartões do Painel, na fatura aberta e na fechada que ainda vai vencer. "Está certo"
-  confirma as datas mostradas; "Salvar" grava as que o app do banco mostra. Mudar o vencimento leva o fechamento junto
-  (na mesma distância), até você mexer no fechamento. Se o fechamento novo trocar compras de fatura, a lista aparece
-  antes, com "Salvar mesmo assim". Uma data a mais de 10 dias da prevista é recusada (deve ser de outra fatura), e a
-  que veio da fatura importada só muda desfazendo a importação. Num fim de semana ou feriado, o app conta o dia útil
-  seguinte.
+- **Conferir datas:** no card Cartões do Painel, na fatura aberta e na fechada que ainda vai vencer. A janela mostra as
+  datas como o app do banco mostra; "Está certo" confirma, e "Salvar" grava as que você digitou.
+  - **Vencimento num fim de semana ou feriado:** pode digitar como o banco mostra (o sábado) ou o dia útil da cobrança.
+    Entre um e outro, o fechamento não se mexe.
+  - **O fechamento acompanha o vencimento** só nos cartões que fecham alguns dias antes do vencimento (como o Nubank),
+    até você mexer no fechamento. Nos de fechamento em dia fixo, mude cada data no seu campo.
+  - **Antes de gravar:** se o fechamento novo trocar compras de fatura, a lista aparece antes, com "Salvar mesmo assim".
+    Um fechamento de hoje ou de antes fecha a fatura na hora, e o app pergunta antes ("A fatura de novembro fecha
+    agora…"). Esse fechamento digitado ainda pode ser corrigido até a fatura vencer; para depois de hoje, ela volta a
+    ficar aberta.
+  - **Recusas:** uma data a mais de 10 dias da prevista (se o banco mudou o dia do cartão, mude os dias em Cartões →
+    Editar); um vencimento que já passou; e a data que veio da fatura importada, que só muda desfazendo a importação.
 - **Aprendizado:** as datas conferidas e as impressas nas faturas importadas (o vencimento e, no Nubank, também o
   fechamento: o dia seguinte ao fim do "Período vigente") ensinam a regra de cada cartão. Regras candidatas (fechamento
   em dia fixo ou alguns dias antes do vencimento; vencimento no dia útil seguinte ou no anterior) competem nas últimas 6
   faturas conferidas, e ganha a que mais acerta; no empate, a do cadastro. Quando o app aprende outra regra, o Painel
   avisa ("O Inter agora fecha dia 6 e vence dia 13 (ou no dia útil seguinte). Acertou as 3 últimas faturas.") e o
-  cadastro do cartão a mostra.
+  cadastro do cartão a mostra. Não precisa copiar a regra para o cadastro: os dias do cadastro só mudam quando o banco
+  muda o cartão.
+- **Mudar os dias do cartão** (Cartões → Editar): os dias novos valem da fatura aberta em diante (se o fechamento novo
+  já passou, da seguinte). As datas que você conferiu da aberta em diante saem, e o aprendizado recomeça: datas de
+  faturas de antes dos dias novos continuam valendo para a própria fatura, mas não ensinam mais. Pôr no cadastro a
+  regra que o app já usa não apaga nada.
 - **Faturas fechadas ficam como estão:** uma regra aprendida, um dia novo no cadastro ou uma data conferida valem da
-  fatura aberta em diante (se o fechamento novo já passou, da seguinte). Compras de faturas que já fecharam não mudam
-  de fatura nem de mês.
-- **Lembrete:** "Confira as datas no app do banco" aparece enquanto a fatura aberta só tem datas previstas e a regra
-  ainda não acertou as 3 últimas faturas conferidas.
+  fatura aberta em diante. Compras de faturas que já fecharam não mudam de fatura nem de mês; a exceção é corrigir o
+  fechamento que você mesmo digitou, até a fatura vencer.
+- **Lembrete:** "Confira as datas no app do banco" aparece, no mês atual, enquanto a fatura aberta só tem datas
+  previstas e a regra ainda não acertou as 3 últimas faturas conferidas. O aviso da regra aprendida também aparece só
+  no mês atual.
 
 ## Mês de pagamento
 

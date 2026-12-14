@@ -71,6 +71,13 @@ describe('InvoiceDatesForm', () => {
       .mockResolvedValue({ moved: [], open_before: '2027-01', open_after: '2027-01' })
   })
 
+  it('o título traz as datas como o app do banco mostra', () => {
+    renderForm(DECEMBER)
+    expect(screen.getByRole('dialog', { name: 'Conferir datas' })).toHaveAccessibleDescription(
+      'Fatura que fecha em 05/12 e vence em 12/12/2026 do Inter, como o app do banco mostra.',
+    )
+  })
+
   it('confirma as datas mostradas com "Está certo"', async () => {
     const { user, onDone } = renderForm()
     expect(closingField()).toHaveValue('2027-01-05')
@@ -152,7 +159,9 @@ describe('InvoiceDatesForm', () => {
   })
 
   it('mostra no campo a mensagem do servidor', async () => {
-    const message = 'A data está a mais de 10 dias da prevista (12/01/2027). Confira se é desta fatura.'
+    const message =
+      'A data está a mais de 10 dias da prevista (12/01/2027). Se o banco mudou o dia do cartão, mude os ' +
+      'dias em Cartões → Editar.'
     vi.mocked(api.cards.previewDates).mockRejectedValue(
       new ApiError(422, 'Confira os campos.', { due_date: message }, 'invalid'),
     )
