@@ -360,7 +360,8 @@ anterior, no cartão em que o banco cobra antes).
   - **Vencimento num fim de semana ou feriado:** pode digitar como o banco mostra (o sábado) ou o dia útil da cobrança.
     Entre um e outro, o fechamento não se mexe.
   - **O fechamento acompanha o vencimento** só nos cartões que fecham alguns dias antes do vencimento (como o Nubank),
-    até você mexer no fechamento. Nos de fechamento em dia fixo, mude cada data no seu campo.
+    só na fatura aberta e até você mexer no fechamento. Na fechada, o fechamento já aconteceu e só muda se você mudar
+    o campo dele. Nos de fechamento em dia fixo, mude cada data no seu campo.
   - **Antes de gravar:** se o fechamento novo trocar compras de fatura, a lista aparece antes, com "Salvar mesmo assim".
     Um fechamento de hoje ou de antes fecha a fatura na hora, e o app pergunta antes ("A fatura de novembro fecha
     agora…"). Esse fechamento digitado ainda pode ser corrigido até a fatura vencer, em Conferir datas no Painel do mês
