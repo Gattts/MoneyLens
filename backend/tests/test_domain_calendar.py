@@ -72,6 +72,29 @@ def test_previous_shift_charges_before_the_weekend():
     assert cal.invoice_month_due_on(date(2026, 11, 13)) == date(2026, 11, 1)
 
 
+def test_the_shown_due_of_a_card_charged_the_business_day_before_is_the_charge():
+    previous = CardRule(due_day=13, due_offset=0, due_shift=DueShift.PREVIOUS, closing_day=6)
+    dec = date(2026, 12, 1)
+    cal = CardCalendar(periods=((MIN_MONTH, previous),))
+    assert cal.shown_due(dec) == date(2026, 12, 11)  # 13/12 é domingo: o banco mostra e cobra sex. 11/12
+    holiday = CardCalendar(periods=((MIN_MONTH, replace(previous, due_day=12)),))
+    assert holiday.shown_due(date(2026, 10, 1)) == date(2026, 10, 9)  # 12/10 é feriado
+    # Vale a regra da fatura, e não a mais recente do cartão.
+    later = CardCalendar(
+        periods=((MIN_MONTH, previous), (date(2027, 1, 1), replace(previous, due_shift=DueShift.NEXT)))
+    )
+    assert later.shown_due(dec) == date(2026, 12, 11)
+    typed = {(dec, DateField.DUE): KnownDate(date(2026, 12, 12), DateSource.TYPED)}
+    assert replace(cal, known=typed).shown_due(dec) == date(2026, 12, 12)
+
+
+def test_the_shown_due_of_a_card_charged_the_business_day_after_is_the_contract():
+    cal = CardCalendar.from_days(6, 13)
+    assert cal.shown_due(date(2026, 12, 1)) == date(2026, 12, 13)  # domingo: o banco cobra seg. 14/12
+    typed = {(date(2026, 12, 1), DateField.DUE): KnownDate(date(2026, 12, 15), DateSource.TYPED)}
+    assert replace(cal, known=typed).shown_due(date(2026, 12, 1)) == date(2026, 12, 15)  # o banco adiou
+
+
 def test_gap_rule_closes_n_days_before_the_charge_or_the_contract():
     charge = CardRule(due_day=12, due_offset=0, closing_gap=7, gap_from=GapFrom.CHARGE)
     contract = replace(charge, gap_from=GapFrom.CONTRACT)

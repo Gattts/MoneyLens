@@ -351,7 +351,8 @@ separar o realizado do previsto e calcular o limite usado.
 
 Cada fatura tem um fechamento e um vencimento, e o Painel mostra de onde vem cada data: **(fatura importada)**, quando
 veio do PDF; **(conferido)**, quando você conferiu no app do banco; ou **(previsto)**, pela regra do cartão. O Painel
-mostra o dia em que o banco cobra: um vencimento num fim de semana ou feriado aparece no dia útil seguinte.
+mostra o dia em que o banco cobra: um vencimento num fim de semana ou feriado aparece no dia útil seguinte (ou no
+anterior, no cartão em que o banco cobra antes).
 
 - **Conferir datas:** no card Cartões do Painel, na fatura aberta e na fechada que ainda vai vencer. A janela mostra as
   datas como o app do banco mostra; "Está certo" confirma, e "Salvar" grava as que você digitou.

@@ -157,6 +157,27 @@ def test_confirming_the_prediction_keeps_the_dates(client):
     assert get_invoice(client, card, "2026-12")["due_date"] == "2026-12-17"
 
 
+def test_the_shown_due_of_a_card_that_charges_the_business_day_before_is_the_charge(app, client):
+    card = create_card(client, closing_day=6, due_day=13)
+    for today, month, due in (
+        (date(2026, 9, 8), "2026-09", "2026-09-11"),  # 13/09 é domingo: o banco mostra e cobra sex. 11/09
+        (date(2026, 10, 8), "2026-10", "2026-10-13"),
+        (date(2026, 11, 8), "2026-11", "2026-11-13"),
+    ):
+        app.dependency_overrides[get_today] = lambda today=today: today
+        assert put_dates(client, card, invoice_month=month, due_date=due).status_code == 200
+    app.dependency_overrides[get_today] = lambda: date(2026, 11, 20)
+    december = get_invoice(client, card, "2026-12")  # 13/12 é domingo
+    assert december["shown_due_date"] == december["due_date"] == "2026-12-11"
+    right = {"closing_date": december["closing_date"], "due_date": december["shown_due_date"]}  # "Está certo"
+    assert put_dates(client, card, invoice_month="2026-12", **right).status_code == 200
+    assert get_invoice(client, card, "2026-12")["due_date"] == "2026-12-11"
+    listed = client.get("/api/cards").json()[0]
+    assert listed["rule"]["due_shift"] == "previous"
+    assert listed["rule_learned"] is True
+    assert get_invoice(client, card, "2027-02")["due_date"] == "2027-02-12"  # 13/02 é sábado
+
+
 def test_a_typed_date_more_than_ten_days_away_is_refused(client):
     card = create_card(client, closing_day=10, due_day=17)
     far = put_dates(client, card, invoice_month="2026-11", due_date="2026-11-28")
