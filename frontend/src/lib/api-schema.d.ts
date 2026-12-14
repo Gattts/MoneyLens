@@ -1429,6 +1429,10 @@ export interface components {
     InvoiceDatesPreview: {
       /** Moved */
       moved: components['schemas']['MovedPurchase'][]
+      /** Open Before */
+      open_before: string
+      /** Open After */
+      open_after: string
     }
     /** InvoiceImportDetailOut */
     InvoiceImportDetailOut: {

@@ -1,8 +1,8 @@
 """Datas das faturas: conferir no Painel, aprender a regra do cartão e mostrar as compras que mudam de fatura.
 
-Só a fatura aberta e a fechada que ainda vai vencer aceitam datas digitadas. Uma regra aprendida vale da
-fatura aberta em diante (ou da seguinte, se ela fecharia a aberta antes da hora): as faturas que já fecharam
-ficam como estão.
+Só a fatura aberta e a fechada que ainda vai vencer aceitam datas digitadas; da fechada, o vencimento e o
+fechamento que a própria pessoa digitou. Uma regra aprendida vale da fatura aberta em diante (ou da seguinte,
+se ela fecharia a aberta antes da hora): as faturas que já fecharam ficam como estão.
 """
 
 from dataclasses import replace
@@ -19,18 +19,21 @@ from financeiro.domain.learning import Sample, hit, learn
 from financeiro.domain.months import add_months, first_day
 from financeiro.errors import conflict, invalid
 from financeiro.models import CardRulePeriod, CreditCard, InvoiceDate, InvoiceImport, Transaction
-from financeiro.schemas.cards import InvoiceDatesIn, MovedPurchase
+from financeiro.schemas.cards import InvoiceDatesIn, InvoiceDatesPreview, MovedPurchase
 
 MAX_DISTANCE = timedelta(days=10)  # mais longe que isso é outra fatura, ou erro de digitação
 NOTHING = "Informe o fechamento ou o vencimento."
 NOT_EDITABLE = "Só dá para conferir as datas da fatura aberta e da fechada que ainda vai vencer."
-CLOSING_ONLY_OPEN = "Só dá para mudar o fechamento da fatura aberta."
+CLOSING_ONLY_OPEN = (
+    "Só dá para mudar o fechamento da fatura aberta, ou o que você digitou na que ainda vai vencer."
+)
 PRINTED = "Esta data veio da fatura importada. Para mudá-la, desfaça a importação."
 TOO_FAR = "A data está a mais de 10 dias da prevista ({:%d/%m/%Y}). Confira se é desta fatura."
 AFTER_PREVIOUS = "O fechamento precisa vir depois do fechamento da fatura anterior ({:%d/%m/%Y})."
 BEFORE_DUE = "O fechamento precisa vir antes do vencimento ({:%d/%m/%Y})."
 DUE_AFTER_CLOSING = "O vencimento precisa vir depois do fechamento ({:%d/%m/%Y})."
 CHANGED = "As datas desta fatura acabaram de mudar. Confira e salve de novo."
+DUE_PASSED = "Esta data já passou. Confira o vencimento no app do banco."
 
 
 def can_edit(cal: CardCalendar, invoice_month: date, today: date) -> tuple[bool, bool]:
@@ -46,11 +49,17 @@ def can_edit(cal: CardCalendar, invoice_month: date, today: date) -> tuple[bool,
 
 
 def _editable(cal: CardCalendar, invoice_month: date, today: date) -> tuple[bool, bool]:
+    """A aberta, inteira; a fechada que ainda vai vencer: o vencimento, e o fechamento se foi digitado.
+
+    Um fechamento digitado para hoje ou antes fecha a fatura na hora; até ela vencer, ele ainda se corrige
+    (e, para depois de hoje, a fatura volta a ficar aberta).
+    """
     open_month = cal.invoice_month_for(today)
     if invoice_month == open_month:
         return True, True
     closed = add_months(open_month, -1)
-    return False, invoice_month == closed and today <= cal.charge_date(closed)
+    due = invoice_month == closed and today <= cal.charge_date(closed)
+    return due and cal.closing_source(closed) is DateSource.TYPED, due
 
 
 def save_typed_dates(session: Session, card: CreditCard, body: InvoiceDatesIn, today: date) -> None:
@@ -64,10 +73,13 @@ def save_typed_dates(session: Session, card: CreditCard, body: InvoiceDatesIn, t
 
 def preview_moves(
     session: Session, card: CreditCard, body: InvoiceDatesIn, today: date
-) -> list[MovedPurchase]:
-    """As compras que mudam de fatura se as datas forem salvas; nada fica gravado."""
+) -> InvoiceDatesPreview:
+    """As compras que mudam de fatura e a fatura aberta antes e depois, se as datas forem salvas.
+
+    Nada fica gravado. As compras saem do período da fatura conferida em diante (a fechada também muda).
+    """
     before = card.calendar
-    start = before.closing(add_months(before.invoice_month_for(today), -1))
+    start = before.closing(add_months(first_day(body.invoice_month), -1))
     _apply(card, body, today)
     after = card.calendar
     purchases = session.scalars(
@@ -88,7 +100,9 @@ def preview_moves(
         if before.invoice_month_for(purchase.date) != after.invoice_month_for(purchase.date)
     ]
     session.rollback()
-    return moved
+    return InvoiceDatesPreview(
+        moved=moved, open_before=before.invoice_month_for(today), open_after=after.invoice_month_for(today)
+    )
 
 
 def _apply(card: CreditCard, body: InvoiceDatesIn, today: date) -> None:
@@ -119,6 +133,8 @@ def _validated(cal: CardCalendar, month: date, body: InvoiceDatesIn, today: date
         if cal.due_source(month) is DateSource.PRINTED:
             raise invalid("due_date", PRINTED)
         _near("due_date", body.due_date, cal.predicted_charge(month))
+        if next_business_day(body.due_date) < today:
+            raise invalid("due_date", DUE_PASSED)
         days[DateField.DUE] = body.due_date
     _check_order(cal, month, days)
     return days

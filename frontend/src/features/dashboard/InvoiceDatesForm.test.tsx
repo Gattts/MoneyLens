@@ -66,7 +66,9 @@ const dueField = () => screen.getByLabelText('Vencimento')
 describe('InvoiceDatesForm', () => {
   beforeEach(() => {
     vi.mocked(api.cards.saveDates).mockReset().mockResolvedValue(CARD)
-    vi.mocked(api.cards.previewDates).mockReset().mockResolvedValue({ moved: [] })
+    vi.mocked(api.cards.previewDates)
+      .mockReset()
+      .mockResolvedValue({ moved: [], open_before: '2027-01', open_after: '2027-01' })
   })
 
   it('confirma as datas mostradas com "Está certo"', async () => {
@@ -101,6 +103,8 @@ describe('InvoiceDatesForm', () => {
 
   it('lista as compras que mudam de fatura antes de salvar', async () => {
     vi.mocked(api.cards.previewDates).mockResolvedValue({
+      open_before: '2027-01',
+      open_after: '2027-01',
       moved: [
         {
           id: 1,
@@ -218,6 +222,39 @@ describe('InvoiceDatesForm', () => {
     expect(screen.getByText('Informe o vencimento.')).toBeInTheDocument()
     expect(screen.getByText('Informe o fechamento.')).toBeInTheDocument()
     expect(api.cards.previewDates).not.toHaveBeenCalled()
+    expect(api.cards.saveDates).not.toHaveBeenCalled()
+  })
+
+  it('pede confirmação quando a fatura fecha agora, mesmo sem compras mudando', async () => {
+    vi.mocked(api.cards.previewDates).mockResolvedValue({ moved: [], open_before: '2027-01', open_after: '2027-02' })
+    const { user, onDone } = renderForm()
+    fireEvent.change(closingField(), { target: { value: '2027-01-03' } })
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(
+      await screen.findByText(
+        'A fatura de janeiro de 2027 fecha agora (03/01). As compras de hoje em diante vão para a de fevereiro de 2027.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/compras? mud/)).not.toBeInTheDocument()
+    expect(api.cards.saveDates).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Salvar mesmo assim' }))
+    expect(api.cards.saveDates).toHaveBeenCalledWith(7, {
+      invoice_month: '2027-01',
+      closing_date: '2027-01-03',
+      due_date: '2027-01-12',
+    })
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled())
+  })
+
+  it('avisa quando a fatura fechada volta a ficar aberta', async () => {
+    vi.mocked(api.cards.previewDates).mockResolvedValue({ moved: [], open_before: '2027-02', open_after: '2027-01' })
+    const closed = { ...OPEN, status: 'closed', closing_source: 'typed', closing_date: '2027-01-03' } as InvoiceSummary
+    const { user } = renderForm(closed)
+    fireEvent.change(closingField(), { target: { value: '2027-01-05' } })
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(
+      await screen.findByText('A fatura de janeiro de 2027 volta a ficar aberta e fecha em 05/01.'),
+    ).toBeInTheDocument()
     expect(api.cards.saveDates).not.toHaveBeenCalled()
   })
 })

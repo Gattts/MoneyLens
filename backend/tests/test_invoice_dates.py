@@ -207,7 +207,7 @@ def test_closing_typed_before_today_closes_the_invoice_now(client):  # Review Fo
     assert current["current_invoice"]["month"] == "2026-11"
     october = get_invoice(client, card, "2026-10")
     assert (october["status"], october["total_cents"], october["can_edit_due"]) == ("closed", 3_000, True)
-    assert october["can_edit_closing"] is False
+    assert october["can_edit_closing"] is True  # o fechamento digitado ainda se corrige até o vencimento
     assert payment_month(client, card, moved["id"]) == "2026-12"
 
 
@@ -502,3 +502,79 @@ def test_editing_the_days_to_the_learned_rule_keeps_what_was_confirmed(app, clie
         "typed",
     )
     assert (listed["check_dates"], listed["rule_learned"], listed["new_rule_hits"]) == (False, False, None)
+
+
+def preview(client, card: dict, **body) -> dict:
+    response = client.post(f"/api/cards/{card['id']}/invoice-dates/preview", json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_the_preview_says_when_the_open_invoice_closes_now(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2026, 11, 20)
+    card = create_card(client, closing_day=27, due_day=5)  # novembro aberta, fecha 27/11
+    closing_now = preview(client, card, invoice_month="2026-11", closing_date="2026-11-17")
+    assert (closing_now["moved"], closing_now["open_before"], closing_now["open_after"]) == (
+        [],
+        "2026-11",
+        "2026-12",
+    )
+    later = preview(client, card, invoice_month="2026-11", closing_date="2026-11-25")
+    assert (later["open_before"], later["open_after"]) == ("2026-11", "2026-11")
+
+
+def test_a_typed_due_already_charged_is_refused(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2026, 12, 9)
+    card = create_card(client, closing_day=1, due_day=14)  # dezembro fechou 01/12 e vence seg. 14/12
+    refused = put_dates(client, card, invoice_month="2026-12", due_date="2026-12-07")
+    assert refused.status_code == 422
+    assert refused.json()["errors"] == [
+        {"field": "due_date", "message": "Esta data já passou. Confira o vencimento no app do banco."}
+    ]
+    assert put_dates(client, card, invoice_month="2026-12", due_date="2026-12-09").status_code == 200
+
+
+def test_a_typed_closing_that_closed_the_invoice_can_be_corrected_until_it_is_due(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2026, 11, 20)
+    card = create_card(client, closing_day=27, due_day=5)  # novembro aberta, fecha 27/11 e vence 05/12
+    category = create_category(client)
+    purchase = card_purchase(client, card, category, "2026-11-20", 4_000)
+    assert put_dates(client, card, invoice_month="2026-11", closing_date="2026-11-17").status_code == 200
+    assert client.get("/api/cards").json()[0]["current_invoice"]["month"] == "2026-12"  # fechou na hora
+    assert get_invoice(client, card, "2026-11")["can_edit_closing"] is True  # o digitado ainda se corrige
+    reopened = preview(client, card, invoice_month="2026-11", closing_date="2026-11-27")
+    assert (reopened["open_before"], reopened["open_after"]) == ("2026-12", "2026-11")
+    assert [moved["id"] for moved in reopened["moved"]] == [purchase["id"]]
+    listed = put_dates(client, card, invoice_month="2026-11", closing_date="2026-11-27").json()
+    assert (listed["current_invoice"]["month"], listed["current_invoice"]["total_cents"]) == (
+        "2026-11",
+        4_000,
+    )
+    assert listed["rule_learned"] is False
+    [back] = get_invoice(client, card, "2026-11")["transactions"]
+    assert (back["id"], back["payment_month"]) == (purchase["id"], "2026-12")
+
+
+def test_correcting_the_typed_closing_of_the_closed_invoice_earlier_lists_the_purchases(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2026, 11, 20)
+    card = create_card(client, closing_day=27, due_day=5)
+    category = create_category(client)
+    card_purchase(client, card, category, "2026-11-17", 1_000)
+    later = card_purchase(client, card, category, "2026-11-18", 2_000)
+    assert put_dates(client, card, invoice_month="2026-11", closing_date="2026-11-19").status_code == 200
+    earlier = preview(client, card, invoice_month="2026-11", closing_date="2026-11-18")
+    assert [(moved["id"], moved["to_month"]) for moved in earlier["moved"]] == [(later["id"], "2026-12")]
+
+
+def test_a_closing_typed_before_today_moves_the_purchases_after_it(client):
+    card = create_card(client, closing_day=28, due_day=5)  # hoje 27/10: outubro aberta, fecha 28/10
+    category = create_category(client)
+    purchase = card_purchase(client, card, category, "2026-10-26", 3_000)
+    moved = preview(client, card, invoice_month="2026-10", closing_date="2026-10-25")["moved"]
+    assert [(item["id"], item["to_month"]) for item in moved] == [(purchase["id"], "2026-11")]
+
+
+def test_the_predicted_closing_of_the_closed_invoice_stays_put(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2026, 12, 9)
+    card = create_card(client, closing_day=1, due_day=14)  # dezembro fechou no dia previsto
+    assert get_invoice(client, card, "2026-12")["can_edit_closing"] is False

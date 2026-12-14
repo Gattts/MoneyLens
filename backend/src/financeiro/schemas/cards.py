@@ -49,6 +49,8 @@ class MovedPurchase(OutputModel):
 
 class InvoiceDatesPreview(OutputModel):
     moved: list[MovedPurchase]
+    open_before: Month  # a fatura aberta hoje; se `open_after` for outra, a conferida fecha agora ou reabre
+    open_after: Month
 
 
 class InvoiceSummary(OutputModel):

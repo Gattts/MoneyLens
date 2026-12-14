@@ -134,7 +134,7 @@ def preview_invoice_dates(
 ) -> InvoiceDatesPreview:
     """As compras que mudariam de fatura com essas datas; nada é gravado."""
     card = get_owned_or_404(session, CreditCard, item_id, user.id, NOT_FOUND)
-    return InvoiceDatesPreview(moved=preview_moves(session, card, body, today))
+    return preview_moves(session, card, body, today)
 
 
 @router.post("/{item_id}/payments", status_code=201)

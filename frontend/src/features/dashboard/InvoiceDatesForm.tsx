@@ -21,7 +21,6 @@ type Dates = Pick<
   InvoiceSummary,
   'month' | 'closing_date' | 'due_date' | 'shown_due_date' | 'can_edit_closing' | 'can_edit_due'
 >
-type Moved = InvoiceDatesPreview['moved']
 
 interface Errors {
   closing_date?: string
@@ -32,6 +31,19 @@ interface Errors {
 /** "1 compra muda de fatura:" ou "2 compras mudam de fatura:". */
 function movedTitle(count: number): string {
   return `${count} compra${count > 1 ? 's mudam' : ' muda'} de fatura:`
+}
+
+/** O que muda com o fechamento novo: a fatura que fecha agora ou volta a ficar aberta. */
+function openChange(invoice: Dates, preview: InvoiceDatesPreview, closing: string): string | null {
+  if (preview.open_before === preview.open_after) return null
+  const name = formatMonthLabel(invoice.month)
+  if (preview.open_after === invoice.month) {
+    return `A fatura de ${name} volta a ficar aberta e fecha em ${formatDayMonth(closing)}.`
+  }
+  return (
+    `A fatura de ${name} fecha agora (${formatDayMonth(closing)}). ` +
+    `As compras de hoje em diante vão para a de ${formatMonthLabel(preview.open_after)}.`
+  )
 }
 
 /** O dia útil seguinte a um sábado ou domingo (os feriados, a tela não conhece). */
@@ -61,9 +73,10 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
   const [closing, setClosing] = useState(invoice.closing_date)
   const [due, setDue] = useState(invoice.shown_due_date)
   const [closingTouched, setClosingTouched] = useState(false)
-  const [moved, setMoved] = useState<Moved | null>(null)
+  const [preview, setPreview] = useState<InvoiceDatesPreview | null>(null)
   const [errors, setErrors] = useState<Errors>({})
   const edited = closing !== invoice.closing_date || due !== invoice.shown_due_date
+  const change = preview && openChange(invoice, preview, closing)
 
   function body(dates: { closing: string; due: string }): InvoiceDatesInput {
     return {
@@ -75,14 +88,14 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
 
   function changeDue(next: string) {
     setDue(next)
-    setMoved(null)
+    setPreview(null)
     if (next && invoice.can_edit_closing && !closingTouched) setClosing(closingFor(card, invoice, next))
   }
 
   function changeClosing(next: string) {
     setClosing(next)
     setClosingTouched(true)
-    setMoved(null)
+    setPreview(null)
   }
 
   function showErrors(error: unknown) {
@@ -101,8 +114,8 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
       try {
         if (preview) {
           const result = await api.cards.previewDates(card.id, body(dates))
-          if (result.moved.length > 0) {
-            setMoved(result.moved)
+          if (result.moved.length > 0 || result.open_before !== result.open_after) {
+            setPreview(result)
             return
           }
         }
@@ -111,7 +124,7 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
         toast.success('Datas salvas.')
         onDone()
       } catch (error) {
-        setMoved(null)
+        setPreview(null)
         showErrors(error)
       }
     })
@@ -163,17 +176,22 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
             </FieldRow>
           )}
         </div>
-        {moved && (
+        {preview && (
           <div className="flex flex-col gap-1 rounded-lg border bg-muted/40 p-3 text-sm" role="status">
-            <p className="font-medium">{movedTitle(moved.length)}</p>
-            <ul className="flex flex-col gap-0.5">
-              {moved.map((item) => (
-                <li key={item.id}>
-                  {item.description} {formatDayMonth(item.date)} ({formatCents(item.amount_cents)}) vai para a fatura de{' '}
-                  {formatMonthLabel(item.to_month)}
-                </li>
-              ))}
-            </ul>
+            {change && <p className="font-medium">{change}</p>}
+            {preview.moved.length > 0 && (
+              <>
+                <p className="font-medium">{movedTitle(preview.moved.length)}</p>
+                <ul className="flex flex-col gap-0.5">
+                  {preview.moved.map((item) => (
+                    <li key={item.id}>
+                      {item.description} {formatDayMonth(item.date)} ({formatCents(item.amount_cents)}) vai para a
+                      fatura de {formatMonthLabel(item.to_month)}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
         )}
         <div className="flex flex-wrap justify-end gap-2">
@@ -188,7 +206,7 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
           >
             Está certo
           </Button>
-          {moved ? (
+          {preview ? (
             <Button type="button" disabled={saving.pending} onClick={() => save({ closing, due }, { preview: false })}>
               Salvar mesmo assim
             </Button>
