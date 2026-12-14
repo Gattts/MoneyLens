@@ -1,6 +1,6 @@
 import datetime as dt
 
-from financeiro.domain.enums import InvoiceStatus, PaymentSource
+from financeiro.domain.enums import DateSource, InvoiceStatus, PaymentSource
 from financeiro.schemas.common import (
     AmountCents,
     DayOfMonth,
@@ -30,10 +30,35 @@ class CardPaymentIn(InputModel):
     amount_cents: AmountCents
 
 
+class InvoiceDatesIn(InputModel):
+    """Datas da fatura como o app do banco mostra; a que não vier fica como está."""
+
+    invoice_month: Month
+    closing_date: IsoDate | None = None
+    due_date: IsoDate | None = None
+
+
+class MovedPurchase(OutputModel):
+    id: int
+    description: str
+    date: dt.date
+    amount_cents: int
+    from_month: Month
+    to_month: Month
+
+
+class InvoiceDatesPreview(OutputModel):
+    moved: list[MovedPurchase]
+
+
 class InvoiceSummary(OutputModel):
     month: Month
     closing_date: dt.date
-    due_date: dt.date
+    closing_source: DateSource
+    due_date: dt.date  # o dia em que o banco cobra
+    due_source: DateSource
+    can_edit_closing: bool
+    can_edit_due: bool
     total_cents: int
     status: InvoiceStatus
     paid_cents: int

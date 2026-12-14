@@ -5,6 +5,7 @@ from datetime import date
 from financeiro.domain.calendar import MIN_MONTH
 from financeiro.domain.enums import DateField, DateSource, DueShift
 from financeiro.models import CardRulePeriod, CreditCard, InvoiceDate
+from financeiro.services.invoice_dates import relearn
 from tests.conftest import TODAY
 from tests.factories import create_card, create_category, create_transaction
 
@@ -107,3 +108,137 @@ def test_summary_survives_a_month_without_an_invoice_due(client, db, user):
     )
     db.commit()
     assert client.get("/api/summary/month", params={"month": "2027-02"}).status_code == 200
+
+
+def put_dates(client, card: dict, **body):
+    return client.put(f"/api/cards/{card['id']}/invoice-dates", json=body)
+
+
+def get_invoice(client, card: dict, month: str) -> dict:
+    return client.get(f"/api/cards/{card['id']}/invoice", params={"month": month}).json()
+
+
+def card_purchase(client, card: dict, category: dict, day: str, cents: int, **extra) -> dict:
+    return create_transaction(
+        client,
+        category["id"],
+        date=day,
+        amount_cents=cents,
+        payment_method="credit_card",
+        card_id=card["id"],
+        **extra,
+    )
+
+
+def test_typed_dates_replace_the_prediction_of_the_open_invoice(client):
+    card = create_card(client, closing_day=10, due_day=17)
+    response = put_dates(
+        client, card, invoice_month="2026-11", closing_date="2026-11-09", due_date="2026-11-16"
+    )
+    invoice = response.json()["current_invoice"]
+    assert (invoice["closing_date"], invoice["closing_source"]) == ("2026-11-09", "typed")
+    assert (invoice["due_date"], invoice["due_source"]) == ("2026-11-16", "typed")
+
+
+def test_confirming_the_prediction_keeps_the_dates(client):
+    card = create_card(client, closing_day=10, due_day=17)
+    response = put_dates(
+        client, card, invoice_month="2026-11", closing_date="2026-11-10", due_date="2026-11-17"
+    )
+    invoice = response.json()["current_invoice"]
+    assert (invoice["closing_date"], invoice["due_date"], invoice["due_source"]) == (
+        "2026-11-10",
+        "2026-11-17",
+        "typed",
+    )
+    assert get_invoice(client, card, "2026-12")["due_date"] == "2026-12-17"
+
+
+def test_a_typed_date_more_than_ten_days_away_is_refused(client):
+    card = create_card(client, closing_day=10, due_day=17)
+    far = put_dates(client, card, invoice_month="2026-11", due_date="2026-11-28")
+    assert far.status_code == 422
+    assert "mais de 10 dias da prevista (17/11/2026)" in str(far.json())
+    assert put_dates(client, card, invoice_month="2026-11", due_date="2026-11-27").status_code == 200
+
+
+def test_only_the_due_date_of_a_closed_invoice_can_change(client):
+    card = create_card(client, closing_day=25, due_day=5)  # outubro fechou em 25/10 e vence em 05/11
+    assert put_dates(client, card, invoice_month="2026-10", due_date="2026-11-06").status_code == 200
+    assert put_dates(client, card, invoice_month="2026-10", closing_date="2026-10-24").status_code == 422
+    assert put_dates(client, card, invoice_month="2026-09", due_date="2026-10-06").status_code == 422
+
+
+def test_closing_must_come_before_the_due(client):
+    card = create_card(client, closing_day=10, due_day=17)
+    response = put_dates(client, card, invoice_month="2026-11", closing_date="2026-11-18")
+    assert response.status_code == 422
+    assert "antes do vencimento (17/11/2026)" in str(response.json())
+
+
+def test_a_due_before_the_closing_is_refused(client):
+    card = create_card(client, closing_day=10, due_day=17)
+    response = put_dates(client, card, invoice_month="2026-11", due_date="2026-11-09")
+    assert response.status_code == 422
+    assert "depois do fechamento (10/11/2026)" in str(response.json())
+
+
+def test_nothing_to_save_is_refused(client):
+    card = create_card(client, closing_day=10, due_day=17)
+    response = put_dates(client, card, invoice_month="2026-11")
+    assert response.status_code == 422
+    assert "Informe o fechamento ou o vencimento." in str(response.json())
+
+
+def test_closing_typed_before_today_closes_the_invoice_now(client):  # Review Focus 1
+    card = create_card(client, closing_day=28, due_day=5)  # aberta a de outubro, fecha 28/10
+    category = create_category(client)
+    moved = card_purchase(client, card, category, "2026-10-27", 5_000)
+    card_purchase(client, card, category, "2026-10-26", 3_000)
+    preview = client.post(
+        f"/api/cards/{card['id']}/invoice-dates/preview",
+        json={"invoice_month": "2026-10", "closing_date": "2026-10-27"},
+    ).json()
+    assert [item["id"] for item in preview["moved"]] == [moved["id"]]
+    current = put_dates(client, card, invoice_month="2026-10", closing_date="2026-10-27").json()
+    assert current["current_invoice"]["month"] == "2026-11"
+    october = get_invoice(client, card, "2026-10")
+    assert (october["status"], october["total_cents"], october["can_edit_due"]) == ("closed", 3_000, True)
+    assert october["can_edit_closing"] is False
+    assert payment_month(client, card, moved["id"]) == "2026-12"
+
+
+def test_preview_lists_moves_without_saving(client):
+    card = create_card(client, closing_day=28, due_day=5)
+    category = create_category(client)
+    card_purchase(client, card, category, "2026-10-25", 12_000, description="Mercado")
+    card_purchase(client, card, category, "2026-10-24", 1_000)
+    preview = client.post(
+        f"/api/cards/{card['id']}/invoice-dates/preview",
+        json={"invoice_month": "2026-10", "closing_date": "2026-10-25"},
+    ).json()
+    moved = [
+        (m["description"], m["date"], m["amount_cents"], m["from_month"], m["to_month"])
+        for m in preview["moved"]
+    ]
+    assert moved == [("Mercado", "2026-10-25", 12_000, "2026-10", "2026-11")]
+    assert client.get("/api/cards").json()[0]["current_invoice"]["closing_date"] == "2026-10-28"
+
+
+def test_a_learned_due_day_moves_the_next_invoices(client):
+    card = create_card(client, closing_day=5, due_day=10)  # aberta a de novembro, vence 10/11
+    put_dates(client, card, invoice_month="2026-11", due_date="2026-11-12")
+    assert get_invoice(client, card, "2026-12")["due_date"] == "2026-12-14"  # 12/12 é sábado
+
+
+def test_a_learned_rule_never_closes_the_open_invoice_early(db, client):  # Review Focus 3
+    card = create_card(client, closing_day=28, due_day=5)  # aberta a de outubro, fecha 28/10
+    row = db.get(CreditCard, card["id"])
+    for month in (7, 8, 9):
+        row.invoice_dates.append(
+            _typed(row, date(2026, month, 1), DateField.CLOSING, date(2026, month, 25), applied=False)
+        )
+    relearn(row, TODAY)
+    db.commit()
+    assert client.get("/api/cards").json()[0]["current_invoice"]["closing_date"] == "2026-10-28"
+    assert get_invoice(client, card, "2026-11")["closing_date"] == "2026-11-25"

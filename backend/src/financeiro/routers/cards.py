@@ -8,11 +8,19 @@ from financeiro.db import DbSession
 from financeiro.deps import get_today
 from financeiro.errors import conflict
 from financeiro.models import CardPayment, CreditCard, InvoiceImport, RecurringRule, Transaction
-from financeiro.schemas.cards import CardIn, CardOut, CardPaymentIn, InvoiceOut
+from financeiro.schemas.cards import (
+    CardIn,
+    CardOut,
+    CardPaymentIn,
+    InvoiceDatesIn,
+    InvoiceDatesPreview,
+    InvoiceOut,
+)
 from financeiro.schemas.common import ItemId, Month
 from financeiro.security import CurrentUser
 from financeiro.services.card_payments import delete_payment, record_manual_payment
 from financeiro.services.cards import card_out, invoice_detail
+from financeiro.services.invoice_dates import preview_moves, save_typed_dates
 from financeiro.services.lookup import count_references, ensure_unique_name, name_key
 from financeiro.services.ownership import get_owned_or_404, owned
 
@@ -84,6 +92,25 @@ def get_invoice(
     card = get_owned_or_404(session, CreditCard, item_id, user.id, NOT_FOUND)
     invoice_month = month or card.calendar.invoice_month_for(today)
     return invoice_detail(session, card, invoice_month, today)
+
+
+@router.put("/{item_id}/invoice-dates")
+def save_invoice_dates(
+    item_id: ItemId, body: InvoiceDatesIn, session: DbSession, user: CurrentUser, today: Today
+) -> CardOut:
+    """Confere ou corrige as datas da fatura aberta (ou o vencimento da fechada que ainda vai vencer)."""
+    card = get_owned_or_404(session, CreditCard, item_id, user.id, NOT_FOUND)
+    save_typed_dates(session, card, body, today)
+    return card_out(session, card, today)
+
+
+@router.post("/{item_id}/invoice-dates/preview")
+def preview_invoice_dates(
+    item_id: ItemId, body: InvoiceDatesIn, session: DbSession, user: CurrentUser, today: Today
+) -> InvoiceDatesPreview:
+    """As compras que mudariam de fatura com essas datas; nada é gravado."""
+    card = get_owned_or_404(session, CreditCard, item_id, user.id, NOT_FOUND)
+    return InvoiceDatesPreview(moved=preview_moves(session, card, body, today))
 
 
 @router.post("/{item_id}/payments", status_code=201)

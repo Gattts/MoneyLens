@@ -10,6 +10,7 @@ from financeiro.models import CreditCard, Transaction
 from financeiro.schemas.cards import CardOut, CardPaymentOut, InvoiceOut, InvoiceSummary
 from financeiro.schemas.transactions import TransactionOut
 from financeiro.services.card_payments import paid_by_month, payments_of, sum_purchases
+from financeiro.services.invoice_dates import can_edit
 
 type Paid = dict[date, tuple[int, date]]
 
@@ -61,10 +62,15 @@ def _summary(
     start, end = cal.period(invoice_month)
     total = sum_purchases(session, card.id, start, end)
     paid_cents, paid_on = paid.get(invoice_month, (0, None))
+    can_edit_closing, can_edit_due = can_edit(cal, invoice_month, today)
     return InvoiceSummary(
         month=invoice_month,
         closing_date=end,
+        closing_source=cal.closing_source(invoice_month),
         due_date=cal.charge_date(invoice_month),
+        due_source=cal.due_source(invoice_month),
+        can_edit_closing=can_edit_closing,
+        can_edit_due=can_edit_due,
         total_cents=total,
         status=cal.status(
             invoice_month,
