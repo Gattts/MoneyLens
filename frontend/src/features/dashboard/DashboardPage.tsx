@@ -33,6 +33,7 @@ import { useCards, useInvoice, useInvoiceImports, useLeftover, useMonthSummary, 
 import type { Card, DateSource, InvoiceSummary, MonthSummary, PendingOccurrence, Thermometer } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
+import { InvoiceDatesForm } from './InvoiceDatesForm'
 import { LeftoverCard } from './LeftoverCard'
 import { leftoverStat } from './leftover-labels'
 
@@ -282,6 +283,25 @@ function invoiceDates(invoice: InvoiceDates): string {
     : `Vence em ${due}`
 }
 
+type Checkable = Pick<InvoiceSummary, 'month' | 'can_edit_closing' | 'can_edit_due'>
+
+/** Só a fatura aberta e a fechada que ainda vai vencer têm datas para conferir (e não as da fatura importada). */
+const canCheck = (invoice: Checkable) => invoice.can_edit_closing || invoice.can_edit_due
+
+function CheckDatesButton({ invoice, onClick }: { invoice: Checkable; onClick: () => void }) {
+  return (
+    <Button
+      variant="link"
+      size="sm"
+      className="h-auto self-start p-0 text-xs"
+      aria-label={`Conferir datas da fatura de ${formatMonthLabel(invoice.month)}`}
+      onClick={onClick}
+    >
+      Conferir datas
+    </Button>
+  )
+}
+
 /** "Acertou a última fatura" ou "Acertou as 3 últimas faturas". */
 function hitsText(hits: number): string {
   return hits === 1 ? 'a última fatura' : `as ${hits} últimas faturas`
@@ -296,8 +316,10 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
   const isCurrent = month === currentMonth()
   const open = card.current_invoice
   const showOpen = isCurrent && invoice.data?.month !== open.month
+  const due = invoice.data && !invoice.isPlaceholderData ? invoice.data : undefined
+  const [checking, setChecking] = useState<InvoiceSummary | null>(null)
   return (
-    <div className="flex flex-col gap-2">
+    <div role="group" aria-label={card.name} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="font-medium">{card.name}</span>
         {noneDue ? (
@@ -322,13 +344,17 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
         tone="neutral"
         detail={invoice.data ? `${invoiceDates(invoice.data)} · ${available}` : available}
       />
+      {due && canCheck(due) && <CheckDatesButton invoice={due} onClick={() => setChecking(due)} />}
       {showOpen && (
-        <p className="text-xs text-muted-foreground">
-          Aberta agora: {formatCents(open.total_cents)}
-          {open.paid_cents > 0 && ` · antecipado ${formatCents(open.paid_cents)}`} · fecha{' '}
-          {sourced(formatDayMonth(open.closing_date), open.closing_source)} · vence{' '}
-          {sourced(formatDayMonth(open.due_date), open.due_source)}
-        </p>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <p className="text-xs text-muted-foreground">
+            Aberta agora: {formatCents(open.total_cents)}
+            {open.paid_cents > 0 && ` · antecipado ${formatCents(open.paid_cents)}`} · fecha{' '}
+            {sourced(formatDayMonth(open.closing_date), open.closing_source)} · vence{' '}
+            {sourced(formatDayMonth(open.due_date), open.due_source)}
+          </p>
+          {canCheck(open) && <CheckDatesButton invoice={open} onClick={() => setChecking(open)} />}
+        </div>
       )}
       {isCurrent && card.check_dates && (
         <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-wants">
@@ -341,6 +367,7 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
           O {card.name} agora {ruleText(card.rule)}. Acertou {hitsText(card.new_rule_hits)}.
         </p>
       )}
+      {checking && <InvoiceDatesForm card={card} invoice={checking} onDone={() => setChecking(null)} />}
     </div>
   )
 }

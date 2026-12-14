@@ -275,6 +275,41 @@ describe('DashboardPage, card de cartões', () => {
     expect(within(section).queryByText('R$ 999,00')).not.toBeInTheDocument()
   })
 
+  it('Conferir datas abre o formulário da fatura que vence no mês', async () => {
+    const open: Invoice = { ...AUGUST_DUE, status: 'open', can_edit_closing: true, can_edit_due: true }
+    vi.mocked(api.cards.invoice).mockResolvedValue(open)
+    const user = userEvent.setup()
+    renderAt('/?mes=2026-08')
+    const section = await cardsSection()
+    await user.click(await within(section).findByRole('button', { name: /^Conferir datas/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Conferir datas' })
+    expect(within(dialog).getByLabelText('Vencimento')).toHaveValue('2026-08-12')
+    expect(within(dialog).getByLabelText('Melhor dia de compra (fechamento)')).toHaveValue('2026-08-05')
+  })
+
+  it('a fatura aberta agora também tem Conferir datas', async () => {
+    const month = currentMonth()
+    const open = { ...CARD.current_invoice, month, closing_date: `${month}-29`, due_date: `${addMonths(month, 1)}-05` }
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, current_invoice: open }])
+    vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, month: addMonths(month, -1) })
+    const user = userEvent.setup()
+    renderAt(`/?mes=${month}`)
+    const section = await cardsSection()
+    await within(section).findByText(/Aberta agora/)
+    const buttons = within(section).getAllByRole('button', { name: /^Conferir datas/ })
+    expect(buttons).toHaveLength(1)
+    await user.click(buttons[0])
+    const dialog = await screen.findByRole('dialog', { name: 'Conferir datas' })
+    expect(within(dialog).getByLabelText('Vencimento')).toHaveValue(`${addMonths(month, 1)}-05`)
+  })
+
+  it('sem data para conferir, sem o botão', async () => {
+    renderAt('/?mes=2026-08')
+    const section = await cardsSection()
+    expect(await within(section).findByText('R$ 456,78')).toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: /Conferir datas/ })).not.toBeInTheDocument()
+  })
+
   it('o limite usado continua sendo o de hoje', async () => {
     renderAt('/?mes=2026-08')
     const section = await cardsSection()

@@ -336,8 +336,9 @@ separar o realizado do previsto e calcular o limite usado.
     apaga o registro;
   - **pelo extrato:** o "Pagamento de fatura" (no PicPay, "Fatura PicPay Card") ou um Pix com o valor exato do que
     falta numa fatura perto do vencimento fica fora da importação como sugestão; "Registrar pagamento" confirma e "Não
-    é pagamento" devolve a linha ao fluxo normal. Sem sugestão, "Fatura paga" oferece, pelo fechamento do cartão
-    escolhido, a fatura aberta na data da linha e as duas anteriores; vem marcada a última fechada.
+    é pagamento" devolve a linha ao fluxo normal. Sem sugestão, "Fatura paga" oferece, pelas datas do cartão
+    escolhido (veja [Datas das faturas](#datas-das-faturas)), a fatura aberta na data da linha e as duas anteriores;
+    vem marcada a última fechada.
 - **Sem registro em dobro:** um pagamento feito à mão não se repete pelo extrato nem pela fatura do cartão (mesmo
   valor, data a até 3 dias). No extrato, a linha aparece como "Já registrado à mão", e registrá-la na mesma fatura é
   recusado. Quando o pagamento à mão ficou com um Pix de outro extrato, lido antes, a linha "Pagamento de fatura"
@@ -346,6 +347,29 @@ separar o realizado do previsto e calcular o limite usado.
   extrato. O pagamento que veio pela fatura do cartão (mesmo cartão e valor, data a até 3 dias) também não se registra
   de novo pelo extrato.
 
+## Datas das faturas
+
+Cada fatura tem um fechamento e um vencimento, e o Painel mostra de onde vem cada data: **(fatura importada)**, quando
+veio do PDF; **(conferido)**, quando você conferiu no app do banco; ou **(previsto)**, pela regra do cartão.
+
+- **Conferir datas:** no card Cartões do Painel, na fatura aberta e na fechada que ainda vai vencer. "Está certo"
+  confirma as datas mostradas; "Salvar" grava as que o app do banco mostra. Mudar o vencimento leva o fechamento junto
+  (na mesma distância), até você mexer no fechamento. Se o fechamento novo trocar compras de fatura, a lista aparece
+  antes, com "Salvar mesmo assim". Uma data a mais de 10 dias da prevista é recusada (deve ser de outra fatura), e a
+  que veio da fatura importada só muda desfazendo a importação. Num fim de semana ou feriado, o app conta o dia útil
+  seguinte.
+- **Aprendizado:** as datas conferidas e as impressas nas faturas importadas (o vencimento e, no Nubank, também o
+  fechamento: o dia seguinte ao fim do "Período vigente") ensinam a regra de cada cartão. Regras candidatas (fechamento
+  em dia fixo ou alguns dias antes do vencimento; vencimento no dia útil seguinte ou no anterior) competem nas últimas 6
+  faturas conferidas, e ganha a que mais acerta; no empate, a do cadastro. Quando o app aprende outra regra, o Painel
+  avisa ("O Inter agora fecha dia 6 e vence dia 13 (ou no dia útil seguinte). Acertou as 3 últimas faturas.") e o
+  cadastro do cartão a mostra.
+- **Faturas fechadas ficam como estão:** uma regra aprendida, um dia novo no cadastro ou uma data conferida valem da
+  fatura aberta em diante (se o fechamento novo já passou, da seguinte). Compras de faturas que já fecharam não mudam
+  de fatura nem de mês.
+- **Lembrete:** "Confira as datas no app do banco" aparece enquanto a fatura aberta só tem datas previstas e a regra
+  ainda não acertou as 3 últimas faturas conferidas.
+
 ## Mês de pagamento
 
 O Painel, o Balanço anual, os Tetos e a Previsão contam cada despesa no **mês em que o dinheiro sai da conta**:
@@ -353,7 +377,7 @@ O Painel, o Balanço anual, os Tetos e a Previsão contam cada despesa no **mês
 - **Cartão de crédito:** o mês em que vence a fatura da compra (o fechamento define a fatura; o vencimento, o mês).
   Uma compra de 10/11 num cartão que fecha no dia 29 e vence no dia 5 conta em dezembro. Compra no próprio dia do
   fechamento já vai para a fatura seguinte. No Nubank, esse dia é o que a fatura chama de "Fechamento" (o dia seguinte
-  ao fim do "Período vigente"). Vale o dia de vencimento do cartão: se ele cair num fim de semana no fim
+  ao fim do "Período vigente"). Vale o dia de vencimento da regra do cartão: se ele cair num fim de semana no fim
   do mês e o banco só cobrar no dia útil seguinte, já no outro mês, a compra continua no mês do vencimento.
 - **Pix, débito, dinheiro, boleto e transferência:** o mês da data. Receitas sempre ficam no mês da data.
 - **Parcelas e fixas no cartão:** cada parcela cai na fatura dela; a fixa no cartão entra no mês da fatura onde vai
