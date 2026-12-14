@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from financeiro.domain.business_days import easter, is_business_day, next_business_day
+from financeiro.domain.business_days import easter, is_business_day, next_business_day, previous_business_day
 
 
 @pytest.mark.parametrize(
@@ -36,3 +36,9 @@ def test_next_business_day(day, expected):
 def test_black_consciousness_day_is_a_holiday_only_since_2024():
     assert is_business_day(date(2023, 11, 20))
     assert not is_business_day(date(2024, 11, 20))
+
+
+def test_previous_business_day_skips_weekends_and_holidays():
+    assert previous_business_day(date(2026, 11, 15)) == date(2026, 11, 13)  # domingo e Proclamação
+    assert previous_business_day(date(2026, 10, 12)) == date(2026, 10, 9)  # Aparecida, segunda
+    assert previous_business_day(date(2026, 10, 14)) == date(2026, 10, 14)

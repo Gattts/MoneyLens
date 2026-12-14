@@ -124,3 +124,30 @@ class NoticeClosing(StrEnum):
     RESOLVED = "resolved"
     EXPIRED = "expired"
     DISMISSED = "dismissed"
+
+
+class DueShift(StrEnum):
+    """Para onde o banco leva um vencimento que cai num fim de semana ou feriado."""
+
+    NEXT = "next"
+    PREVIOUS = "previous"
+
+
+class GapFrom(StrEnum):
+    """De que vencimento conta a regra "fecha N dias antes": a data da cobrança ou o dia do contrato."""
+
+    CHARGE = "charge"
+    CONTRACT = "contract"
+
+
+class DateSource(StrEnum):
+    """De onde veio a data da fatura: impressa no PDF, digitada no Painel ou prevista pela regra."""
+
+    PRINTED = "printed"
+    TYPED = "typed"
+    PREDICTED = "predicted"
+
+
+class DateField(StrEnum):
+    CLOSING = "closing"
+    DUE = "due"

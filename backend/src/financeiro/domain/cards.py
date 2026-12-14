@@ -63,16 +63,32 @@ def invoice_status(
     paid_cents: int,
     tracked_since: date,
 ) -> InvoiceStatus:
-    """Situação da fatura pelos pagamentos registrados.
+    """Situação da fatura pelos pagamentos registrados (veja `status_on`)."""
+    start, end = invoice_period(invoice_month, closing_day)
+    due = effective_due_date(invoice_month, closing_day, due_day)
+    return status_on(
+        start, end, due, today, total_cents=total_cents, paid_cents=paid_cents, tracked_since=tracked_since
+    )
+
+
+def status_on(
+    start: date,
+    end: date,
+    due: date,
+    today: date,
+    *,
+    total_cents: int,
+    paid_cents: int,
+    tracked_since: date,
+) -> InvoiceStatus:
+    """Situação da fatura de período [start, end) cobrada em `due`, pelos pagamentos registrados.
 
     O que venceu antes do marco do cartão (`tracked_since`) conta como pago: o app não registrava pagamentos.
     """
-    start, end = invoice_period(invoice_month, closing_day)
     if today < start:
         return InvoiceStatus.FUTURE
     if today < end:
         return InvoiceStatus.OPEN
-    due = effective_due_date(invoice_month, closing_day, due_day)
     if due < tracked_since:
         return InvoiceStatus.PAID_BEFORE_TRACKING
     if paid_cents >= total_cents:

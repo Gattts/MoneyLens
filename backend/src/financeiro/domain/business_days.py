@@ -49,3 +49,10 @@ def next_business_day(day: date) -> date:
     while not is_business_day(day):
         day += timedelta(days=1)
     return day
+
+
+def previous_business_day(day: date) -> date:
+    """O próprio dia, se for útil; senão, o último dia útil antes dele."""
+    while not is_business_day(day):
+        day -= timedelta(days=1)
+    return day
