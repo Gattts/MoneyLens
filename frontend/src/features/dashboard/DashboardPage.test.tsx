@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import type { Card, Invoice, MonthSummary, Transaction } from '@/lib/types'
 
 import { forecast } from '../forecast/test-data'
@@ -58,10 +58,18 @@ const CARD: Card = {
   has_invoice_password: false,
   used_cents: 120_000,
   available_cents: 380_000,
+  check_dates: false,
+  rule: { due_day: 12, due_offset: 0, due_shift: 'next', closing_day: 5, closing_gap: null, gap_from: null },
+  rule_learned: false,
+  new_rule_hits: null,
   current_invoice: {
     month: '2026-10',
     closing_date: '2026-10-05',
+    closing_source: 'predicted',
     due_date: '2026-10-12',
+    due_source: 'predicted',
+    can_edit_closing: true,
+    can_edit_due: true,
     total_cents: 99_900,
     status: 'open',
     paid_cents: 0,
@@ -74,7 +82,11 @@ const AUGUST_DUE: Invoice = {
   card_id: 7,
   month: '2026-08',
   closing_date: '2026-08-05',
+  closing_source: 'predicted',
   due_date: '2026-08-12',
+  due_source: 'printed',
+  can_edit_closing: false,
+  can_edit_due: false,
   period_start: '2026-07-05',
   period_end: '2026-08-04',
   total_cents: 45_678,
@@ -120,14 +132,71 @@ describe('DashboardPage, card de cartões', () => {
     expect(await within(section).findByText('R$ 456,78')).toBeInTheDocument()
     expect(within(section).getByText('Paga em 10/08')).toBeInTheDocument()
     expect(within(section).getByText(/Vence em 12\/08\/2026/)).toBeInTheDocument()
-    expect(api.cards.invoice).toHaveBeenCalledWith(7, '2026-08')
   })
 
-  it('cartão que vence depois do mês do fechamento (fecha 29, vence 5) mostra a fatura que fechou no mês anterior', async () => {
-    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, closing_day: 29, due_day: 5 }])
+  it('pede ao backend a fatura que vence no mês', async () => {
     renderAt('/?mes=2026-08')
     await cardsSection()
-    await vi.waitFor(() => expect(api.cards.invoice).toHaveBeenCalledWith(7, '2026-07'))
+    await vi.waitFor(() => expect(api.cards.invoice).toHaveBeenCalledWith(7, { paidIn: '2026-08' }))
+  })
+
+  it('mostra de onde vem cada data', async () => {
+    const open: Invoice = {
+      ...AUGUST_DUE,
+      status: 'open',
+      paid_cents: 0,
+      remaining_cents: 45_678,
+      paid_on: null,
+      due_source: 'typed',
+    }
+    vi.mocked(api.cards.invoice).mockResolvedValue(open)
+    renderAt('/?mes=2026-08')
+    const section = await cardsSection()
+    expect(
+      await within(section).findByText(/^Fecha em 05\/08\/2026 \(previsto\) · vence em 12\/08\/2026 \(conferido\)/),
+    ).toBeInTheDocument()
+  })
+
+  it('lembra de conferir as datas no mês atual', async () => {
+    const month = currentMonth()
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, check_dates: true }])
+    vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, month })
+    renderAt(`/?mes=${month}`)
+    const section = await cardsSection()
+    expect(await within(section).findByText('Confira as datas no app do banco')).toBeInTheDocument()
+  })
+
+  it('anuncia a regra aprendida', async () => {
+    const month = currentMonth()
+    const rule = {
+      due_day: 13,
+      due_offset: 0,
+      due_shift: 'next',
+      closing_day: 6,
+      closing_gap: null,
+      gap_from: null,
+    } as const
+    vi.mocked(api.cards.list).mockResolvedValue([
+      { ...CARD, name: 'Inter', rule, rule_learned: true, new_rule_hits: 3 },
+    ])
+    vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, month })
+    renderAt(`/?mes=${month}`)
+    const section = await cardsSection()
+    expect(
+      await within(section).findByText(
+        'O Inter agora fecha dia 6 e vence dia 13 (ou no dia útil seguinte). Acertou as 3 últimas faturas.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('avisa quando nenhuma fatura vence no mês', async () => {
+    vi.mocked(api.cards.invoice).mockRejectedValue(
+      new ApiError(404, 'Nenhuma fatura deste cartão vence neste mês.', {}, 'not_found'),
+    )
+    renderAt('/?mes=2026-08')
+    const section = await cardsSection()
+    expect(await within(section).findByText('Nenhuma fatura deste cartão vence neste mês.')).toBeInTheDocument()
+    expect(within(section).queryByText(/Tentar de novo/)).not.toBeInTheDocument()
   })
 
   it('no mês atual, mostra também a fatura aberta quando ela é outra', async () => {
@@ -145,7 +214,7 @@ describe('DashboardPage, card de cartões', () => {
     const section = await cardsSection()
     const line = await within(section).findByText(/Aberta agora/)
     expect(plain(line.textContent)).toBe(
-      `Aberta agora: R$ 999,00 · fecha 29/${month.slice(5)} · vence 05/${addMonths(month, 1).slice(5)}`,
+      `Aberta agora: R$ 999,00 · fecha 29/${month.slice(5)} (previsto) · vence 05/${addMonths(month, 1).slice(5)} (previsto)`,
     )
   })
 
@@ -165,7 +234,7 @@ describe('DashboardPage, card de cartões', () => {
     renderAt(`/?mes=${month}`)
     const line = await within(await cardsSection()).findByText(/Aberta agora/)
     expect(plain(line.textContent)).toBe(
-      `Aberta agora: R$ 400,00 · antecipado R$ 400,00 · fecha 29/${month.slice(5)} · vence 05/${addMonths(month, 1).slice(5)}`,
+      `Aberta agora: R$ 400,00 · antecipado R$ 400,00 · fecha 29/${month.slice(5)} (previsto) · vence 05/${addMonths(month, 1).slice(5)} (previsto)`,
     )
   })
 
@@ -184,7 +253,11 @@ describe('DashboardPage, card de cartões', () => {
     vi.mocked(api.cards.invoice).mockResolvedValue(open)
     renderAt('/?mes=2026-08')
     const section = await cardsSection()
-    expect(await within(section).findByText(/^Fecha em 05\/08\/2026 · vence em 12\/08\/2026/)).toBeInTheDocument()
+    expect(
+      await within(section).findByText(
+        /^Fecha em 05\/08\/2026 \(previsto\) · vence em 12\/08\/2026 \(fatura importada\)/,
+      ),
+    ).toBeInTheDocument()
   })
 
   it('fatura paga mostra só o vencimento', async () => {

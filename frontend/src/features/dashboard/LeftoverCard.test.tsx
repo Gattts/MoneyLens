@@ -40,7 +40,11 @@ const NOVEMBER: Invoice = {
   card_id: 2,
   month: '2026-11',
   closing_date: '2026-11-26',
+  closing_source: 'predicted',
   due_date: '2026-12-07',
+  due_source: 'predicted',
+  can_edit_closing: false,
+  can_edit_due: false,
   period_start: '2026-10-26',
   period_end: '2026-11-25',
   total_cents: 30_000,
@@ -147,7 +151,7 @@ describe('LeftoverCard', () => {
     const user = renderCard()
     expect(await screen.findByText('venceu em 12/11, sem pagamento registrado')).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: 'Marcar como paga' }))
-    expect(api.cards.invoice).toHaveBeenCalledWith(2, '2026-11')
+    expect(api.cards.invoice).toHaveBeenCalledWith(2, { month: '2026-11' })
   })
 
   it('só a fatura vencida oferece Marcar como paga', async () => {

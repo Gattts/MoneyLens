@@ -10,6 +10,8 @@ import { centsToInput, parseMoneyToCents } from '@/lib/money'
 import type { Card, CardInput } from '@/lib/types'
 import { integerText, moneyField } from '@/lib/validation'
 
+import { ruleText } from './rule-text'
+
 const day = integerText(1, 31, 'Use um dia de 1 a 31.')
 const schema = z.object({
   name: z.string().trim().min(1, 'Informe o nome do cartão.').max(60, 'Use no máximo 60 caracteres.'),
@@ -108,6 +110,9 @@ export function CardForm({ initial, onSubmit, onCancel }: CardFormProps) {
             />
           </FieldRow>
         </div>
+        {initial?.rule_learned && (
+          <p className="text-xs text-muted-foreground">O app aprendeu outra regra: {ruleText(initial.rule)}.</p>
+        )}
         <div className="flex flex-col gap-1">
           <label className="flex items-start gap-2 text-sm">
             <input

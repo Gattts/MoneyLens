@@ -44,7 +44,11 @@ const INVOICE = {
   card_id: 7,
   month: '2026-09',
   closing_date: '2026-09-20',
+  closing_source: 'predicted',
   due_date: '2026-09-30',
+  due_source: 'predicted',
+  can_edit_closing: false,
+  can_edit_due: false,
   period_start: '2026-08-20',
   period_end: '2026-09-19',
   total_cents: 7_880,
@@ -119,7 +123,7 @@ describe('ações dos avisos', () => {
     ])
     await user.click(await within(panel).findByRole('button', { name: 'Marcar como paga' }))
     expect(await screen.findByRole('dialog', { name: 'Fatura Inter' })).toBeInTheDocument()
-    expect(api.cards.invoice).toHaveBeenCalledWith(7, '2026-09')
+    expect(api.cards.invoice).toHaveBeenCalledWith(7, { month: '2026-09' })
   })
 
   it('sem o cartão, o aviso de fatura não mostra Marcar como paga', async () => {

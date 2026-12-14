@@ -4,11 +4,19 @@ import { useCallback } from 'react'
 import { api } from './api'
 import type { Me, TransactionFilters } from './types'
 
+/** Qual fatura: a que fecha em `month`, a que vence em `paidIn` ou, sem nenhum, a aberta. */
+export interface InvoiceWhich {
+  month?: string
+  paidIn?: string
+}
+
 export const keys = {
   me: ['me'] as const,
   categories: ['categories'] as const,
   cards: ['cards'] as const,
-  invoice: (cardId: number, month: string | undefined) => ['cards', cardId, 'invoice', month ?? 'atual'] as const,
+  invoice: (cardId: number, which: InvoiceWhich) =>
+    ['cards', cardId, 'invoice', which.paidIn ? `vence-${which.paidIn}` : (which.month ?? 'atual')] as const,
+  invoiceMonth: (cardId: number, day: string) => ['cards', cardId, 'invoice-month', day] as const,
   goals: ['goals'] as const,
   transactions: (filters: TransactionFilters) => ['transactions', filters] as const,
   recurring: ['recurring'] as const,
@@ -59,11 +67,19 @@ export const useNotices = () => useQuery({ queryKey: keys.notices, queryFn: api.
 export const useLeftover = (enabled = true) => useQuery({ queryKey: keys.leftover, queryFn: api.leftover.get, enabled })
 export const useForecastModels = () => useQuery({ queryKey: keys.forecastModels, queryFn: api.forecast.models })
 
-export const useInvoice = (cardId: number, month: string | undefined) =>
+export const useInvoice = (cardId: number, which: InvoiceWhich) =>
   useQuery({
-    queryKey: keys.invoice(cardId, month),
-    queryFn: () => api.cards.invoice(cardId, month),
+    queryKey: keys.invoice(cardId, which),
+    queryFn: () => api.cards.invoice(cardId, which),
     placeholderData: keepPreviousData,
+  })
+
+/** A fatura em que cai uma compra do dia; sem cartão, nada a perguntar. */
+export const useInvoiceMonth = (cardId: number | undefined, day: string) =>
+  useQuery({
+    queryKey: keys.invoiceMonth(cardId ?? 0, day),
+    queryFn: () => api.cards.invoiceMonth(cardId!, day),
+    enabled: cardId !== undefined,
   })
 
 export const useTransactions = (filters: TransactionFilters) =>

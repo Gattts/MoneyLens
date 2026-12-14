@@ -174,10 +174,73 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Get Invoice */
+    /**
+     * Get Invoice
+     * @description A fatura do mês em que fecha (`month`), a que vence no mês (`paid_in`) ou, sem nenhum, a aberta.
+     */
     get: operations['get_invoice_api_cards__item_id__invoice_get']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/cards/{item_id}/invoice-month': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Invoice Month
+     * @description A fatura em que cai uma compra do dia.
+     */
+    get: operations['get_invoice_month_api_cards__item_id__invoice_month_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/cards/{item_id}/invoice-dates': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Save Invoice Dates
+     * @description Confere ou corrige as datas da fatura aberta (ou o vencimento da fechada que ainda vai vencer).
+     */
+    put: operations['save_invoice_dates_api_cards__item_id__invoice_dates_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/cards/{item_id}/invoice-dates/preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Preview Invoice Dates
+     * @description As compras que mudariam de fatura com essas datas; nada é gravado.
+     */
+    post: operations['preview_invoice_dates_api_cards__item_id__invoice_dates_preview_post']
     delete?: never
     options?: never
     head?: never
@@ -1029,6 +1092,13 @@ export interface components {
       /** Available Cents */
       available_cents: number
       current_invoice: components['schemas']['InvoiceSummary']
+      /** Check Dates */
+      check_dates: boolean
+      rule: components['schemas']['CardRuleOut']
+      /** Rule Learned */
+      rule_learned: boolean
+      /** New Rule Hits */
+      new_rule_hits: number | null
     }
     /** CardPaymentIn */
     CardPaymentIn: {
@@ -1057,6 +1127,22 @@ export interface components {
       /** Amount Cents */
       amount_cents: number
       source: components['schemas']['PaymentSource']
+    }
+    /**
+     * CardRuleOut
+     * @description Como o cartão fecha e vence (veja `domain.calendar.CardRule`).
+     */
+    CardRuleOut: {
+      /** Due Day */
+      due_day: number
+      /** Due Offset */
+      due_offset: number
+      due_shift: components['schemas']['DueShift']
+      /** Closing Day */
+      closing_day: number | null
+      /** Closing Gap */
+      closing_gap: number | null
+      gap_from: components['schemas']['GapFrom'] | null
     }
     /** CategoryForecast */
     CategoryForecast: {
@@ -1150,6 +1236,12 @@ export interface components {
       date?: string | null
     }
     /**
+     * DateSource
+     * @description De onde veio a data da fatura: impressa no PDF, digitada no Painel ou prevista pela regra.
+     * @enum {string}
+     */
+    DateSource: 'printed' | 'typed' | 'predicted'
+    /**
      * DeferredOut
      * @description Compras no cartão feitas no mês que só são pagas num mês seguinte (por cartão e mês de pagamento).
      */
@@ -1168,6 +1260,12 @@ export interface components {
      * @enum {string}
      */
     DeleteScope: 'one' | 'installments'
+    /**
+     * DueShift
+     * @description Para onde o banco leva um vencimento que cai num fim de semana ou feriado.
+     * @enum {string}
+     */
+    DueShift: 'next' | 'previous'
     /** FirstNegativeOut */
     FirstNegativeOut: {
       /**
@@ -1238,6 +1336,12 @@ export interface components {
       /** P90 Cents */
       p90_cents: number
     }
+    /**
+     * GapFrom
+     * @description De que vencimento conta a regra "fecha N dias antes": a data da cobrança ou o dia do contrato.
+     * @enum {string}
+     */
+    GapFrom: 'charge' | 'contract'
     /** GoalIn */
     GoalIn: {
       /** Name */
@@ -1305,6 +1409,26 @@ export interface components {
       user: components['schemas']['UserOut']
       /** Code */
       code: string
+    }
+    /**
+     * InvoiceDatesIn
+     * @description Datas da fatura como o app do banco mostra; a que não vier fica como está.
+     */
+    InvoiceDatesIn: {
+      /**
+       * Invoice Month
+       * Format: date
+       */
+      invoice_month: string
+      /** Closing Date */
+      closing_date?: string | null
+      /** Due Date */
+      due_date?: string | null
+    }
+    /** InvoiceDatesPreview */
+    InvoiceDatesPreview: {
+      /** Moved */
+      moved: components['schemas']['MovedPurchase'][]
     }
     /** InvoiceImportDetailOut */
     InvoiceImportDetailOut: {
@@ -1434,6 +1558,11 @@ export interface components {
       payment_suggestion?: components['schemas']['PaymentSuggestionOut'] | null
       readonly kind: components['schemas']['Kind']
     }
+    /** InvoiceMonthOut */
+    InvoiceMonthOut: {
+      /** Month */
+      month: string
+    }
     /** InvoiceOut */
     InvoiceOut: {
       /** Month */
@@ -1443,11 +1572,17 @@ export interface components {
        * Format: date
        */
       closing_date: string
+      closing_source: components['schemas']['DateSource']
       /**
        * Due Date
        * Format: date
        */
       due_date: string
+      due_source: components['schemas']['DateSource']
+      /** Can Edit Closing */
+      can_edit_closing: boolean
+      /** Can Edit Due */
+      can_edit_due: boolean
       /** Total Cents */
       total_cents: number
       status: components['schemas']['InvoiceStatus']
@@ -1488,11 +1623,17 @@ export interface components {
        * Format: date
        */
       closing_date: string
+      closing_source: components['schemas']['DateSource']
       /**
        * Due Date
        * Format: date
        */
       due_date: string
+      due_source: components['schemas']['DateSource']
+      /** Can Edit Closing */
+      can_edit_closing: boolean
+      /** Can Edit Due */
+      can_edit_due: boolean
       /** Total Cents */
       total_cents: number
       status: components['schemas']['InvoiceStatus']
@@ -1692,6 +1833,24 @@ export interface components {
       pending: components['schemas']['PendingOut'][]
       /** Deferred */
       deferred: components['schemas']['DeferredOut'][]
+    }
+    /** MovedPurchase */
+    MovedPurchase: {
+      /** Id */
+      id: number
+      /** Description */
+      description: string
+      /**
+       * Date
+       * Format: date
+       */
+      date: string
+      /** Amount Cents */
+      amount_cents: number
+      /** From Month */
+      from_month: string
+      /** To Month */
+      to_month: string
     }
     /**
      * NoticeData
@@ -2526,6 +2685,7 @@ export interface operations {
     parameters: {
       query?: {
         month?: string | null
+        paid_in?: string | null
       }
       header?: never
       path: {
@@ -2542,6 +2702,109 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['InvoiceOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  get_invoice_month_api_cards__item_id__invoice_month_get: {
+    parameters: {
+      query: {
+        day: string
+      }
+      header?: never
+      path: {
+        item_id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvoiceMonthOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  save_invoice_dates_api_cards__item_id__invoice_dates_put: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InvoiceDatesIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CardOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  preview_invoice_dates_api_cards__item_id__invoice_dates_preview_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InvoiceDatesIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvoiceDatesPreview']
         }
       }
       /** @description Validation Error */

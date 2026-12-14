@@ -3,6 +3,7 @@ import type {
   RuleSource,
   SkipReason,
   Bucket,
+  DateSource,
   InvoiceStatus,
   PaymentSource,
   Kind,
@@ -45,6 +46,13 @@ export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   partially_paid: 'Paga em parte',
   overdue: 'Vencida, sem pagamento',
   paid_before_tracking: 'Paga (antes do registro)',
+}
+
+/** De onde vem uma data da fatura, mostrado ao lado dela. */
+export const DATE_SOURCE_LABELS: Record<DateSource, string> = {
+  printed: 'fatura importada',
+  typed: 'conferido',
+  predicted: 'previsto',
 }
 
 export const PAYMENT_SOURCE_LABELS: Record<PaymentSource, string> = {

@@ -92,7 +92,7 @@ export function InvoiceDialog({
   onClose: () => void
 }) {
   const [month, setMonth] = useState(initialMonth ?? card.current_invoice.month)
-  const invoice = useInvoice(card.id, month)
+  const invoice = useInvoice(card.id, { month })
 
   return (
     <FormDialog open onOpenChange={(open) => !open && onClose()} title={`Fatura ${card.name}`}>

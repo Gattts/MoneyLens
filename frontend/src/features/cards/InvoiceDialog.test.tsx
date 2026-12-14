@@ -32,7 +32,11 @@ function invoice(overrides: Partial<Invoice>): Invoice {
     card_id: 7,
     month: '2026-10',
     closing_date: '2026-10-20',
+    closing_source: 'predicted',
     due_date: '2026-10-30',
+    due_source: 'predicted',
+    can_edit_closing: false,
+    can_edit_due: false,
     period_start: '2026-09-20',
     period_end: '2026-10-19',
     total_cents: 12_345,
@@ -66,7 +70,7 @@ describe('InvoiceDialog, mês inicial', () => {
       </QueryClientProvider>,
     )
     expect(await screen.findByText('Fatura de setembro de 2026')).toBeInTheDocument()
-    expect(api.cards.invoice).toHaveBeenCalledWith(7, '2026-09')
+    expect(api.cards.invoice).toHaveBeenCalledWith(7, { month: '2026-09' })
   })
 })
 

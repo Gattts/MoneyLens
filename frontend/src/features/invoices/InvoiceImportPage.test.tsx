@@ -1,5 +1,7 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
@@ -17,9 +19,18 @@ vi.mock('@/lib/api', async (importOriginal) => {
     api: {
       ...original.api,
       invoiceLines: { update: vi.fn(), include: vi.fn(), ignore: vi.fn(), registerPayment: vi.fn() },
+      cards: { ...original.api.cards, invoiceMonth: vi.fn() },
     },
   }
 })
+
+function renderWithQueries(element: ReactElement) {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      {element}
+    </QueryClientProvider>,
+  )
+}
 
 const update = vi.mocked(api.invoiceLines.update)
 const include = vi.mocked(api.invoiceLines.include)
@@ -107,7 +118,7 @@ describe('SkippedSection', () => {
       line({ id: 7, status: 'skipped', skip_reason: 'duplicate', description: 'UBER *TRIP' }),
       line({ id: 8, status: 'skipped', skip_reason: 'payment', description: 'PAGAMENTO ON LINE' }),
     ]
-    render(<SkippedSection lines={lines} onChanged={onChanged} />)
+    renderWithQueries(<SkippedSection lines={lines} onChanged={onChanged} />)
     await user.click(screen.getByText('Fora da importação (2)'))
     expect(screen.getByText('Pagamento da fatura')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Importar mesmo assim' })).toHaveLength(1)
@@ -126,7 +137,7 @@ describe('SkippedSection no extrato', () => {
       line({ id: 8, status: 'skipped', skip_reason: 'already_imported', description: 'PADARIA' }),
       line({ id: 9, status: 'skipped', skip_reason: 'duplicate', description: 'EMPRESA X', duplicate_of: 'Salário' }),
     ]
-    render(<SkippedSection lines={lines} onChanged={vi.fn()} />)
+    renderWithQueries(<SkippedSection lines={lines} onChanged={vi.fn()} />)
     await user.click(screen.getByText('Fora da importação (3)'))
     expect(screen.getByText('Já importada em outro extrato')).toBeInTheDocument()
     expect(screen.getByText('Parece a fixa Salário: confirme a fixa no Painel.')).toBeInTheDocument()
@@ -151,6 +162,11 @@ describe('SkippedSection, pagamento de fatura', () => {
   const CARDS = [{ id: 3, name: 'Inter', archived: false, closing_day: 20 }] as Card[]
   const suggestion = { card_id: 3, card_name: 'Inter', invoice_month: '2026-10', due_date: '2026-11-07' }
 
+  // Em 05/11, a fatura aberta do Inter (fecha dia 20) é a de novembro; quem diz é o backend.
+  beforeEach(() => {
+    vi.mocked(api.cards.invoiceMonth).mockReset().mockResolvedValue({ month: '2026-11' })
+  })
+
   it('com sugestão: registra o pagamento na fatura sugerida ou devolve a linha', async () => {
     registerPayment.mockReset().mockResolvedValue(detail({}))
     include.mockReset().mockResolvedValue(detail({}))
@@ -164,7 +180,7 @@ describe('SkippedSection, pagamento de fatura', () => {
         payment_suggestion: suggestion,
       }),
     ]
-    render(<SkippedSection lines={lines} cards={CARDS} onChanged={vi.fn()} />)
+    renderWithQueries(<SkippedSection lines={lines} cards={CARDS} onChanged={vi.fn()} />)
     await user.click(screen.getByText('Fora da importação (1)'))
     expect(screen.getByText('Parece o pagamento da fatura Inter (venc. 07/11)')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Registrar pagamento' }))
@@ -177,10 +193,11 @@ describe('SkippedSection, pagamento de fatura', () => {
     registerPayment.mockReset().mockResolvedValue(detail({}))
     const user = userEvent.setup()
     const lines = [line({ id: 5, status: 'skipped', skip_reason: 'card_payment', date: '2026-11-05' })]
-    render(<SkippedSection lines={lines} cards={CARDS} onChanged={vi.fn()} />)
+    renderWithQueries(<SkippedSection lines={lines} cards={CARDS} onChanged={vi.fn()} />)
     await user.click(screen.getByText('Fora da importação (1)'))
     expect(screen.getByRole('button', { name: 'Registrar pagamento' })).toBeDisabled()
     await user.selectOptions(screen.getByLabelText('Cartão do pagamento'), '3')
+    await screen.findByRole('option', { name: /novembro/i })
     await user.selectOptions(screen.getByLabelText('Fatura paga'), '2026-10')
     await user.click(screen.getByRole('button', { name: 'Registrar pagamento' }))
     expect(registerPayment).toHaveBeenCalledWith(5, { card_id: 3, invoice_month: '2026-10' })
@@ -192,7 +209,7 @@ describe('SkippedSection, pagamento de fatura', () => {
       line({ id: 6, status: 'skipped', skip_reason: 'card_payment', payment_id: 9 }),
       line({ id: 7, status: 'skipped', skip_reason: 'payment', payment_id: 10 }),
     ]
-    render(<SkippedSection lines={lines} cards={CARDS} onChanged={vi.fn()} />)
+    renderWithQueries(<SkippedSection lines={lines} cards={CARDS} onChanged={vi.fn()} />)
     await user.click(screen.getByText('Fora da importação (2)'))
     expect(screen.getByText('Pagamento de fatura (registrado)')).toBeInTheDocument()
     expect(screen.getByText('Pagamento da fatura anterior (registrado)')).toBeInTheDocument()
@@ -205,7 +222,7 @@ describe('SkippedSection, pagamento de fatura', () => {
       line({ id: 8, status: 'skipped', skip_reason: 'card_payment', manual_payment: true }),
       line({ id: 9, status: 'skipped', skip_reason: 'duplicate', manual_payment: true }),
     ]
-    render(<SkippedSection lines={lines} cards={CARDS} onChanged={vi.fn()} />)
+    renderWithQueries(<SkippedSection lines={lines} cards={CARDS} onChanged={vi.fn()} />)
     await user.click(screen.getByText('Fora da importação (2)'))
     expect(screen.getAllByText('Já registrado à mão')).toHaveLength(2)
   })
@@ -213,7 +230,7 @@ describe('SkippedSection, pagamento de fatura', () => {
   it('linha que a fatura do cartão já registrou aparece assim e só oferece É outro pagamento', async () => {
     const user = userEvent.setup()
     const lines = [line({ id: 8, status: 'skipped', skip_reason: 'card_payment', invoice_payment: true })]
-    render(<SkippedSection lines={lines} cards={CARDS} onChanged={vi.fn()} />)
+    renderWithQueries(<SkippedSection lines={lines} cards={CARDS} onChanged={vi.fn()} />)
     await user.click(screen.getByText('Fora da importação (1)'))
     expect(screen.getByText('Já registrado pela fatura do cartão')).toBeInTheDocument()
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['É outro pagamento'])

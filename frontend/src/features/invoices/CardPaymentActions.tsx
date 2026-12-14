@@ -5,13 +5,13 @@ import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { api } from '@/lib/api'
-import { addMonths, formatMonthLabel, invoiceMonthFor } from '@/lib/dates'
+import { addMonths, formatMonthLabel } from '@/lib/dates'
+import { useInvoiceMonth } from '@/lib/queries'
 import type { Card, InvoiceLine } from '@/lib/types'
 
-/** A fatura aberta na data da linha e as duas anteriores, pelo fechamento do cartão; a última fechada vem marcada. */
-function invoiceOptions(line: InvoiceLine, card: Card | undefined): { months: string[]; lastClosed: string } {
-  if (!card) return { months: [], lastClosed: '' }
-  const open = invoiceMonthFor(line.date, card.closing_day)
+/** A fatura aberta na data da linha (pela regra do cartão) e as duas anteriores; a última fechada vem marcada. */
+function invoiceOptions(open: string | undefined): { months: string[]; lastClosed: string } {
+  if (!open) return { months: [], lastClosed: '' }
   return { months: [addMonths(open, -2), addMonths(open, -1), open], lastClosed: addMonths(open, -1) }
 }
 
@@ -31,7 +31,8 @@ export function CardPaymentActions({
   const [chosenMonth, setChosenMonth] = useState('')
   const acting = useSingleFlight()
   const card = cards.find((item) => String(item.id) === cardId)
-  const { months, lastClosed } = invoiceOptions(line, card)
+  const openMonth = useInvoiceMonth(card?.id, line.date)
+  const { months, lastClosed } = invoiceOptions(card ? openMonth.data?.month : undefined)
   const month = months.includes(chosenMonth) ? chosenMonth : lastClosed
 
   function act(request: () => Promise<unknown>) {

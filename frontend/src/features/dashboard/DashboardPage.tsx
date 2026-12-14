@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { CheckIcon, PlusIcon } from 'lucide-react'
+import { AlertTriangleIcon, CheckIcon, PlusIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -10,13 +10,14 @@ import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { invoiceStatusText } from '@/features/cards/invoice-status'
+import { ruleText } from '@/features/cards/rule-text'
 import { ForecastCard } from '@/features/forecast/ForecastCard'
 import { AlertBanner } from '@/features/limits/AlertBanner'
 import { LimitsCard } from '@/features/limits/LimitsCard'
 import { ConfirmFixa } from '@/features/recurring/ConfirmFixa'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 import { useMonthParam } from '@/hooks/usePeriodParams'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import {
   addMonths,
   currentMonth,
@@ -26,10 +27,10 @@ import {
   formatMonthShort,
   monthOf,
 } from '@/lib/dates'
-import { BUCKET_LABELS, THERMOMETER_LABELS } from '@/lib/labels'
+import { BUCKET_LABELS, DATE_SOURCE_LABELS, THERMOMETER_LABELS } from '@/lib/labels'
 import { formatCents } from '@/lib/money'
 import { useCards, useInvoice, useInvoiceImports, useLeftover, useMonthSummary, useRefreshData } from '@/lib/queries'
-import type { Card, MonthSummary, PendingOccurrence, Thermometer } from '@/lib/types'
+import type { Card, DateSource, InvoiceSummary, MonthSummary, PendingOccurrence, Thermometer } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { LeftoverCard } from './LeftoverCard'
@@ -264,31 +265,44 @@ function CardsSection({ month }: { month: string }) {
   )
 }
 
-/** A fatura que vence no mês: a que fecha nele, se o vencimento vem depois do fechamento; senão, a que fechou no anterior. */
-function dueInvoiceMonth(month: string, closingDay: number, dueDay: number): string {
-  return dueDay > closingDay ? month : addMonths(month, -1)
+const NO_INVOICE_DUE = 'Nenhuma fatura deste cartão vence neste mês.'
+
+/** A data com a origem ao lado: "05/01/2027 (previsto)". */
+function sourced(text: string, source: DateSource): string {
+  return `${text} (${DATE_SOURCE_LABELS[source]})`
 }
 
+type InvoiceDates = Pick<InvoiceSummary, 'status' | 'closing_date' | 'closing_source' | 'due_date' | 'due_source'>
+
 /** Fatura aberta ainda pode receber compras: mostra quando fecha, além de quando vence. */
-function invoiceDates(invoice: { status: string; closing_date: string; due_date: string }): string {
-  const due = formatDate(invoice.due_date)
+function invoiceDates(invoice: InvoiceDates): string {
+  const due = sourced(formatDate(invoice.due_date), invoice.due_source)
   return invoice.status === 'open'
-    ? `Fecha em ${formatDate(invoice.closing_date)} · vence em ${due}`
+    ? `Fecha em ${sourced(formatDate(invoice.closing_date), invoice.closing_source)} · vence em ${due}`
     : `Vence em ${due}`
 }
 
+/** "Acertou a última fatura" ou "Acertou as 3 últimas faturas". */
+function hitsText(hits: number): string {
+  return hits === 1 ? 'a última fatura' : `as ${hits} últimas faturas`
+}
+
 function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
-  const dueMonth = dueInvoiceMonth(month, card.closing_day, card.due_day)
-  const invoice = useInvoice(card.id, dueMonth)
+  // O backend sabe qual fatura vence no mês: a regra do cartão pode ter mudado no caminho.
+  const invoice = useInvoice(card.id, { paidIn: month })
   const available = `disponível ${formatCents(card.available_cents)}`
+  const noneDue = invoice.error instanceof ApiError && invoice.error.status === 404
   // No mês atual, a fatura aberta agora (a da tela Cartões) aparece embaixo quando não é a que vence no mês.
+  const isCurrent = month === currentMonth()
   const open = card.current_invoice
-  const showOpen = month === currentMonth() && open.month !== dueMonth
+  const showOpen = isCurrent && invoice.data?.month !== open.month
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="font-medium">{card.name}</span>
-        {invoice.isError ? (
+        {noneDue ? (
+          <span className="text-muted-foreground">{NO_INVOICE_DUE}</span>
+        ) : invoice.isError ? (
           <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void invoice.refetch()}>
             Fatura indisponível. Tentar de novo
           </Button>
@@ -312,7 +326,19 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
         <p className="text-xs text-muted-foreground">
           Aberta agora: {formatCents(open.total_cents)}
           {open.paid_cents > 0 && ` · antecipado ${formatCents(open.paid_cents)}`} · fecha{' '}
-          {formatDayMonth(open.closing_date)} · vence {formatDayMonth(open.due_date)}
+          {sourced(formatDayMonth(open.closing_date), open.closing_source)} · vence{' '}
+          {sourced(formatDayMonth(open.due_date), open.due_source)}
+        </p>
+      )}
+      {isCurrent && card.check_dates && (
+        <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-wants">
+          <AlertTriangleIcon className="size-3.5" aria-hidden />
+          Confira as datas no app do banco
+        </p>
+      )}
+      {isCurrent && card.new_rule_hits !== null && (
+        <p className="text-xs text-muted-foreground">
+          O {card.name} agora {ruleText(card.rule)}. Acertou {hitsText(card.new_rule_hits)}.
         </p>
       )}
     </div>

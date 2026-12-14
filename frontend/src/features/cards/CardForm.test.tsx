@@ -67,4 +67,28 @@ describe('CardForm', () => {
         'banco não conta como seu.',
     )
   })
+
+  it('mostra a regra aprendida quando ela é outra', () => {
+    const card = {
+      id: 3,
+      name: 'Inter',
+      limit_cents: 0,
+      closing_day: 5,
+      due_day: 12,
+      archived: false,
+      paid_by_other: false,
+      rule: { due_day: 13, due_offset: 0, due_shift: 'next', closing_day: 6, closing_gap: null, gap_from: null },
+      rule_learned: true,
+    } as Card
+    render(<CardForm initial={card} onSubmit={vi.fn()} onCancel={vi.fn()} />)
+    expect(
+      screen.getByText('O app aprendeu outra regra: fecha dia 6 e vence dia 13 (ou no dia útil seguinte).'),
+    ).toBeInTheDocument()
+  })
+
+  it('sem regra aprendida, não fala de regra', () => {
+    const card = { id: 3, name: 'Inter', limit_cents: 0, closing_day: 5, due_day: 12, rule_learned: false } as Card
+    render(<CardForm initial={card} onSubmit={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.queryByText(/aprendeu/)).not.toBeInTheDocument()
+  })
 })

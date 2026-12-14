@@ -32,17 +32,6 @@ export function addDays(iso: string, days: number): string {
   return `${moved.getUTCFullYear()}-${pad(moved.getUTCMonth() + 1)}-${pad(moved.getUTCDate())}`
 }
 
-/**
- * A fatura (pelo mês em que fecha) de uma data: do dia do fechamento em diante, a seguinte. O fechamento fica
- * limitado ao fim do mês (dia 31 fecha em 28 em fevereiro), como no backend.
- */
-export function invoiceMonthFor(isoDate: string, closingDay: number): string {
-  const month = monthOf(isoDate)
-  const [year, monthNumber] = month.split('-').map(Number)
-  const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
-  return Number(isoDate.slice(8, 10)) < Math.min(closingDay, lastDay) ? month : addMonths(month, 1)
-}
-
 export function formatDate(iso: string): string {
   const [year, month, day] = iso.split('-')
   return `${day}/${month}/${year}`

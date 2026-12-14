@@ -24,7 +24,10 @@ import type {
   GoalInput,
   Invite,
   Invoice,
+  InvoiceDatesInput,
+  InvoiceDatesPreview,
   InvoiceImportDetail,
+  InvoiceMonth,
   InvoiceImportList,
   LinePaymentInput,
   LineUpdate,
@@ -147,7 +150,14 @@ export const api = {
     create: (body: CardInput) => post<Card>('/cards', body),
     update: (id: number, body: CardInput) => put<Card>(`/cards/${id}`, body),
     remove: (id: number) => remove(`/cards/${id}`),
-    invoice: (id: number, month?: string) => get<Invoice>(`/cards/${id}/invoice`, { month }),
+    /** A fatura do mês em que fecha (`month`), a que vence no mês (`paidIn`) ou, sem nenhum, a aberta. */
+    invoice: (id: number, which: { month?: string; paidIn?: string } = {}) =>
+      get<Invoice>(`/cards/${id}/invoice`, { month: which.month, paid_in: which.paidIn }),
+    /** A fatura em que cai uma compra do dia (o backend conhece a regra do cartão). */
+    invoiceMonth: (id: number, day: string) => get<InvoiceMonth>(`/cards/${id}/invoice-month`, { day }),
+    saveDates: (id: number, body: InvoiceDatesInput) => put<Card>(`/cards/${id}/invoice-dates`, body),
+    previewDates: (id: number, body: InvoiceDatesInput) =>
+      post<InvoiceDatesPreview>(`/cards/${id}/invoice-dates/preview`, body),
     forgetInvoicePassword: (id: number) => remove(`/cards/${id}/invoice-password`),
     pay: (id: number, body: CardPaymentInput) => post<Invoice>(`/cards/${id}/payments`, body),
   },
