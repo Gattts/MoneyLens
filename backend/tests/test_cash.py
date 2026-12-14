@@ -4,7 +4,8 @@ from datetime import date
 
 import pytest
 
-from financeiro.domain.cash import CardCycle, due_invoice_month, payment_month, split_paid
+from financeiro.domain.calendar import CardCalendar
+from financeiro.domain.cash import payment_month, split_paid
 from financeiro.domain.enums import Kind, PaymentMethod
 from financeiro.models import RecurringRule, Transaction
 from tests.factories import create_card, create_category, create_recurring, create_transaction
@@ -16,14 +17,42 @@ EXPENSE = Kind.EXPENSE
 @pytest.mark.parametrize(
     ("cycle", "day", "expected"),
     [
-        (CardCycle(6, 12), date(2026, 11, 5), date(2026, 11, 1)),  # antes do fechamento: fatura de novembro
-        (CardCycle(6, 12), date(2026, 11, 6), date(2026, 12, 1)),  # no dia do fechamento: a seguinte
-        (CardCycle(29, 5), date(2026, 11, 28), date(2026, 12, 1)),  # vence no mês seguinte ao fechamento
-        (CardCycle(29, 5), date(2026, 11, 30), date(2027, 1, 1)),  # fatura de dezembro, paga em janeiro
-        (CardCycle(10, 10), date(2026, 11, 9), date(2026, 12, 1)),  # vence no mesmo dia do fechamento
-        (CardCycle(31, 5), date(2026, 2, 27), date(2026, 3, 1)),  # em fevereiro, o dia 31 vira 28
-        (CardCycle(31, 5), date(2026, 2, 28), date(2026, 4, 1)),  # e a compra do dia 28 já é do fechamento
-        (CardCycle(31, 5), date(2026, 3, 1), date(2026, 4, 1)),
+        (
+            CardCalendar.from_days(6, 12),
+            date(2026, 11, 5),
+            date(2026, 11, 1),
+        ),  # antes do fechamento: fatura de novembro
+        (
+            CardCalendar.from_days(6, 12),
+            date(2026, 11, 6),
+            date(2026, 12, 1),
+        ),  # no dia do fechamento: a seguinte
+        (
+            CardCalendar.from_days(29, 5),
+            date(2026, 11, 28),
+            date(2026, 12, 1),
+        ),  # vence no mês seguinte ao fechamento
+        (
+            CardCalendar.from_days(29, 5),
+            date(2026, 11, 30),
+            date(2027, 1, 1),
+        ),  # fatura de dezembro, paga em janeiro
+        (
+            CardCalendar.from_days(10, 10),
+            date(2026, 11, 9),
+            date(2026, 12, 1),
+        ),  # vence no mesmo dia do fechamento
+        (
+            CardCalendar.from_days(31, 5),
+            date(2026, 2, 27),
+            date(2026, 3, 1),
+        ),  # em fevereiro, o dia 31 vira 28
+        (
+            CardCalendar.from_days(31, 5),
+            date(2026, 2, 28),
+            date(2026, 4, 1),
+        ),  # e a compra do dia 28 já é do fechamento
+        (CardCalendar.from_days(31, 5), date(2026, 3, 1), date(2026, 4, 1)),
     ],
 )
 def test_card_purchase_counts_in_the_month_its_invoice_is_due(cycle, day, expected):
@@ -35,11 +64,15 @@ def test_card_purchase_counts_in_the_month_its_invoice_is_due(cycle, day, expect
     [method for method in PaymentMethod if method is not PaymentMethod.CREDIT_CARD],
 )
 def test_other_methods_count_in_the_month_of_the_date(method):
-    assert payment_month(date(2026, 11, 30), EXPENSE, method, CardCycle(29, 5)) == date(2026, 11, 1)
+    assert payment_month(date(2026, 11, 30), EXPENSE, method, CardCalendar.from_days(29, 5)) == date(
+        2026, 11, 1
+    )
 
 
 def test_income_never_changes_month_even_on_the_card():
-    assert payment_month(date(2026, 11, 30), Kind.INCOME, CARD, CardCycle(29, 5)) == date(2026, 11, 1)
+    assert payment_month(date(2026, 11, 30), Kind.INCOME, CARD, CardCalendar.from_days(29, 5)) == date(
+        2026, 11, 1
+    )
 
 
 def test_card_without_cycle_falls_back_to_the_date():
@@ -49,13 +82,13 @@ def test_card_without_cycle_falls_back_to_the_date():
 @pytest.mark.parametrize(
     ("month", "cycle", "expected"),
     [
-        (date(2026, 11, 1), CardCycle(6, 12), date(2026, 11, 1)),
-        (date(2026, 11, 1), CardCycle(29, 5), date(2026, 10, 1)),
-        (date(2027, 1, 1), CardCycle(29, 5), date(2026, 12, 1)),
+        (date(2026, 11, 1), CardCalendar.from_days(6, 12), date(2026, 11, 1)),
+        (date(2026, 11, 1), CardCalendar.from_days(29, 5), date(2026, 10, 1)),
+        (date(2027, 1, 1), CardCalendar.from_days(29, 5), date(2026, 12, 1)),
     ],
 )
 def test_invoice_due_in_a_month(month, cycle, expected):
-    assert due_invoice_month(month, cycle) == expected
+    assert cycle.due_invoice_month(month) == expected
 
 
 @pytest.mark.parametrize(

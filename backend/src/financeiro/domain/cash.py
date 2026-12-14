@@ -1,32 +1,21 @@
 """Mês de pagamento: o mês em que o dinheiro sai da conta.
 
-Compra no cartão conta no mês em que a fatura dela vence pelo dia de vencimento do cartão, mesmo quando o
-banco só cobra no dia útil seguinte, já no outro mês; receitas e o que não é cartão, no mês da data.
+Compra no cartão conta no mês em que a fatura dela vence pelo vencimento do contrato (a regra do cartão),
+mesmo quando o banco só cobra no dia útil seguinte, já no outro mês; receitas e o que não é cartão, no mês da
+data.
 """
 
 from datetime import date
-from typing import NamedTuple
 
-from financeiro.domain.cards import due_date, invoice_month_for
+from financeiro.domain.calendar import CardCalendar
 from financeiro.domain.enums import Kind, PaymentMethod
-from financeiro.domain.months import add_months, first_day
+from financeiro.domain.months import first_day
 
 
-class CardCycle(NamedTuple):
-    closing_day: int
-    due_day: int
-
-
-def payment_month(day: date, kind: Kind, method: PaymentMethod, cycle: CardCycle | None) -> date:
-    if kind is not Kind.EXPENSE or method is not PaymentMethod.CREDIT_CARD or cycle is None:
+def payment_month(day: date, kind: Kind, method: PaymentMethod, calendar: CardCalendar | None) -> date:
+    if kind is not Kind.EXPENSE or method is not PaymentMethod.CREDIT_CARD or calendar is None:
         return first_day(day)
-    invoice_month = invoice_month_for(day, cycle.closing_day)
-    return first_day(due_date(invoice_month, cycle.closing_day, cycle.due_day))
-
-
-def due_invoice_month(month: date, cycle: CardCycle) -> date:
-    """A fatura (pelo mês em que fecha) que vence em `month`."""
-    return first_day(month) if cycle.due_day > cycle.closing_day else add_months(first_day(month), -1)
+    return calendar.payment_month_of(calendar.invoice_month_for(day))
 
 
 def split_paid(amounts: list[int], paid_cents: int, total_cents: int) -> list[tuple[int, int]]:

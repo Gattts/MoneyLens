@@ -207,7 +207,7 @@ class RecurringRule(CreatedAtMixin, Base):
 
     def payment_month_on(self, day: dt.date) -> dt.date:
         """Mês em que a ocorrência do dia `day` é paga (no cartão, o mês em que a fatura vence)."""
-        return cash.payment_month(day, self.kind, self.payment_method, _card_cycle(self))
+        return cash.payment_month(day, self.kind, self.payment_method, _card_calendar(self))
 
 
 class Transaction(CreatedAtMixin, Base):
@@ -253,7 +253,7 @@ class Transaction(CreatedAtMixin, Base):
     @property
     def payment_month(self) -> dt.date:
         """Mês em que o dinheiro sai da conta (no cartão, o mês em que a fatura vence)."""
-        return cash.payment_month(self.date, self.kind, self.payment_method, _card_cycle(self))
+        return cash.payment_month(self.date, self.kind, self.payment_method, _card_calendar(self))
 
 
 class BudgetSettings(Base):
@@ -567,8 +567,8 @@ class Notice(CreatedAtMixin, Base):
     closed_reason: Mapped[NoticeClosing | None] = mapped_column(str_enum(NoticeClosing, "notice_closing"))
 
 
-def _card_cycle(owner: "Transaction | RecurringRule") -> cash.CardCycle | None:
-    """Fechamento e vencimento do cartão de `owner`, pelo `card_id` atual.
+def _card_calendar(owner: "Transaction | RecurringRule") -> CardCalendar | None:
+    """O calendário do cartão de `owner`, pelo `card_id` atual.
 
     A relação `card` carregada fica velha se o `card_id` muda depois (editar o cartão ou trocar Pix por
     cartão): aí o cartão certo vem da sessão (do mapa de identidade, sem consulta, se já carregado).
@@ -579,4 +579,4 @@ def _card_cycle(owner: "Transaction | RecurringRule") -> cash.CardCycle | None:
     if card is None or card.id != owner.card_id:
         session = object_session(owner)
         card = session.get(CreditCard, owner.card_id) if session is not None else None
-    return cash.CardCycle(card.closing_day, card.due_day) if card is not None else None
+    return card.calendar if card is not None else None

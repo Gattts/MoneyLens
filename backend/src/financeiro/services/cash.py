@@ -5,8 +5,6 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from financeiro.domain.cards import invoice_period, invoice_status
-from financeiro.domain.cash import CardCycle, due_invoice_month
 from financeiro.domain.enums import InvoiceStatus, Kind, PaymentMethod
 from financeiro.domain.months import add_months, month_bounds
 from financeiro.models import CreditCard, Transaction
@@ -30,18 +28,20 @@ def transactions_paid_in(session: Session, user_id: int, start: date, end: date)
 def due_invoice_paid(session: Session, user_id: int, month: date, today: date) -> dict[int, tuple[int, int]]:
     """Por cartão, (pago, total) da fatura que vence em `month`.
 
-    Paga, ou paga antes do registro, conta inteira.
+    Paga, ou paga antes do registro, conta inteira. Depois de uma troca de regra, um cartão pode ficar sem
+    fatura vencendo no mês: ele fica de fora.
     """
     paid: dict[int, tuple[int, int]] = {}
     for card in session.scalars(owned(CreditCard, user_id)).all():
-        invoice = due_invoice_month(month, CardCycle(card.closing_day, card.due_day))
-        start, end = invoice_period(invoice, card.closing_day)
+        cal = card.calendar
+        invoice = cal.due_invoice_month(month)
+        if invoice is None:
+            continue
+        start, end = cal.period(invoice)
         total = sum_purchases(session, card.id, start, end)
         paid_cents = paid_by_month(session, card.id).get(invoice, (0, None))[0]
-        status = invoice_status(
+        status = cal.status(
             invoice,
-            card.closing_day,
-            card.due_day,
             today,
             total_cents=total,
             paid_cents=paid_cents,

@@ -6,13 +6,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from financeiro.domain.cards import (
-    closing_date,
-    effective_due_date,
-    invoice_month_for,
-    invoice_period,
-    invoice_status,
-)
+from financeiro.domain.calendar import CardCalendar
 from financeiro.domain.enums import InvoiceStatus, PaymentMethod
 from financeiro.domain.leftover import InvoiceInfo, Item, LeftoverKind, RecurringInfo, signed_amount
 from financeiro.domain.months import add_months
@@ -38,11 +32,11 @@ def invoice_items(session: Session, user_id: int, today: date, horizon: date) ->
     return items
 
 
-def _tracked_months(card: CreditCard, horizon: date) -> list[date]:
+def _tracked_months(card: CreditCard, cal: CardCalendar, horizon: date) -> list[date]:
     """As faturas que vencem do marco do cartão até o horizonte (as pagas antes do registro ficam fora)."""
     months: list[date] = []
-    month = add_months(invoice_month_for(card.payments_since, card.closing_day), -MONTHS_BEFORE_THE_MARK)
-    while (due := effective_due_date(month, card.closing_day, card.due_day)) <= horizon:
+    month = add_months(cal.invoice_month_for(card.payments_since), -MONTHS_BEFORE_THE_MARK)
+    while (due := cal.charge_date(month)) <= horizon:
         if due >= card.payments_since:
             months.append(month)
         month = add_months(month, 1)
@@ -50,11 +44,12 @@ def _tracked_months(card: CreditCard, horizon: date) -> list[date]:
 
 
 def _card_invoices(session: Session, card: CreditCard, today: date, horizon: date) -> list[Item]:
-    months = _tracked_months(card, horizon)
+    cal = card.calendar
+    months = _tracked_months(card, cal, horizon)
     if not months:
         return []
-    start = invoice_period(months[0], card.closing_day)[0]
-    end = invoice_period(months[-1], card.closing_day)[1]
+    start = cal.period(months[0])[0]
+    end = cal.period(months[-1])[1]
     purchases: dict[date, int] = defaultdict(int)
     rows = session.execute(
         select(Transaction.date, Transaction.amount_cents).where(
@@ -62,27 +57,23 @@ def _card_invoices(session: Session, card: CreditCard, today: date, horizon: dat
         )
     )
     for day, cents in rows:
-        purchases[invoice_month_for(day, card.closing_day)] += cents
+        purchases[cal.invoice_month_for(day)] += cents
     pending_fixas: dict[date, int] = defaultdict(int)  # fixas no cartão a confirmar, pela fatura em que caem
     for occurrence in pending_occurrences(session, start, end, card.user_id):
         if occurrence.rule.card_id == card.id:
-            pending_fixas[invoice_month_for(occurrence.date, card.closing_day)] += (
-                occurrence.rule.amount_cents
-            )
+            pending_fixas[cal.invoice_month_for(occurrence.date)] += occurrence.rule.amount_cents
     paid = paid_by_month(session, card.id)
     items: list[Item] = []
     for month in months:
         paid_cents = paid.get(month, (0, None))[0]
-        status = invoice_status(
+        status = cal.status(
             month,
-            card.closing_day,
-            card.due_day,
             today,
             total_cents=purchases[month],
             paid_cents=paid_cents,
             tracked_since=card.payments_since,
         )
-        bank = effective_due_date(month, card.closing_day, card.due_day)
+        bank = cal.charge_date(month)
         # Fatura fechada que os pagamentos cobrem: a fixa que segue a confirmar entrou como compra comum (ou
         # nem veio), e somá-la traria de volta uma fatura paga. Sem nenhum pagamento, só depois de o banco
         # cobrar: a fatura de um cartão só de assinaturas fecha "paga" (nada lançado) e ainda vai ser cobrada.
@@ -97,7 +88,7 @@ def _card_invoices(session: Session, card: CreditCard, today: date, horizon: dat
             paid_by_other=card.paid_by_other,
             status=status,
             due_date=bank,
-            closing_date=closing_date(month, card.closing_day),
+            closing_date=cal.closing(month),
             prepaid_cents=prepaid,
         )
         items.append(Item(max(bank, today), LeftoverKind.INVOICE, card.name, -max(0, value), info))

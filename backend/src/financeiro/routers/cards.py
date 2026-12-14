@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 
 from financeiro.db import DbSession
 from financeiro.deps import get_today
-from financeiro.domain.cards import invoice_month_for
 from financeiro.errors import conflict
 from financeiro.models import CardPayment, CreditCard, InvoiceImport, RecurringRule, Transaction
 from financeiro.schemas.cards import CardIn, CardOut, CardPaymentIn, InvoiceOut
@@ -83,7 +82,7 @@ def get_invoice(
     month: Annotated[Month | None, Query()] = None,
 ) -> InvoiceOut:
     card = get_owned_or_404(session, CreditCard, item_id, user.id, NOT_FOUND)
-    invoice_month = month or invoice_month_for(today, card.closing_day)
+    invoice_month = month or card.calendar.invoice_month_for(today)
     return invoice_detail(session, card, invoice_month, today)
 
 

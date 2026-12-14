@@ -9,7 +9,8 @@ import calendar
 import random
 from datetime import date
 
-from financeiro.domain.cash import CardCycle, payment_month
+from financeiro.domain.calendar import CardCalendar
+from financeiro.domain.cash import payment_month
 from financeiro.domain.enums import Kind, PaymentMethod
 from financeiro.domain.months import add_months, first_day
 from financeiro.forecast.history import Expense
@@ -30,7 +31,7 @@ def synthetic_history(seed: int, months: int, categories: int) -> list[Expense]:
         pattern = PATTERNS[(category_id - 1) % len(PATTERNS)]
         level = rng.randint(5_000, 200_000)  # gasto típico do mês nessa categoria, em centavos
         bill_day = rng.randint(1, 28)
-        card = CardCycle(rng.randint(1, 28), rng.randint(1, 28))
+        card = CardCalendar.from_days(rng.randint(1, 28), rng.randint(1, 28))
         share = rng.choice(CARD_SHARES)
         for index in range(months):
             month = add_months(START, index)
@@ -41,7 +42,7 @@ def synthetic_history(seed: int, months: int, categories: int) -> list[Expense]:
     return [expense for expense in expenses if expense.month < end]
 
 
-def _paid(rng: random.Random, spent: Expense, card: CardCycle, share: float) -> list[Expense]:
+def _paid(rng: random.Random, spent: Expense, card: CardCalendar, share: float) -> list[Expense]:
     """Leva a compra para o mês de pagamento (no cartão, o da fatura); compra grande pode ser parcelada."""
     if spent.scheduled or rng.random() >= share:
         return [spent]

@@ -7,7 +7,6 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from financeiro.domain.cards import effective_due_date, invoice_month_for, invoice_period
 from financeiro.domain.enums import ImportSource, PaymentMethod, PaymentSource, SkipReason
 from financeiro.domain.months import add_months
 from financeiro.errors import conflict, invalid
@@ -56,9 +55,10 @@ def payable_invoices(session: Session, user_id: int, day: date) -> list[PayableI
     payable: list[PayableInvoice] = []
     for card in session.scalars(owned(CreditCard, user_id)).all():
         paid = paid_by_month(session, card.id)
-        month = add_months(invoice_month_for(day, card.closing_day), -1)  # a última que fechou até `day`
-        while (due := effective_due_date(month, card.closing_day, card.due_day)) + SUGGESTION_GRACE >= day:
-            start, end = invoice_period(month, card.closing_day)
+        cal = card.calendar
+        month = add_months(cal.invoice_month_for(day), -1)  # a última que fechou até `day`
+        while (due := cal.charge_date(month)) + SUGGESTION_GRACE >= day:
+            start, end = cal.period(month)
             remaining = sum_purchases(session, card.id, start, end) - paid.get(month, (0, day))[0]
             if due >= card.payments_since and remaining > 0:
                 payable.append(PayableInvoice(card.id, card.name, month, due, remaining))
@@ -80,7 +80,7 @@ def register_line_payment(
     if card is None:
         raise invalid("card_id", CARD_NOT_FOUND)
     # Serve a fatura que estava aberta na data da linha (antecipação) ou uma que já fechou.
-    if line.date < invoice_period(invoice_month, card.closing_day)[0]:
+    if line.date < card.calendar.period(invoice_month)[0]:
         raise invalid("invoice_month", BEFORE_PERIOD)
     if line_payment(session, line.id) is not None:
         raise conflict(PAYMENT_EXISTS)
@@ -196,7 +196,7 @@ def record_manual_payment(
     session: Session, card: CreditCard, body: CardPaymentIn, today: date
 ) -> CardPayment:
     """Pagamento à mão de uma fatura fechada ou da aberta (antecipação), com data até hoje."""
-    start = invoice_period(body.invoice_month, card.closing_day)[0]
+    start = card.calendar.period(body.invoice_month)[0]
     if today < start:
         raise invalid("invoice_month", NOT_OPEN)
     if body.paid_on > today:

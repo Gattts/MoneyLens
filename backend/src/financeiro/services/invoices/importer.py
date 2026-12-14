@@ -8,7 +8,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from financeiro.domain.banks import bank_name
-from financeiro.domain.cards import effective_due_date, invoice_month_due_on, invoice_period
 from financeiro.domain.enums import Kind, LineStatus, PaymentSource, SkipReason
 from financeiro.domain.invoices import ParsedInvoice, ParsedLine, credit_reasons
 from financeiro.domain.merchants import merchant_key
@@ -97,7 +96,7 @@ def import_invoice(session: Session, card: CreditCard, parsed: ParsedInvoice) ->
         ]
         session.add_all(lines)
         session.flush()
-        imported = invoice_month_due_on(parsed.due_date, card.closing_day, card.due_day)
+        imported = card.calendar.invoice_month_due_on(parsed.due_date)
         session.add_all(_payments_from_credits(session, card, imported, lines))
         session.commit()
     except IntegrityError:
@@ -125,9 +124,10 @@ def _payments_from_credits(
     """
     if card.paid_by_other:
         return []
+    cal = card.calendar
     previous = add_months(imported, -1)
-    previous_due = effective_due_date(previous, card.closing_day, card.due_day)
-    purchases = sum_purchases(session, card.id, *invoice_period(previous, card.closing_day))
+    previous_due = cal.charge_date(previous)
+    purchases = sum_purchases(session, card.id, *cal.period(previous))
     owed = purchases - paid_by_month(session, card.id).get(previous, (0, None))[0]
     credits = sorted(
         (line for line in lines if line.skip_reason is SkipReason.PAYMENT),
@@ -171,7 +171,7 @@ def _unregistered(
         .order_by(CardPayment.paid_on, CardPayment.id)
     )
     registered = list(session.scalars(query))
-    start, end = invoice_period(imported, card.closing_day)
+    start, end = card.calendar.period(imported)
 
     def near(payment: CardPayment, line: InvoiceLine) -> bool:
         return abs(payment.paid_on - line.date) <= DATE_TOLERANCE
