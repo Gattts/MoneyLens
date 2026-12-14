@@ -19,7 +19,7 @@ const HINT =
 
 type Dates = Pick<
   InvoiceSummary,
-  'month' | 'closing_date' | 'due_date' | 'shown_due_date' | 'can_edit_closing' | 'can_edit_due'
+  'month' | 'closing_date' | 'due_date' | 'shown_due_date' | 'can_edit_closing' | 'can_edit_due' | 'status'
 >
 
 interface Errors {
@@ -76,6 +76,7 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
   const [preview, setPreview] = useState<InvoiceDatesPreview | null>(null)
   const [errors, setErrors] = useState<Errors>({})
   const edited = closing !== invoice.closing_date || due !== invoice.shown_due_date
+  const open = invoice.status === 'open'
   const change = preview && openChange(invoice, preview, closing)
 
   function body(dates: { closing: string; due: string }): InvoiceDatesInput {
@@ -89,7 +90,8 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
   function changeDue(next: string) {
     setDue(next)
     setPreview(null)
-    if (next && invoice.can_edit_closing && !closingTouched) setClosing(closingFor(card, invoice, next))
+    // Só na aberta: o fechamento da fechada já aconteceu e só muda se a pessoa mexer nele.
+    if (next && open && invoice.can_edit_closing && !closingTouched) setClosing(closingFor(card, invoice, next))
   }
 
   function changeClosing(next: string) {

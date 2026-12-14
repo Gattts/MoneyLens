@@ -221,6 +221,26 @@ describe('InvoiceDatesForm', () => {
     })
   })
 
+  it('na fatura fechada, mudar o vencimento não leva o fechamento junto', async () => {
+    const closed = {
+      ...OPEN,
+      closing_date: '2027-01-08',
+      closing_source: 'typed',
+      due_date: '2027-01-15',
+      shown_due_date: '2027-01-15',
+      status: 'closed',
+    } as InvoiceSummary
+    const { user } = renderForm(closed, NUBANK)
+    fireEvent.change(dueField(), { target: { value: '2027-01-18' } })
+    expect(closingField()).toHaveValue('2027-01-08')
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(api.cards.previewDates).toHaveBeenCalledWith(8, {
+      invoice_month: '2027-01',
+      closing_date: '2027-01-08',
+      due_date: '2027-01-18',
+    })
+  })
+
   it('fora do fim de semana, o fechamento anda o mesmo que a cobrança', () => {
     renderForm(DECEMBER, NUBANK)
     fireEvent.change(dueField(), { target: { value: '2026-12-19' } }) // sábado: cobra seg. 21/12
