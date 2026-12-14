@@ -99,6 +99,11 @@ class CardCalendar:
         known = self.known.get((invoice_month, DateField.DUE))
         return next_business_day(known.day) if known else self.predicted_charge(invoice_month)
 
+    def shown_due(self, invoice_month: date) -> date:
+        """O vencimento como o banco mostra: o conhecido, ou o do contrato (pode cair num fim de semana)."""
+        known = self.known.get((invoice_month, DateField.DUE))
+        return known.day if known else self.contract_due(invoice_month)
+
     def due_source(self, invoice_month: date) -> DateSource:
         known = self.known.get((invoice_month, DateField.DUE))
         return known.source if known else DateSource.PREDICTED

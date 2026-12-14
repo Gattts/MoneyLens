@@ -421,3 +421,18 @@ def test_editing_the_card_after_a_typed_closing_keeps_the_open_invoice(app, clie
         "2026-11-08",
         4_000,
     )
+
+
+def test_the_invoice_brings_the_due_as_the_bank_shows_it(app, client):
+    """O `due_date` é o dia da cobrança; o banco mostra o vencimento do contrato, que pode cair no sábado."""
+    app.dependency_overrides[get_today] = lambda: date(2026, 11, 20)
+    card = create_card(
+        client, closing_day=5, due_day=12
+    )  # dezembro vence sáb. 12/12, o banco cobra seg. 14/12
+    december = get_invoice(client, card, "2026-12")
+    assert (december["due_date"], december["shown_due_date"]) == ("2026-12-14", "2026-12-12")
+    assert put_dates(client, card, invoice_month="2026-12", due_date="2026-12-12").status_code == 200
+    december = get_invoice(client, card, "2026-12")
+    assert (december["shown_due_date"], december["due_source"]) == ("2026-12-12", "typed")
+    october = get_invoice(client, card, "2026-10")  # 12/10 é feriado: cobra ter. 13/10
+    assert (october["due_date"], october["shown_due_date"]) == ("2026-10-13", "2026-10-12")

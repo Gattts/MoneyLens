@@ -20,24 +20,41 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 // formatCents separa "R$" do valor com espaço não separável.
 const plain = (text: string | null) => (text ?? '').replace(/\u00a0/g, ' ')
 
-const CARD = { id: 7, name: 'Inter' } as Card
+// O Inter fecha num dia fixo; o Nubank, 7 dias antes da cobrança.
+const FIXED = { due_day: 12, due_offset: 0, due_shift: 'next', closing_day: 5, closing_gap: null, gap_from: null }
+const CARD = { id: 7, name: 'Inter', rule: FIXED } as Card
+const NUBANK = {
+  id: 8,
+  name: 'Nubank',
+  rule: { ...FIXED, closing_day: null, closing_gap: 7, gap_from: 'charge' },
+} as Card
 const OPEN = {
   month: '2027-01',
   closing_date: '2027-01-05',
   closing_source: 'predicted',
   due_date: '2027-01-12',
+  shown_due_date: '2027-01-12',
   due_source: 'predicted',
   can_edit_closing: true,
   can_edit_due: true,
   status: 'open',
 } as InvoiceSummary
 
-function renderForm(invoice: InvoiceSummary = OPEN) {
+// Dezembro/2026: vence sáb. 12/12, como o banco mostra, e o banco cobra seg. 14/12.
+const DECEMBER = {
+  ...OPEN,
+  month: '2026-12',
+  closing_date: '2026-12-05',
+  due_date: '2026-12-14',
+  shown_due_date: '2026-12-12',
+} as InvoiceSummary
+
+function renderForm(invoice: InvoiceSummary = OPEN, card: Card = CARD) {
   const onDone = vi.fn()
   const user = userEvent.setup()
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <InvoiceDatesForm card={CARD} invoice={invoice} onDone={onDone} />
+      <InvoiceDatesForm card={card} invoice={invoice} onDone={onDone} />
     </QueryClientProvider>,
   )
   return { user, onDone }
@@ -56,7 +73,12 @@ describe('InvoiceDatesForm', () => {
     const { user, onDone } = renderForm()
     expect(closingField()).toHaveValue('2027-01-05')
     expect(dueField()).toHaveValue('2027-01-12')
-    expect(screen.getByText('Num fim de semana ou feriado, o app conta o dia útil seguinte.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Se o vencimento cair num fim de semana ou feriado, o app mostra o dia útil seguinte, quando o banco ' +
+          'cobra. Pode digitar a data como o app do banco mostra.',
+      ),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Está certo' }))
     expect(api.cards.saveDates).toHaveBeenCalledWith(7, {
       invoice_month: '2027-01',
@@ -67,8 +89,8 @@ describe('InvoiceDatesForm', () => {
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled())
   })
 
-  it('mudar o vencimento leva o fechamento junto, até o fechamento ser mudado à mão', () => {
-    renderForm()
+  it('no cartão que fecha N dias antes, mudar o vencimento leva o fechamento junto, até ele ser mudado à mão', () => {
+    renderForm(OPEN, NUBANK)
     fireEvent.change(dueField(), { target: { value: '2027-01-14' } })
     expect(closingField()).toHaveValue('2027-01-07')
     fireEvent.change(closingField(), { target: { value: '2027-01-06' } })
@@ -105,13 +127,13 @@ describe('InvoiceDatesForm', () => {
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled())
   })
 
-  it('salva direto quando nenhuma compra muda de fatura', async () => {
+  it('salva direto quando nenhuma compra muda de fatura; no cartão de dia fixo, o fechamento fica', async () => {
     const { user, onDone } = renderForm()
     fireEvent.change(dueField(), { target: { value: '2027-01-13' } })
     await user.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(api.cards.saveDates).toHaveBeenCalledWith(7, {
       invoice_month: '2027-01',
-      closing_date: '2027-01-06',
+      closing_date: '2027-01-05',
       due_date: '2027-01-13',
     })
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled())
@@ -136,5 +158,66 @@ describe('InvoiceDatesForm', () => {
     expect(await screen.findByText(message)).toBeInTheDocument()
     expect(dueField()).toHaveAttribute('aria-invalid', 'true')
     expect(onDone).not.toHaveBeenCalled()
+  })
+
+  it('mostra o vencimento como o banco mostra, e o dia da cobrança não mexe no fechamento', async () => {
+    const { user } = renderForm(DECEMBER, NUBANK)
+    expect(dueField()).toHaveValue('2026-12-12')
+    fireEvent.change(dueField(), { target: { value: '2026-12-14' } })
+    expect(closingField()).toHaveValue('2026-12-05')
+    fireEvent.change(dueField(), { target: { value: '2026-12-13' } })
+    expect(closingField()).toHaveValue('2026-12-05')
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(api.cards.saveDates).toHaveBeenCalledWith(8, {
+      invoice_month: '2026-12',
+      closing_date: '2026-12-05',
+      due_date: '2026-12-13',
+    })
+  })
+
+  it('"Está certo" confirma o vencimento como o banco mostra', async () => {
+    const { user } = renderForm(DECEMBER)
+    await user.click(screen.getByRole('button', { name: 'Está certo' }))
+    expect(api.cards.saveDates).toHaveBeenCalledWith(7, {
+      invoice_month: '2026-12',
+      closing_date: '2026-12-05',
+      due_date: '2026-12-12',
+    })
+  })
+
+  it('num feriado, o dia útil seguinte não mexe no fechamento', () => {
+    const october = { ...OPEN, month: '2026-10', closing_date: '2026-10-05', due_date: '2026-10-13' }
+    renderForm({ ...october, shown_due_date: '2026-10-12' } as InvoiceSummary, NUBANK)
+    fireEvent.change(dueField(), { target: { value: '2026-10-13' } })
+    expect(closingField()).toHaveValue('2026-10-05')
+    fireEvent.change(dueField(), { target: { value: '2026-10-12' } })
+    expect(closingField()).toHaveValue('2026-10-05')
+  })
+
+  it('fora do fim de semana, o fechamento anda o mesmo que a cobrança', () => {
+    renderForm(DECEMBER, NUBANK)
+    fireEvent.change(dueField(), { target: { value: '2026-12-19' } }) // sábado: cobra seg. 21/12
+    expect(closingField()).toHaveValue('2026-12-12')
+    fireEvent.change(dueField(), { target: { value: '2026-12-21' } })
+    expect(closingField()).toHaveValue('2026-12-12')
+    fireEvent.change(dueField(), { target: { value: '2026-12-10' } })
+    expect(closingField()).toHaveValue('2026-12-01')
+  })
+
+  it('no cartão de dia fixo, o fechamento nunca anda sozinho', () => {
+    renderForm(DECEMBER)
+    fireEvent.change(dueField(), { target: { value: '2026-12-21' } })
+    expect(closingField()).toHaveValue('2026-12-05')
+  })
+
+  it('campo apagado pede a data, sem chamar o servidor', async () => {
+    const { user } = renderForm()
+    fireEvent.change(dueField(), { target: { value: '' } })
+    fireEvent.change(closingField(), { target: { value: '' } })
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(screen.getByText('Informe o vencimento.')).toBeInTheDocument()
+    expect(screen.getByText('Informe o fechamento.')).toBeInTheDocument()
+    expect(api.cards.previewDates).not.toHaveBeenCalled()
+    expect(api.cards.saveDates).not.toHaveBeenCalled()
   })
 })

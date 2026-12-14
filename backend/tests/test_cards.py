@@ -15,6 +15,7 @@ def test_limit_usage_counts_open_invoice_and_future_installments(client, card_wi
         "closing_date": "2026-11-10",
         "closing_source": "predicted",
         "due_date": "2026-11-17",
+        "shown_due_date": "2026-11-17",
         "due_source": "predicted",
         "can_edit_closing": True,
         "can_edit_due": True,

@@ -42,6 +42,7 @@ const NOVEMBER: Invoice = {
   closing_date: '2026-11-26',
   closing_source: 'predicted',
   due_date: '2026-12-07',
+  shown_due_date: '2026-12-07',
   due_source: 'predicted',
   can_edit_closing: false,
   can_edit_due: false,

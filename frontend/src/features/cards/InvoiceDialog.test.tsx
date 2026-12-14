@@ -34,6 +34,7 @@ function invoice(overrides: Partial<Invoice>): Invoice {
     closing_date: '2026-10-20',
     closing_source: 'predicted',
     due_date: '2026-10-30',
+    shown_due_date: '2026-10-30',
     due_source: 'predicted',
     can_edit_closing: false,
     can_edit_due: false,

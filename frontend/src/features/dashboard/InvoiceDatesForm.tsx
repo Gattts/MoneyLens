@@ -13,9 +13,14 @@ import { formatCents } from '@/lib/money'
 import { useRefreshData } from '@/lib/queries'
 import type { Card, InvoiceDatesInput, InvoiceDatesPreview, InvoiceSummary } from '@/lib/types'
 
-const HINT = 'Num fim de semana ou feriado, o app conta o dia útil seguinte.'
+const HINT =
+  'Se o vencimento cair num fim de semana ou feriado, o app mostra o dia útil seguinte, quando o banco cobra. ' +
+  'Pode digitar a data como o app do banco mostra.'
 
-type Dates = Pick<InvoiceSummary, 'month' | 'closing_date' | 'due_date' | 'can_edit_closing' | 'can_edit_due'>
+type Dates = Pick<
+  InvoiceSummary,
+  'month' | 'closing_date' | 'due_date' | 'shown_due_date' | 'can_edit_closing' | 'can_edit_due'
+>
 type Moved = InvoiceDatesPreview['moved']
 
 interface Errors {
@@ -29,6 +34,23 @@ function movedTitle(count: number): string {
   return `${count} compra${count > 1 ? 's mudam' : ' muda'} de fatura:`
 }
 
+/** O dia útil seguinte a um sábado ou domingo (os feriados, a tela não conhece). */
+function weekday(iso: string): string {
+  const day = new Date(`${iso}T00:00:00Z`).getUTCDay()
+  return day === 6 ? addDays(iso, 2) : day === 0 ? addDays(iso, 1) : iso
+}
+
+/**
+ * Para onde vai o fechamento quando o vencimento muda. Entre o vencimento mostrado e o dia da cobrança, todos
+ * sem expediente, ele não se mexe: é a mesma cobrança. Fora disso, só no cartão que fecha N dias antes do
+ * vencimento ele anda o mesmo que a cobrança; no de dia fixo, o fechamento só muda se a pessoa mudar.
+ */
+function closingFor(card: Card, invoice: Dates, due: string): string {
+  const [first, last] = [invoice.shown_due_date, invoice.due_date].sort()
+  if ((due >= first && due <= last) || card.rule.closing_gap === null) return invoice.closing_date
+  return addDays(invoice.closing_date, daysUntil(weekday(due), invoice.due_date))
+}
+
 /**
  * Conferir as datas de uma fatura com o app do banco. "Está certo" confirma as mostradas; "Salvar" grava as
  * digitadas, mas antes mostra as compras que trocariam de fatura com o fechamento novo.
@@ -37,11 +59,11 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
   const refresh = useRefreshData()
   const saving = useSingleFlight()
   const [closing, setClosing] = useState(invoice.closing_date)
-  const [due, setDue] = useState(invoice.due_date)
+  const [due, setDue] = useState(invoice.shown_due_date)
   const [closingTouched, setClosingTouched] = useState(false)
   const [moved, setMoved] = useState<Moved | null>(null)
   const [errors, setErrors] = useState<Errors>({})
-  const edited = closing !== invoice.closing_date || due !== invoice.due_date
+  const edited = closing !== invoice.closing_date || due !== invoice.shown_due_date
 
   function body(dates: { closing: string; due: string }): InvoiceDatesInput {
     return {
@@ -54,10 +76,7 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
   function changeDue(next: string) {
     setDue(next)
     setMoved(null)
-    // O fechamento acompanha o vencimento (mesma distância em dias) até o usuário mexer nele.
-    if (next && invoice.can_edit_closing && !closingTouched) {
-      setClosing(addDays(invoice.closing_date, daysUntil(next, invoice.due_date)))
-    }
+    if (next && invoice.can_edit_closing && !closingTouched) setClosing(closingFor(card, invoice, next))
   }
 
   function changeClosing(next: string) {
@@ -100,6 +119,14 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
 
   function submit(event: FormEvent) {
     event.preventDefault()
+    const missing: Errors = {
+      ...(invoice.can_edit_closing && !closing && { closing_date: 'Informe o fechamento.' }),
+      ...(invoice.can_edit_due && !due && { due_date: 'Informe o vencimento.' }),
+    }
+    if (missing.closing_date || missing.due_date) {
+      setErrors(missing)
+      return
+    }
     save({ closing, due }, { preview: true })
   }
 
@@ -125,7 +152,7 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
             </FieldRow>
           )}
           {invoice.can_edit_due && (
-            <FieldRow id="invoice-due" label="Vencimento" error={errors.due_date}>
+            <FieldRow id="invoice-due" label="Vencimento" error={errors.due_date} description={HINT}>
               <Input
                 {...fieldA11y('invoice-due', errors.due_date)}
                 type="date"
@@ -136,7 +163,6 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
             </FieldRow>
           )}
         </div>
-        <p className="text-xs text-muted-foreground">{HINT}</p>
         {moved && (
           <div className="flex flex-col gap-1 rounded-lg border bg-muted/40 p-3 text-sm" role="status">
             <p className="font-medium">{movedTitle(moved.length)}</p>
@@ -158,7 +184,7 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
             type="button"
             variant="outline"
             disabled={edited || saving.pending}
-            onClick={() => save({ closing: invoice.closing_date, due: invoice.due_date }, { preview: false })}
+            onClick={() => save({ closing: invoice.closing_date, due: invoice.shown_due_date }, { preview: false })}
           >
             Está certo
           </Button>

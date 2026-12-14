@@ -56,6 +56,7 @@ class InvoiceSummary(OutputModel):
     closing_date: dt.date
     closing_source: DateSource
     due_date: dt.date  # o dia em que o banco cobra
+    shown_due_date: dt.date  # o vencimento como o banco mostra (pode cair num fim de semana ou feriado)
     due_source: DateSource
     can_edit_closing: bool
     can_edit_due: bool

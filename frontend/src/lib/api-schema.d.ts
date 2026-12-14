@@ -1578,6 +1578,11 @@ export interface components {
        * Format: date
        */
       due_date: string
+      /**
+       * Shown Due Date
+       * Format: date
+       */
+      shown_due_date: string
       due_source: components['schemas']['DateSource']
       /** Can Edit Closing */
       can_edit_closing: boolean
@@ -1631,6 +1636,11 @@ export interface components {
        * Format: date
        */
       due_date: string
+      /**
+       * Shown Due Date
+       * Format: date
+       */
+      shown_due_date: string
       due_source: components['schemas']['DateSource']
       /** Can Edit Closing */
       can_edit_closing: boolean

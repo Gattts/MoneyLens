@@ -67,6 +67,7 @@ const CARD: Card = {
     closing_date: '2026-10-05',
     closing_source: 'predicted',
     due_date: '2026-10-12',
+    shown_due_date: '2026-10-12',
     due_source: 'predicted',
     can_edit_closing: true,
     can_edit_due: true,
@@ -84,6 +85,7 @@ const AUGUST_DUE: Invoice = {
   closing_date: '2026-08-05',
   closing_source: 'predicted',
   due_date: '2026-08-12',
+  shown_due_date: '2026-08-12',
   due_source: 'printed',
   can_edit_closing: false,
   can_edit_due: false,
@@ -290,7 +292,8 @@ describe('DashboardPage, card de cartões', () => {
 
   it('a fatura aberta agora também tem Conferir datas', async () => {
     const month = currentMonth()
-    const open = { ...CARD.current_invoice, month, closing_date: `${month}-29`, due_date: `${addMonths(month, 1)}-05` }
+    const due = `${addMonths(month, 1)}-05`
+    const open = { ...CARD.current_invoice, month, closing_date: `${month}-29`, due_date: due, shown_due_date: due }
     vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, current_invoice: open }])
     vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, month: addMonths(month, -1) })
     const user = userEvent.setup()

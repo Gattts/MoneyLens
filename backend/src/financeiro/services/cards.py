@@ -78,6 +78,7 @@ def _summary(
         closing_date=end,
         closing_source=cal.closing_source(invoice_month),
         due_date=cal.charge_date(invoice_month),
+        shown_due_date=cal.shown_due(invoice_month),
         due_source=cal.due_source(invoice_month),
         can_edit_closing=can_edit_closing,
         can_edit_due=can_edit_due,

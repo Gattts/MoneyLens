@@ -46,6 +46,7 @@ const INVOICE = {
   closing_date: '2026-09-20',
   closing_source: 'predicted',
   due_date: '2026-09-30',
+  shown_due_date: '2026-09-30',
   due_source: 'predicted',
   can_edit_closing: false,
   can_edit_due: false,
