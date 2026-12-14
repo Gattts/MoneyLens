@@ -52,6 +52,7 @@ def upload_invoice(
     card_id: Annotated[int | None, Form(gt=0, le=MAX_ID)] = None,
     password: Annotated[str | None, Form(max_length=MAX_PASSWORD_LENGTH)] = None,
     save_password: Annotated[bool, Form()] = False,
+    today: Today,
 ) -> InvoiceImportDetailOut:
     """Lê o PDF em memória (nada do arquivo nem da senha é gravado, exceto a senha cifrada se pedido).
 
@@ -66,7 +67,7 @@ def upload_invoice(
     if isinstance(parsed, ParsedStatement):
         invoice, created = import_statement(session, user.id, parsed)
     elif isinstance(parsed, ParsedInvoice) and card is not None:
-        invoice, created = import_invoice(session, card, parsed)
+        invoice, created = import_invoice(session, card, parsed, today)
         if save_password and password and pdf.opened_with == password:
             card.invoice_password_encrypted = seal(password, secret_key)
             session.commit()

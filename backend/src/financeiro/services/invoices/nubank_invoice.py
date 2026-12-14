@@ -20,7 +20,9 @@ from financeiro.services.invoices.text import SHORT_MONTHS, VALUE, brl, cents
 
 BANK = "nubank"
 MONEY = rf"(?P<sign>[−-])?R\$ (?P<value>{VALUE})"
-TITLE_RE = re.compile(r"^\s*TRANSAÇÕES\s+DE (?P<day>\d{2}) (?P<month>[A-Z]{3}) A \d{2} [A-Z]{3}\s*$")
+TITLE_RE = re.compile(
+    r"^\s*TRANSAÇÕES\s+DE (?P<day>\d{2}) (?P<month>[A-Z]{3}) A (?P<end_day>\d{2}) (?P<end_month>[A-Z]{3})\s*$"
+)
 DATED_RE = re.compile(r"^\s*\d{2} [A-Z]{3}\b")
 LINE_RE = re.compile(
     rf"^\s*(?P<day>\d{{2}}) (?P<month>[A-Z]{{3}})\s{{2,}}(?:•••• \d{{4}}\s{{2,}})?"
@@ -58,16 +60,22 @@ def parse_nubank_invoice(text: str) -> ParsedInvoice:
     due = _full_date(DUE_RE, text, NO_DUE_DATE)
     emission = _full_date(EMISSION_RE, text, NO_EMISSION)
     reader: _Transactions | None = None
+    closing: dt.date | None = None
     for number, line in enumerate(text.splitlines(), start=1):
         if title := TITLE_RE.match(line):
-            reader = reader or _Transactions(emission, _period_start(number, title, emission))
+            if reader is None:
+                start, closing = _period(number, title, emission)
+                reader = _Transactions(emission, start)
         elif reader is not None:
             reader.feed(number, line)
     if reader is None or not reader.lines:
         raise invalid("file", "Não encontrei lançamentos nesta fatura.")
     total = _check(text, reader)
     return ParsedInvoice(
-        bank=BANK, due_date=due, cards=[CardSection(final="", total_cents=total, lines=reader.lines)]
+        bank=BANK,
+        due_date=due,
+        cards=[CardSection(final="", total_cents=total, lines=reader.lines)],
+        closing_date=closing,
     )
 
 
@@ -82,12 +90,20 @@ def _full_date(pattern: re.Pattern[str], text: str, message: str) -> dt.date:
         raise invalid("file", message) from error
 
 
-def _period_start(number: int, title: re.Match[str], emission: dt.date) -> dt.date:
-    """O primeiro dia do período da fatura, pelo título "TRANSAÇÕES DE DD MMM A DD MMM"."""
+def _period(number: int, title: re.Match[str], emission: dt.date) -> tuple[dt.date, dt.date]:
+    """O primeiro dia do período e o fechamento, pelo título "TRANSAÇÕES DE DD MMM A DD MMM".
+
+    O fechamento é o dia seguinte ao fim do período, como o "Dia do fechamento" do app do Nubank. O fim pode
+    passar da emissão: aí ele é do ano do início.
+    """
     try:
-        return _dated(int(title["day"]), SHORT_MONTHS[title["month"]], emission)
+        start = _dated(int(title["day"]), SHORT_MONTHS[title["month"]], emission)
+        end = _dated(int(title["end_day"]), SHORT_MONTHS[title["end_month"]], emission)
+        if end < start:
+            end = end.replace(year=end.year + 1)
     except (KeyError, ValueError) as error:
         raise _not_understood(number) from error
+    return start, end + dt.timedelta(days=1)
 
 
 def _shift(day: dt.date, months: int) -> dt.date:

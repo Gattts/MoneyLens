@@ -37,6 +37,7 @@ class ParsedInvoice:
     bank: str
     due_date: dt.date
     cards: list[CardSection]
+    closing_date: dt.date | None = None  # o fechamento impresso, quando o PDF mostra o período
 
     @property
     def lines(self) -> list[ParsedLine]:

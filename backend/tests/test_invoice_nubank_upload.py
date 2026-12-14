@@ -4,6 +4,7 @@ from itertools import pairwise
 import pytest
 from sqlalchemy import select
 
+from financeiro.deps import get_today
 from financeiro.domain.enums import PaymentSource
 from financeiro.domain.invoices import ParsedInvoice
 from financeiro.errors import AppError
@@ -184,3 +185,34 @@ def test_two_equal_installment_purchases_create_both_series(client, db, nubank):
     assert sorted((item.description, item.installment_number) for item in created) == [
         (name, number) for name in ("Loja Aurora", "Loja Boreal") for number in range(1, 11)
     ]
+
+
+def _dates(client, card_id: int, month: str) -> dict:
+    return client.get(f"/api/cards/{card_id}/invoice", params={"month": month}).json()
+
+
+def test_importing_teaches_the_printed_dates(app, client, nubank):
+    app.dependency_overrides[get_today] = lambda: date(2027, 3, 6)  # março fechou em 03/03 e vence em 12/03
+    pdf = nubank_invoice_pdf(SAMPLE_PEOPLE, [PAGO], period="03 FEV A 04 MAR", emission="05 MAR 2027")
+    assert upload(client, nubank["id"], pdf).status_code == 201  # fechamento impresso 05/03
+    march = _dates(client, nubank["id"], "2027-03")
+    assert (march["closing_date"], march["closing_source"]) == ("2027-03-03", "predicted")  # fechada fica
+    assert (march["due_date"], march["due_source"]) == ("2027-03-12", "printed")
+    assert _dates(client, nubank["id"], "2027-04")["closing_date"] == "2027-04-05"  # aprendeu o dia 5
+
+
+def test_undoing_the_import_forgets_its_dates(app, client, nubank):  # Review Focus 2
+    app.dependency_overrides[get_today] = lambda: date(2027, 3, 6)
+    typed = client.put(
+        f"/api/cards/{nubank['id']}/invoice-dates",
+        json={"invoice_month": "2027-03", "due_date": "2027-03-15"},
+    )
+    assert typed.status_code == 200, typed.text
+    pdf = nubank_invoice_pdf(SAMPLE_PEOPLE, [PAGO], period="03 FEV A 04 MAR", emission="05 MAR 2027")
+    imported = upload(client, nubank["id"], pdf).json()
+    march = _dates(client, nubank["id"], "2027-03")
+    assert (march["due_date"], march["due_source"]) == ("2027-03-12", "printed")
+    assert client.delete(f"/api/invoice-imports/{imported['id']}").status_code == 204
+    march = _dates(client, nubank["id"], "2027-03")
+    assert (march["due_date"], march["due_source"]) == ("2027-03-15", "typed")
+    assert _dates(client, nubank["id"], "2027-04")["closing_date"] == "2027-04-03"

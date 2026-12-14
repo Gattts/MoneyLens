@@ -354,3 +354,12 @@ def test_all_twelve_months():
     text = _one(*items, due="30 DEZ 2027", emission="20 DEZ 2027", period="21 NOV A 20 DEZ")
     dates = [line.date for line in parse_nubank_invoice(text).lines]
     assert dates == [date(2027, month, 10) for month in range(1, 13)]
+
+
+def test_nubank_invoice_brings_its_closing_date():
+    assert parse_nubank_invoice(SAMPLE).closing_date == date(2027, 3, 3)  # período 03 FEV A 02 MAR
+
+
+def test_a_period_ending_after_the_emission_keeps_its_year():
+    text = _one(LANCHE, period="03 FEV A 04 MAR", emission="02 MAR 2027")
+    assert parse_nubank_invoice(text).closing_date == date(2027, 3, 5)

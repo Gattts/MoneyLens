@@ -24,6 +24,7 @@ from financeiro.models import (
     Transaction,
 )
 from financeiro.services.card_payments import paid_by_month, sum_purchases
+from financeiro.services.invoice_dates import record_printed_dates
 from financeiro.services.invoices.installments import DATE_TOLERANCE, is_linked, series_parcels
 
 TEXT_LIMIT = 200
@@ -50,8 +51,13 @@ def load_rules(session: Session, user_id: int) -> list[RuleView]:
     return [RuleView(*row) for row in rows]
 
 
-def import_invoice(session: Session, card: CreditCard, parsed: ParsedInvoice) -> tuple[InvoiceImport, bool]:
+def import_invoice(
+    session: Session, card: CreditCard, parsed: ParsedInvoice, today: date
+) -> tuple[InvoiceImport, bool]:
     """Grava a fatura e as linhas; a mesma fatura (cartão + vencimento) devolve a já gravada, com False.
+
+    As datas impressas (vencimento e, se o PDF mostra, fechamento) ensinam a regra do cartão; numa fatura que
+    já fechou, ela fica como estava (veja `record_printed_dates`).
 
     O cartão que já recebeu faturas de outro banco recusa: o PDF foi mandado para o cartão errado, e os
     pagamentos lidos nele seriam registrados no outro cartão já na leitura.
@@ -98,6 +104,9 @@ def import_invoice(session: Session, card: CreditCard, parsed: ParsedInvoice) ->
         session.flush()
         imported = card.calendar.invoice_month_due_on(parsed.due_date)
         session.add_all(_payments_from_credits(session, card, imported, lines))
+        record_printed_dates(
+            card, invoice, imported, closing=parsed.closing_date, due=parsed.due_date, today=today
+        )
         session.commit()
     except IntegrityError:
         # Dois envios quase simultâneos da mesma fatura: a restrição única barra o segundo,

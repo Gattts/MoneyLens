@@ -12,7 +12,8 @@ from financeiro.domain.enums import ImportSource, Kind, LineStatus, PaymentMetho
 from financeiro.domain.installments import installment_dates
 from financeiro.domain.invoices import kind_of
 from financeiro.errors import conflict
-from financeiro.models import Category, InvoiceImport, InvoiceLine, Transaction
+from financeiro.models import Category, CreditCard, InvoiceImport, InvoiceLine, Transaction
+from financeiro.services.invoice_dates import forget_printed_dates, relearn
 from financeiro.services.invoices.installments import is_linked, series_parcels
 from financeiro.services.limits import check_limits
 
@@ -151,6 +152,12 @@ def undo_import(session: Session, invoice: InvoiceImport, *, today: date) -> Non
             )
         )
     user_id = invoice.user_id
+    card = session.get(CreditCard, invoice.card_id) if invoice.card_id is not None else None
+    if card is not None:
+        forget_printed_dates(card, invoice)
+        session.flush()  # as datas saem antes da importação: a cascata do banco não fica no caminho
     session.delete(invoice)
+    if card is not None:
+        relearn(card, today)
     check_limits(session, user_id, today)
     session.commit()

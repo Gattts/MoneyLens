@@ -18,7 +18,7 @@ from financeiro.domain.enums import DateField, DateSource
 from financeiro.domain.learning import Sample, hit, learn
 from financeiro.domain.months import add_months, first_day
 from financeiro.errors import conflict, invalid
-from financeiro.models import CardRulePeriod, CreditCard, InvoiceDate, Transaction
+from financeiro.models import CardRulePeriod, CreditCard, InvoiceDate, InvoiceImport, Transaction
 from financeiro.schemas.cards import InvoiceDatesIn, MovedPurchase
 
 MAX_DISTANCE = timedelta(days=10)  # mais longe que isso é outra fatura, ou erro de digitação
@@ -293,3 +293,46 @@ def rule_of(card: CreditCard, today: date) -> tuple[CardRule, bool, int | None]:
     last = max(card.rule_periods, key=lambda period: period.from_month)
     new = last.learned and last.from_month >= card.calendar.invoice_month_for(today)
     return last.rule, last.learned and last.rule != registered, last.hits if new else None
+
+
+def record_printed_dates(
+    card: CreditCard, invoice: InvoiceImport, month: date, *, closing: date | None, due: date, today: date
+) -> None:
+    """As datas impressas numa fatura importada: ensinam sempre, e valem para ela só se chegaram a tempo.
+
+    O fechamento vale se a fatura ainda não fechou; o vencimento, se ela ainda não venceu. Assim uma fatura
+    que já fechou fica como estava, e a regra aprendida vale da aberta em diante.
+    """
+    cal = card.calendar
+    if closing is not None:
+        applied = today < cal.closing(month)
+        _record(
+            card,
+            month,
+            DateField.CLOSING,
+            closing,
+            source=DateSource.PRINTED,
+            today=today,
+            applied=applied,
+            cal=cal,
+            import_id=invoice.id,
+        )
+    applied = today <= cal.charge_date(month)
+    _record(
+        card,
+        month,
+        DateField.DUE,
+        due,
+        source=DateSource.PRINTED,
+        today=today,
+        applied=applied,
+        cal=cal,
+        import_id=invoice.id,
+    )
+    relearn(card, today)
+
+
+def forget_printed_dates(card: CreditCard, invoice: InvoiceImport) -> None:
+    """Desfazer a importação apaga as datas que ela trouxe; a fatura volta para a digitada ou a prevista."""
+    for row in [row for row in card.invoice_dates if row.import_id == invoice.id]:
+        card.invoice_dates.remove(row)
