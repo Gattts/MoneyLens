@@ -9,6 +9,8 @@ from financeiro.models import CardRulePeriod, CreditCard, InvoiceDate
 from financeiro.services.invoice_dates import relearn, store_period
 from tests.conftest import TODAY
 from tests.factories import create_card, create_category, create_transaction
+from tests.invoice_samples import upload
+from tests.nubank_invoice_samples import PAGO, SAMPLE_PEOPLE, nubank_invoice_pdf
 
 
 def _card(db, user, closing_day: int = 10, due_day: int = 17) -> CreditCard:
@@ -436,3 +438,67 @@ def test_the_invoice_brings_the_due_as_the_bank_shows_it(app, client):
     assert (december["shown_due_date"], december["due_source"]) == ("2026-12-12", "typed")
     october = get_invoice(client, card, "2026-10")  # 12/10 é feriado: cobra ter. 13/10
     assert (october["due_date"], october["shown_due_date"]) == ("2026-10-13", "2026-10-12")
+
+
+def edit_days(client, card: dict, closing_day: int, due_day: int):
+    body = {
+        "name": card["name"],
+        "limit_cents": card["limit_cents"],
+        "closing_day": closing_day,
+        "due_day": due_day,
+    }
+    return client.put(f"/api/cards/{card['id']}", json=body)
+
+
+def test_confirming_the_open_invoice_after_editing_the_days_keeps_the_new_days(client):
+    card = create_card(client, closing_day=28, due_day=5)  # hoje 27/10: outubro fecha 28/10
+    assert (
+        edit_days(client, card, 20, 5).status_code == 200
+    )  # 20/10 já passou: os dias novos valem de novembro
+    put_dates(client, card, invoice_month="2026-10", closing_date="2026-10-28", due_date="2026-11-05")
+    assert get_invoice(client, card, "2026-11")["closing_date"] == "2026-11-20"
+    assert client.get("/api/cards").json()[0]["rule_learned"] is False
+
+
+def test_confirming_the_due_of_the_closed_invoice_after_editing_the_days_keeps_the_new_days(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2026, 10, 6)
+    card = create_card(client, closing_day=5, due_day=12)  # outubro fechou 05/10 e vence 12/10
+    assert edit_days(client, card, 8, 15).status_code == 200  # de novembro em diante
+    assert put_dates(client, card, invoice_month="2026-10", due_date="2026-10-12").status_code == 200
+    november = get_invoice(client, card, "2026-11")
+    assert (november["closing_date"], november["due_date"]) == ("2026-11-08", "2026-11-16")  # 15/11 é domingo
+    assert client.get("/api/cards").json()[0]["rule_learned"] is False
+
+
+def test_importing_an_invoice_from_before_the_edit_keeps_the_new_days(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2027, 3, 6)
+    nubank = create_card(client, name="Nubank", closing_day=3, due_day=12)
+    assert edit_days(client, nubank, 1, 10).status_code == 200  # de abril em diante
+    pdf = nubank_invoice_pdf(SAMPLE_PEOPLE, [PAGO], period="03 FEV A 02 MAR", emission="05 MAR 2027")
+    assert upload(client, nubank["id"], pdf).status_code == 201
+    assert get_invoice(client, nubank, "2027-04")["closing_date"] == "2027-04-01"
+
+
+def test_the_start_of_the_new_days_survives_a_rule_learned_in_the_same_invoice(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2027, 3, 6)
+    nubank = create_card(client, name="Nubank", closing_day=3, due_day=12)
+    assert edit_days(client, nubank, 1, 10).status_code == 200  # de abril em diante
+    assert put_dates(client, nubank, invoice_month="2027-04", closing_date="2027-04-02").status_code == 200
+    pdf = nubank_invoice_pdf(SAMPLE_PEOPLE, [PAGO], period="03 FEV A 02 MAR", emission="05 MAR 2027")
+    assert upload(client, nubank["id"], pdf).status_code == 201  # março, de antes dos dias novos: não ensina
+    may = get_invoice(client, nubank, "2027-05")
+    assert (may["closing_date"], may["shown_due_date"]) == ("2027-05-02", "2027-05-10")
+
+
+def test_editing_the_days_to_the_learned_rule_keeps_what_was_confirmed(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2027, 1, 2)
+    card = create_card(client, closing_day=5, due_day=12)  # janeiro aberta, fecha 05/01
+    put_dates(client, card, invoice_month="2027-01", closing_date="2027-01-08", due_date="2027-01-15")
+    assert client.get("/api/cards").json()[0]["rule_learned"] is True
+    assert edit_days(client, card, 8, 15).status_code == 200  # o cadastro passa a dizer o que o app aprendeu
+    listed = client.get("/api/cards").json()[0]
+    assert (listed["current_invoice"]["closing_source"], listed["current_invoice"]["due_source"]) == (
+        "typed",
+        "typed",
+    )
+    assert (listed["check_dates"], listed["rule_learned"], listed["new_rule_hits"]) == (False, False, None)

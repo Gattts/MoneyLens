@@ -137,6 +137,8 @@ class CreditCard(CreatedAtMixin, Base):
     invoice_password_encrypted: Mapped[str | None] = mapped_column(String(255))
     # A fatura é paga pela dona do cartão; a pessoa só manda a parte dela.
     paid_by_other: Mapped[bool] = mapped_column(default=False)
+    # Fatura em que começam os dias editados no cadastro: as datas de faturas anteriores não ensinam.
+    new_days_from: Mapped[dt.date | None] = mapped_column(default=None)
     invoice_dates: Mapped[list["InvoiceDate"]] = relationship(
         lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
     )

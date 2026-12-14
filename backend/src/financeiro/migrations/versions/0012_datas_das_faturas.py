@@ -132,6 +132,7 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_card_rule_periods_user_id"), "card_rule_periods", ["user_id"])
     op.create_index(op.f("ix_card_rule_periods_card_id"), "card_rule_periods", ["card_id"])
+    op.add_column("credit_cards", sa.Column("new_days_from", sa.Date(), nullable=True))
     _protect_on_supabase()
     _teach_imported_due_dates()
 
@@ -227,6 +228,7 @@ def _protect_on_supabase() -> None:
 
 
 def downgrade() -> None:
+    op.drop_column("credit_cards", "new_days_from")
     op.drop_index(op.f("ix_card_rule_periods_card_id"), table_name="card_rule_periods")
     op.drop_index(op.f("ix_card_rule_periods_user_id"), table_name="card_rule_periods")
     op.drop_table("card_rule_periods")

@@ -170,7 +170,8 @@ def _record(
     if row is None:
         row = InvoiceDate(user_id=card.user_id, invoice_month=month, field=field, source=source)
         card.invoice_dates.append(row)
-    row.day, row.applied, row.hit, row.teaches = day, applied, right, teaches
+    row.day, row.applied, row.hit = day, applied, right
+    row.teaches = teaches and (card.new_days_from is None or month >= card.new_days_from)
     row.recorded_on, row.import_id = today, import_id
 
 
@@ -250,9 +251,14 @@ def register_new_days(card: CreditCard, closing_day: int, due_day: int, today: d
 
     Se o fechamento novo já passou (ou viria antes do da fatura anterior), valem da fatura seguinte: a edição
     nunca fecha a aberta sem a prévia de "Conferir datas". As datas digitadas da aberta em diante saem, e as
-    outras deixam de ensinar.
+    outras deixam de ensinar, como toda data que vier depois para uma fatura de antes dos dias novos. Dias que
+    só repetem a regra em vigor (a que o app aprendeu) não recomeçam nada.
     """
     if (card.closing_day, card.due_day) == (closing_day, due_day):
+        return
+    rule = CardRule.registered(closing_day, due_day)
+    if rule == card.calendar.periods[-1][1]:
+        card.closing_day, card.due_day = closing_day, due_day
         return
     open_month = card.calendar.invoice_month_for(today)
     for row in list(card.invoice_dates):
@@ -261,8 +267,9 @@ def register_new_days(card: CreditCard, closing_day: int, due_day: int, today: d
         else:
             row.teaches = False
     # O início sai do calendário já sem as datas digitadas que saíram: um fechamento digitado não decide mais.
-    rule = CardRule.registered(closing_day, due_day)
-    store_period(card, first_rule_month(card.calendar, rule, today), rule, learned=False, hits=0)
+    start = first_rule_month(card.calendar, rule, today)
+    store_period(card, start, rule, learned=False, hits=0)
+    card.new_days_from = start
     card.closing_day, card.due_day = closing_day, due_day
 
 
@@ -292,8 +299,9 @@ def rule_of(card: CreditCard, today: date) -> tuple[CardRule, bool, int | None]:
     if not card.rule_periods:
         return registered, False, None
     last = max(card.rule_periods, key=lambda period: period.from_month)
-    new = last.learned and last.hits > 0 and last.from_month >= card.calendar.invoice_month_for(today)
-    return last.rule, last.learned and last.rule != registered, last.hits if new else None
+    learned = last.learned and last.rule != registered  # o cadastro pode já dizer a regra aprendida
+    new = learned and last.hits > 0 and last.from_month >= card.calendar.invoice_month_for(today)
+    return last.rule, learned, last.hits if new else None
 
 
 def record_printed_dates(
