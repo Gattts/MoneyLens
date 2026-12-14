@@ -562,6 +562,32 @@ def test_a_weekend_due_charged_today_can_still_be_confirmed(app, client):
     assert put_dates(client, card, invoice_month="2026-12", due_date="2026-12-12").status_code == 200
 
 
+BEFORE_NEXT_NOV_2 = "O fechamento precisa vir antes do fechamento da fatura seguinte (02/11/2026)."
+
+
+def test_a_typed_closing_after_the_next_invoice_closing_is_refused(client):
+    card = create_card(client, closing_day=28, due_day=5)  # hoje 27/10: outubro fecha 28/10
+    assert (
+        edit_days(client, card, 2, 9).status_code == 200
+    )  # os dias novos valem de novembro, que fecha 02/11
+    for day in ("2026-11-03", "2026-11-02"):  # uma compra de 02/11 entraria em outubro e em dezembro
+        refused = put_dates(client, card, invoice_month="2026-10", closing_date=day)
+        assert refused.status_code == 422
+        assert refused.json()["errors"] == [{"field": "closing_date", "message": BEFORE_NEXT_NOV_2}]
+    assert put_dates(client, card, invoice_month="2026-10", closing_date="2026-11-01").status_code == 200
+
+
+def test_correcting_a_typed_closing_after_the_next_invoice_closing_is_refused(client):
+    card = create_card(client, closing_day=28, due_day=5)
+    assert put_dates(client, card, invoice_month="2026-10", closing_date="2026-10-27").status_code == 200
+    assert (
+        edit_days(client, card, 2, 9).status_code == 200
+    )  # com outubro fechada, os dias novos valem de novembro
+    refused = put_dates(client, card, invoice_month="2026-10", closing_date="2026-11-03")
+    assert refused.status_code == 422
+    assert refused.json()["errors"] == [{"field": "closing_date", "message": BEFORE_NEXT_NOV_2}]
+
+
 def test_a_typed_closing_that_closed_the_invoice_can_be_corrected_until_it_is_due(app, client):
     app.dependency_overrides[get_today] = lambda: date(2026, 11, 20)
     card = create_card(client, closing_day=27, due_day=5)  # novembro aberta, fecha 27/11 e vence 05/12

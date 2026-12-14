@@ -33,6 +33,7 @@ TOO_FAR = (
     "Se o banco mudou o dia do cartão, mude os dias em Cartões → Editar."
 )
 AFTER_PREVIOUS = "O fechamento precisa vir depois do fechamento da fatura anterior ({:%d/%m/%Y})."
+BEFORE_NEXT = "O fechamento precisa vir antes do fechamento da fatura seguinte ({:%d/%m/%Y})."
 BEFORE_DUE = "O fechamento precisa vir antes do vencimento ({:%d/%m/%Y})."
 DUE_AFTER_CLOSING = "O vencimento precisa vir depois do fechamento ({:%d/%m/%Y})."
 CHANGED = "As datas desta fatura acabaram de mudar. Confira e salve de novo."
@@ -149,7 +150,11 @@ def _near(field: str, day: date, predicted: date) -> None:
 
 
 def _check_order(cal: CardCalendar, month: date, days: dict[DateField, date]) -> None:
-    """Os fechamentos crescem e o vencimento vem depois do fechamento da própria fatura."""
+    """Os fechamentos crescem e o vencimento vem depois do fechamento da própria fatura.
+
+    O fechamento digitado fica entre o da fatura anterior e o da seguinte (que, numa troca de dias do cartão,
+    já pode seguir os dias novos): senão os períodos se cruzam e uma compra entra em duas faturas.
+    """
     closing = days.get(DateField.CLOSING, cal.closing(month))
     due = days.get(DateField.DUE)
     charge = next_business_day(due) if due is not None else cal.charge_date(month)
@@ -157,6 +162,9 @@ def _check_order(cal: CardCalendar, month: date, days: dict[DateField, date]) ->
         previous = cal.closing(add_months(month, -1))
         if closing <= previous:
             raise invalid("closing_date", AFTER_PREVIOUS.format(previous))
+        following = cal.closing(add_months(month, 1))
+        if closing >= following:
+            raise invalid("closing_date", BEFORE_NEXT.format(following))
         if closing >= charge:
             raise invalid("closing_date", BEFORE_DUE.format(charge))
     elif closing >= charge:
