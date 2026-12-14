@@ -354,8 +354,9 @@ veio do PDF; **(conferido)**, quando você conferiu no app do banco; ou **(previ
 mostra o dia em que o banco cobra: um vencimento num fim de semana ou feriado aparece no dia útil seguinte (ou no
 anterior, no cartão em que o banco cobra antes).
 
-- **Conferir datas:** no card Cartões do Painel, na fatura aberta e na fechada que ainda vai vencer. A janela mostra as
-  datas como o app do banco mostra; "Está certo" confirma, e "Salvar" grava as que você digitou.
+- **Conferir datas:** no card Cartões do Painel, na fatura aberta e na fechada que ainda vai vencer. A janela traz as
+  datas previstas, ou as que você já conferiu, para conferir com o app do banco; "Está certo" confirma, e "Salvar"
+  grava as que você digitou.
   - **Vencimento num fim de semana ou feriado:** pode digitar como o banco mostra (o sábado) ou o dia útil da cobrança.
     Entre um e outro, o fechamento não se mexe.
   - **O fechamento acompanha o vencimento** só nos cartões que fecham alguns dias antes do vencimento (como o Nubank),
@@ -365,8 +366,10 @@ anterior, no cartão em que o banco cobra antes).
     agora…"). Esse fechamento digitado ainda pode ser corrigido até a fatura vencer, em Conferir datas no Painel do mês
     em que ela vence (nos cartões que vencem no mês seguinte, ela aparece no Painel do mês seguinte); para depois de
     hoje, ela volta a ficar aberta.
-  - **Recusas:** uma data a mais de 10 dias da prevista (se o banco mudou o dia do cartão, mude os dias em Cartões →
-    Editar); um vencimento que já passou; e a data que veio da fatura importada, que só muda desfazendo a importação.
+  - **Recusas:** um vencimento que já passou; uma data a mais de 10 dias da prevista (na aberta, se o banco mudou o
+    dia do cartão, mude os dias em Cartões → Editar; se o fechamento novo já passou, a aberta segue os dias antigos e
+    os novos valem da fatura seguinte); um fechamento que não fica entre o da fatura anterior e o da seguinte; e a data
+    que veio da fatura importada, que só muda desfazendo a importação.
 - **Aprendizado:** as datas conferidas e as impressas nas faturas importadas (o vencimento e, no Nubank, também o
   fechamento: o dia seguinte ao fim do "Período vigente") ensinam a regra de cada cartão. Regras candidatas (fechamento
   em dia fixo ou alguns dias antes do vencimento; vencimento no dia útil seguinte ou no anterior) competem nas últimas 6

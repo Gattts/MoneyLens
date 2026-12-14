@@ -13,9 +13,15 @@ import { formatCents } from '@/lib/money'
 import { useRefreshData } from '@/lib/queries'
 import type { Card, InvoiceDatesInput, InvoiceDatesPreview, InvoiceSummary } from '@/lib/types'
 
-const HINT =
-  'Se o vencimento cair num fim de semana ou feriado, o app mostra o dia útil seguinte, quando o banco cobra. ' +
-  'Pode digitar a data como o app do banco mostra.'
+/** A dica do vencimento que não é dia útil: serve para o banco que mostra o contrato e para o que mostra a cobrança. */
+function dueHint(invoice: Dates): string | undefined {
+  if (invoice.shown_due_date === invoice.due_date) return undefined
+  const [shown, charge] = [formatDayMonth(invoice.shown_due_date), formatDayMonth(invoice.due_date)]
+  return (
+    `${shown} não é dia útil; o banco cobra em ${charge}. ` +
+    `Pode digitar ${shown} ou ${charge}, como o app do banco mostrar.`
+  )
+}
 
 type Dates = Pick<
   InvoiceSummary,
@@ -152,8 +158,8 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
       onOpenChange={(open) => !open && onDone()}
       title="Conferir datas"
       description={
-        `Fatura que fecha em ${formatDayMonth(invoice.closing_date)} e vence em ` +
-        `${formatDate(invoice.shown_due_date)} do ${card.name}, como o app do banco mostra.`
+        `Fatura que ${open ? 'fecha' : 'fechou'} em ${formatDayMonth(invoice.closing_date)} e vence em ` +
+        `${formatDate(invoice.shown_due_date)} do ${card.name}. Confira no app do banco.`
       }
     >
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
@@ -171,7 +177,7 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
             </FieldRow>
           )}
           {invoice.can_edit_due && (
-            <FieldRow id="invoice-due" label="Vencimento" error={errors.due_date} description={HINT}>
+            <FieldRow id="invoice-due" label="Vencimento" error={errors.due_date} description={dueHint(invoice)}>
               <Input
                 {...fieldA11y('invoice-due', errors.due_date)}
                 type="date"

@@ -20,6 +20,7 @@ from financeiro.domain.months import add_months, first_day
 from financeiro.errors import conflict, invalid
 from financeiro.models import CardRulePeriod, CreditCard, InvoiceDate, InvoiceImport, Transaction
 from financeiro.schemas.cards import InvoiceDatesIn, InvoiceDatesPreview, MovedPurchase
+from financeiro.services.invoices.text import FULL_MONTHS
 
 MAX_DISTANCE = timedelta(days=10)  # mais longe que isso é outra fatura, ou erro de digitação
 NOTHING = "Informe o fechamento ou o vencimento."
@@ -28,10 +29,10 @@ CLOSING_ONLY_OPEN = (
     "Só dá para mudar o fechamento da fatura aberta, ou o que você digitou na que ainda vai vencer."
 )
 PRINTED = "Esta data veio da fatura importada. Para mudá-la, desfaça a importação."
-TOO_FAR = (
-    "A data está a mais de 10 dias da prevista ({:%d/%m/%Y}). "
-    "Se o banco mudou o dia do cartão, mude os dias em Cartões → Editar."
-)
+TOO_FAR = "A data está a mais de 10 dias da prevista ({:%d/%m/%Y}). Confira a data{}"
+EDIT_THE_CARD = "; se o banco mudou o dia do cartão, mude os dias em Cartões → Editar."
+OLD_DAYS = ". Os dias novos do cartão valem da fatura de {} em diante; esta fatura segue os dias antigos."
+MONTH_NAMES = {number: name.lower() for name, number in FULL_MONTHS.items()}
 AFTER_PREVIOUS = "O fechamento precisa vir depois do fechamento da fatura anterior ({:%d/%m/%Y})."
 BEFORE_NEXT = "O fechamento precisa vir antes do fechamento da fatura seguinte ({:%d/%m/%Y})."
 BEFORE_DUE = "O fechamento precisa vir antes do vencimento ({:%d/%m/%Y})."
@@ -113,13 +114,24 @@ def _apply(card: CreditCard, body: InvoiceDatesIn, today: date) -> None:
     """Valida, grava as datas digitadas na sessão (sem commit) e reaprende a regra."""
     cal = card.calendar
     month = first_day(body.invoice_month)
-    days = _validated(cal, month, body, today)
+    days = _validated(cal, month, body, today, _too_far_advice(cal, month, today, card.new_days_from))
     for field, day in days.items():
         _record(card, month, field, day, source=DateSource.TYPED, today=today, applied=True, cal=cal)
     relearn(card, today)
 
 
-def _validated(cal: CardCalendar, month: date, body: InvoiceDatesIn, today: date) -> dict[DateField, date]:
+def _too_far_advice(cal: CardCalendar, month: date, today: date, new_days_from: date | None) -> str:
+    """O fim da recusa de uma data longe da prevista (o cadastro só resolve a aberta, com os dias dele)."""
+    if new_days_from is not None and month < new_days_from:
+        return OLD_DAYS.format(f"{MONTH_NAMES[new_days_from.month]} de {new_days_from.year}")
+    if month == cal.invoice_month_for(today):
+        return EDIT_THE_CARD
+    return "."
+
+
+def _validated(
+    cal: CardCalendar, month: date, body: InvoiceDatesIn, today: date, advice: str
+) -> dict[DateField, date]:
     if body.closing_date is None and body.due_date is None:
         raise invalid("invoice_month", NOTHING)
     closing_ok, due_ok = _editable(cal, month, today)
@@ -131,22 +143,22 @@ def _validated(cal: CardCalendar, month: date, body: InvoiceDatesIn, today: date
             raise invalid("closing_date", CLOSING_ONLY_OPEN)
         if cal.closing_source(month) is DateSource.PRINTED:
             raise invalid("closing_date", PRINTED)
-        _near("closing_date", body.closing_date, cal.predicted_closing(month))
+        _near("closing_date", body.closing_date, cal.predicted_closing(month), advice)
         days[DateField.CLOSING] = body.closing_date
     if body.due_date is not None:
         if cal.due_source(month) is DateSource.PRINTED:
             raise invalid("due_date", PRINTED)
-        _near("due_date", body.due_date, cal.predicted_charge(month))
-        if next_business_day(body.due_date) < today:
+        if next_business_day(body.due_date) < today:  # antes da distância: o que já passou não tem conserto
             raise invalid("due_date", DUE_PASSED)
+        _near("due_date", body.due_date, cal.predicted_charge(month), advice)
         days[DateField.DUE] = body.due_date
     _check_order(cal, month, days)
     return days
 
 
-def _near(field: str, day: date, predicted: date) -> None:
+def _near(field: str, day: date, predicted: date, advice: str) -> None:
     if abs(day - predicted) > MAX_DISTANCE:
-        raise invalid(field, TOO_FAR.format(predicted))
+        raise invalid(field, TOO_FAR.format(predicted, advice))
 
 
 def _check_order(cal: CardCalendar, month: date, days: dict[DateField, date]) -> None:

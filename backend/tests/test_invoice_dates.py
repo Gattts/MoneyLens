@@ -182,9 +182,51 @@ def test_a_typed_date_more_than_ten_days_away_is_refused(client):
     card = create_card(client, closing_day=10, due_day=17)
     far = put_dates(client, card, invoice_month="2026-11", due_date="2026-11-28")
     assert far.status_code == 422
-    assert "mais de 10 dias da prevista (17/11/2026)" in str(far.json())
-    assert "mude os dias em Cartões → Editar" in str(far.json())  # o caminho quando o banco mudou o cartão
+    assert far.json()["errors"] == [
+        {
+            "field": "due_date",
+            "message": "A data está a mais de 10 dias da prevista (17/11/2026). "
+            "Confira a data; se o banco mudou o dia do cartão, mude os dias em Cartões → Editar.",
+        }
+    ]
     assert put_dates(client, card, invoice_month="2026-11", due_date="2026-11-27").status_code == 200
+
+
+def test_the_refusal_for_a_closed_invoice_does_not_send_to_the_card_edit(client):
+    card = create_card(client, closing_day=25, due_day=5)  # outubro fechou 25/10 e vence 05/11
+    far = put_dates(client, card, invoice_month="2026-10", due_date="2026-11-20")
+    assert far.json()["errors"] == [
+        {
+            "field": "due_date",
+            "message": "A data está a mais de 10 dias da prevista (05/11/2026). Confira a data.",
+        }
+    ]
+
+
+def test_after_editing_the_days_the_refusal_says_from_when_they_apply(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2026, 12, 15)
+    card = create_card(client, closing_day=28, due_day=5)  # dezembro aberta, fecha 28/12
+    assert (
+        edit_days(client, card, 13, 20).status_code == 200
+    )  # o 13/12 já passou: os dias novos valem de janeiro
+    refused = put_dates(client, card, invoice_month="2026-12", closing_date="2026-12-13")
+    assert refused.json()["errors"] == [
+        {
+            "field": "closing_date",
+            "message": "A data está a mais de 10 dias da prevista (28/12/2026). Confira a data. "
+            "Os dias novos do cartão valem da fatura de janeiro de 2027 em diante; "
+            "esta fatura segue os dias antigos.",
+        }
+    ]
+
+
+def test_a_past_due_far_from_the_prediction_says_it_already_passed(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2026, 12, 9)
+    card = create_card(client, closing_day=1, due_day=14)  # dezembro fechou 01/12 e vence seg. 14/12
+    refused = put_dates(client, card, invoice_month="2026-12", due_date="2026-12-01")
+    assert refused.json()["errors"] == [
+        {"field": "due_date", "message": "Esta data já passou. Confira o vencimento no app do banco."}
+    ]
 
 
 def test_only_the_due_date_of_a_closed_invoice_can_change(client):

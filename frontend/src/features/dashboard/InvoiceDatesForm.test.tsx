@@ -71,23 +71,34 @@ describe('InvoiceDatesForm', () => {
       .mockResolvedValue({ moved: [], open_before: '2027-01', open_after: '2027-01' })
   })
 
-  it('o título traz as datas como o app do banco mostra', () => {
+  it('o título traz as datas para conferir no app do banco', () => {
     renderForm(DECEMBER)
     expect(screen.getByRole('dialog', { name: 'Conferir datas' })).toHaveAccessibleDescription(
-      'Fatura que fecha em 05/12 e vence em 12/12/2026 do Inter, como o app do banco mostra.',
+      'Fatura que fecha em 05/12 e vence em 12/12/2026 do Inter. Confira no app do banco.',
     )
+  })
+
+  it('na fatura fechada, o título diz "fechou em"', () => {
+    renderForm({ ...DECEMBER, status: 'closed', can_edit_closing: false } as InvoiceSummary)
+    expect(screen.getByRole('dialog', { name: 'Conferir datas' })).toHaveAccessibleDescription(
+      'Fatura que fechou em 05/12 e vence em 12/12/2026 do Inter. Confira no app do banco.',
+    )
+  })
+
+  it('a dica do vencimento só aparece quando ele não é dia útil, com as duas datas', () => {
+    renderForm(DECEMBER)
+    expect(
+      screen.getByText(
+        '12/12 não é dia útil; o banco cobra em 14/12. Pode digitar 12/12 ou 14/12, como o app do banco mostrar.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('confirma as datas mostradas com "Está certo"', async () => {
     const { user, onDone } = renderForm()
     expect(closingField()).toHaveValue('2027-01-05')
     expect(dueField()).toHaveValue('2027-01-12')
-    expect(
-      screen.getByText(
-        'Se o vencimento cair num fim de semana ou feriado, o app mostra o dia útil seguinte, quando o banco ' +
-          'cobra. Pode digitar a data como o app do banco mostra.',
-      ),
-    ).toBeInTheDocument()
+    expect(screen.queryByText(/não é dia útil/)).not.toBeInTheDocument() // 12/01 é dia útil: sem dica
     await user.click(screen.getByRole('button', { name: 'Está certo' }))
     expect(api.cards.saveDates).toHaveBeenCalledWith(7, {
       invoice_month: '2027-01',
@@ -160,8 +171,8 @@ describe('InvoiceDatesForm', () => {
 
   it('mostra no campo a mensagem do servidor', async () => {
     const message =
-      'A data está a mais de 10 dias da prevista (12/01/2027). Se o banco mudou o dia do cartão, mude os ' +
-      'dias em Cartões → Editar.'
+      'A data está a mais de 10 dias da prevista (12/01/2027). Confira a data; se o banco mudou o dia do cartão, ' +
+      'mude os dias em Cartões → Editar.'
     vi.mocked(api.cards.previewDates).mockRejectedValue(
       new ApiError(422, 'Confira os campos.', { due_date: message }, 'invalid'),
     )
