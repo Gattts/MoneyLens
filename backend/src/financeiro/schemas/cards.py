@@ -1,6 +1,6 @@
 import datetime as dt
 
-from financeiro.domain.enums import DateSource, InvoiceStatus, PaymentSource
+from financeiro.domain.enums import DateSource, DueShift, GapFrom, InvoiceStatus, PaymentSource
 from financeiro.schemas.common import (
     AmountCents,
     DayOfMonth,
@@ -73,6 +73,21 @@ class CardPaymentOut(OutputModel):
     source: PaymentSource
 
 
+class CardRuleOut(OutputModel):
+    """Como o cartão fecha e vence (veja `domain.calendar.CardRule`)."""
+
+    due_day: int
+    due_offset: int
+    due_shift: DueShift
+    closing_day: int | None
+    closing_gap: int | None
+    gap_from: GapFrom | None
+
+
+class InvoiceMonthOut(OutputModel):
+    month: Month
+
+
 class CardOut(OutputModel):
     id: int
     name: str
@@ -85,6 +100,10 @@ class CardOut(OutputModel):
     used_cents: int
     available_cents: int
     current_invoice: InvoiceSummary
+    check_dates: bool  # lembrar de conferir as datas da fatura aberta no app do banco
+    rule: CardRuleOut  # a regra em vigor: a aprendida ou a do cadastro
+    rule_learned: bool  # a regra em vigor foi aprendida e é diferente do cadastro
+    new_rule_hits: int | None  # acertos da regra recém-aprendida (que começa na fatura aberta ou depois)
 
 
 class InvoiceOut(InvoiceSummary):

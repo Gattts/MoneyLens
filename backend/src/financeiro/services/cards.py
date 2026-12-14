@@ -7,10 +7,10 @@ from sqlalchemy.orm import Session
 
 from financeiro.domain.calendar import CardCalendar
 from financeiro.models import CreditCard, Transaction
-from financeiro.schemas.cards import CardOut, CardPaymentOut, InvoiceOut, InvoiceSummary
+from financeiro.schemas.cards import CardOut, CardPaymentOut, CardRuleOut, InvoiceOut, InvoiceSummary
 from financeiro.schemas.transactions import TransactionOut
 from financeiro.services.card_payments import paid_by_month, payments_of, sum_purchases
-from financeiro.services.invoice_dates import can_edit
+from financeiro.services.invoice_dates import can_edit, check_dates, rule_of
 
 type Paid = dict[date, tuple[int, date]]
 
@@ -20,6 +20,7 @@ def card_out(session: Session, card: CreditCard, today: date) -> CardOut:
     paid = paid_by_month(session, card.id)
     used = _used(session, card, cal, today, paid)
     current_month = cal.invoice_month_for(today)
+    rule, learned, hits = rule_of(card, today)
     return CardOut(
         id=card.id,
         name=card.name,
@@ -32,6 +33,10 @@ def card_out(session: Session, card: CreditCard, today: date) -> CardOut:
         used_cents=used,
         available_cents=card.limit_cents - used,
         current_invoice=_summary(session, card, cal, current_month, today=today, paid=paid),
+        check_dates=check_dates(card, today),
+        rule=CardRuleOut.model_validate(rule),
+        rule_learned=learned,
+        new_rule_hits=hits,
     )
 
 

@@ -66,6 +66,7 @@ def test_other_user_gets_404_on_my_items(mine, other_client):
         ("put", f"/api/cards/{card['id']}", {"name": "X", "limit_cents": 1, "closing_day": 1, "due_day": 2}),
         ("delete", f"/api/cards/{card['id']}", None),
         ("get", f"/api/cards/{card['id']}/invoice", None),
+        ("get", f"/api/cards/{card['id']}/invoice-month?day=2026-10-26", None),
         (
             "put",
             f"/api/cards/{card['id']}/invoice-dates",
@@ -143,6 +144,7 @@ ROUTE_CASES: dict[tuple[str, str], str] = {
     ("PUT", "/api/cards/{item_id}"): "404",
     ("DELETE", "/api/cards/{item_id}"): "404",
     ("GET", "/api/cards/{item_id}/invoice"): "404",
+    ("GET", "/api/cards/{item_id}/invoice-month"): "404",
     ("PUT", "/api/cards/{item_id}/invoice-dates"): "404",
     ("POST", "/api/cards/{item_id}/invoice-dates/preview"): "404",
     ("DELETE", "/api/cards/{item_id}/invoice-password"): "404",

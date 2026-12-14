@@ -2,6 +2,7 @@
 
 from datetime import date
 
+from financeiro.deps import get_today
 from financeiro.domain.calendar import MIN_MONTH
 from financeiro.domain.enums import DateField, DateSource, DueShift
 from financeiro.models import CardRulePeriod, CreditCard, InvoiceDate
@@ -242,3 +243,129 @@ def test_a_learned_rule_never_closes_the_open_invoice_early(db, client):  # Revi
     db.commit()
     assert client.get("/api/cards").json()[0]["current_invoice"]["closing_date"] == "2026-10-28"
     assert get_invoice(client, card, "2026-11")["closing_date"] == "2026-11-25"
+
+
+CARD = {"name": "Nubank", "limit_cents": 300_000, "closing_day": 10, "due_day": 17}
+
+
+def test_editing_the_card_days_keeps_closed_invoices(client):
+    card = create_card(client, closing_day=10, due_day=17)
+    assert (
+        client.put(f"/api/cards/{card['id']}", json=CARD | {"closing_day": 8, "due_day": 15}).status_code
+        == 200
+    )
+    october, november = get_invoice(client, card, "2026-10"), get_invoice(client, card, "2026-11")
+    assert (october["closing_date"], october["due_date"]) == ("2026-10-10", "2026-10-19")
+    assert (november["closing_date"], november["due_date"]) == ("2026-11-08", "2026-11-16")
+
+
+def test_new_days_that_already_passed_apply_from_the_next_invoice(client):
+    card = create_card(client, closing_day=28, due_day=5)  # aberta a de outubro, fecha 28/10
+    assert (
+        client.put(f"/api/cards/{card['id']}", json=CARD | {"closing_day": 20, "due_day": 5}).status_code
+        == 200
+    )
+    current = client.get("/api/cards").json()[0]["current_invoice"]
+    assert (current["month"], current["closing_date"]) == ("2026-10", "2026-10-28")  # não fechou hoje
+    assert get_invoice(client, card, "2026-11")["closing_date"] == "2026-11-20"
+
+
+def test_editing_the_card_twice_in_the_same_invoice_keeps_the_last(client):  # Review Focus 5
+    card = create_card(client, closing_day=10, due_day=17)
+    put_dates(client, card, invoice_month="2026-11", due_date="2026-11-19")  # aprende o dia 19
+    assert (
+        client.put(f"/api/cards/{card['id']}", json=CARD | {"closing_day": 8, "due_day": 15}).status_code
+        == 200
+    )
+    assert (
+        client.put(f"/api/cards/{card['id']}", json=CARD | {"closing_day": 9, "due_day": 16}).status_code
+        == 200
+    )
+    november = get_invoice(client, card, "2026-11")
+    assert (november["closing_date"], november["due_date"], november["due_source"]) == (
+        "2026-11-09",
+        "2026-11-16",
+        "predicted",
+    )
+
+
+def test_the_card_asks_to_check_dates_until_the_rule_hits_three_invoices(app, client):
+    card = create_card(client, closing_day=10, due_day=17)
+
+    def at(day: date) -> dict:
+        app.dependency_overrides[get_today] = lambda: day
+        return client.get("/api/cards").json()[0]
+
+    def confirm(listed: dict) -> None:
+        current = listed["current_invoice"]
+        response = put_dates(
+            client,
+            card,
+            invoice_month=current["month"],
+            closing_date=current["closing_date"],
+            due_date=current["due_date"],
+        )
+        assert response.status_code == 200, response.text
+
+    assert at(date(2026, 10, 27))["check_dates"] is True
+    confirm(at(date(2026, 10, 27)))
+    assert at(date(2026, 10, 27))["check_dates"] is False  # a aberta foi conferida
+    for day in (date(2026, 11, 11), date(2026, 12, 11)):
+        assert at(day)["check_dates"] is True
+        confirm(at(day))
+    assert at(date(2027, 1, 11))["check_dates"] is False  # 3 acertos seguidos
+    assert (
+        put_dates(client, card, invoice_month="2027-02", due_date="2027-02-18").status_code == 200
+    )  # previsto 17/02
+    assert at(date(2027, 2, 11))["check_dates"] is True
+
+
+def test_a_learned_rule_is_shown_on_the_card(client):
+    card = create_card(client, closing_day=5, due_day=10)
+    listed = put_dates(client, card, invoice_month="2026-11", due_date="2026-11-12").json()
+    assert listed["rule"] == {
+        "due_day": 12,
+        "due_offset": 0,
+        "due_shift": "next",
+        "closing_day": 5,
+        "closing_gap": None,
+        "gap_from": None,
+    }
+    assert (listed["rule_learned"], listed["new_rule_hits"]) == (True, 1)
+
+
+def test_a_card_without_learned_rule_shows_its_registered_days(client):
+    listed = create_card(client, closing_day=25, due_day=5)
+    assert listed["rule"]["due_offset"] == 1
+    assert (listed["rule_learned"], listed["new_rule_hits"]) == (False, None)
+
+
+def test_invoice_paid_in_a_month_and_open_on_a_day(client):
+    card = create_card(client, closing_day=25, due_day=5)
+    paid_in = client.get(f"/api/cards/{card['id']}/invoice", params={"paid_in": "2026-11"})
+    assert paid_in.json()["month"] == "2026-10"
+    open_on = client.get(f"/api/cards/{card['id']}/invoice-month", params={"day": "2026-10-26"})
+    assert open_on.json() == {"month": "2026-11"}
+
+
+def test_month_and_paid_in_cannot_come_together(client):
+    card = create_card(client)
+    response = client.get(
+        f"/api/cards/{card['id']}/invoice", params={"month": "2026-11", "paid_in": "2026-11"}
+    )
+    assert response.status_code == 422
+    assert "Use month ou paid_in, não os dois." in str(response.json())
+
+
+def test_no_invoice_due_in_a_month_after_the_rule_changes(db, user, client):  # Review Focus 4
+    card = _card(db, user, closing_day=20, due_day=28)
+    card.rule_periods.extend(
+        [
+            _period(card, MIN_MONTH, due_day=28, closing_day=20, learned=False),
+            _period(card, date(2027, 2, 1), due_day=3, closing_day=25, learned=True),
+        ]
+    )
+    db.commit()
+    response = client.get(f"/api/cards/{card.id}/invoice", params={"paid_in": "2027-02"})
+    assert response.status_code == 404
+    assert "Nenhuma fatura deste cartão vence neste mês." in str(response.json())

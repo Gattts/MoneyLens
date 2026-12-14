@@ -239,3 +239,57 @@ def _period(card: CreditCard, start: date, rule: CardRule, *, learned: bool, hit
         learned=learned,
         hits=hits,
     )
+
+
+CHECKED_INVOICES = 3  # o lembrete some quando a regra acerta as 3 faturas conferidas mais recentes
+
+
+def register_new_days(card: CreditCard, closing_day: int, due_day: int, today: date) -> None:
+    """Dias novos no cadastro: valem da fatura aberta em diante, e o aprendizado recomeça.
+
+    Se o fechamento novo já passou (ou viria antes do da fatura anterior), valem da fatura seguinte: a edição
+    nunca fecha a aberta sem a prévia de "Conferir datas". As datas digitadas da aberta em diante saem, e as
+    outras deixam de ensinar.
+    """
+    if (card.closing_day, card.due_day) == (closing_day, due_day):
+        return
+    cal = card.calendar
+    open_month = cal.invoice_month_for(today)
+    rule = CardRule.registered(closing_day, due_day)
+    store_period(card, first_rule_month(cal, rule, today), rule, learned=False, hits=0)
+    for row in list(card.invoice_dates):
+        if row.source is DateSource.TYPED and row.invoice_month >= open_month:
+            card.invoice_dates.remove(row)
+        else:
+            row.teaches = False
+    card.closing_day, card.due_day = closing_day, due_day
+
+
+def check_dates(card: CreditCard, today: date) -> bool:
+    """A fatura aberta só tem datas previstas, e a regra ainda não acertou as 3 últimas faturas conferidas."""
+    cal = card.calendar
+    month = cal.invoice_month_for(today)
+    if (
+        cal.closing_source(month) is not DateSource.PREDICTED
+        or cal.due_source(month) is not DateSource.PREDICTED
+    ):
+        return False
+    right: dict[date, bool] = {}
+    for row in card.invoice_dates:
+        if row.teaches:
+            right[row.invoice_month] = right.get(row.invoice_month, True) and row.hit
+    recent = sorted(right, reverse=True)[:CHECKED_INVOICES]
+    return not (len(recent) == CHECKED_INVOICES and all(right[month] for month in recent))
+
+
+def rule_of(card: CreditCard, today: date) -> tuple[CardRule, bool, int | None]:
+    """A regra em vigor, se ela foi aprendida (e difere do cadastro) e os acertos de uma recém-aprendida.
+
+    Os acertos só aparecem enquanto a regra aprendida começa na fatura aberta ou depois.
+    """
+    registered = CardRule.registered(card.closing_day, card.due_day)
+    if not card.rule_periods:
+        return registered, False, None
+    last = max(card.rule_periods, key=lambda period: period.from_month)
+    new = last.learned and last.from_month >= card.calendar.invoice_month_for(today)
+    return last.rule, last.learned and last.rule != registered, last.hits if new else None
