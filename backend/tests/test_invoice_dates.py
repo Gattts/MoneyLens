@@ -535,6 +535,12 @@ def test_a_typed_due_already_charged_is_refused(app, client):
     assert put_dates(client, card, invoice_month="2026-12", due_date="2026-12-09").status_code == 200
 
 
+def test_a_weekend_due_charged_today_can_still_be_confirmed(app, client):
+    app.dependency_overrides[get_today] = lambda: date(2026, 12, 14)
+    card = create_card(client, closing_day=1, due_day=12)  # dezembro vence sáb. 12/12; cobra hoje, seg. 14/12
+    assert put_dates(client, card, invoice_month="2026-12", due_date="2026-12-12").status_code == 200
+
+
 def test_a_typed_closing_that_closed_the_invoice_can_be_corrected_until_it_is_due(app, client):
     app.dependency_overrides[get_today] = lambda: date(2026, 11, 20)
     card = create_card(client, closing_day=27, due_day=5)  # novembro aberta, fecha 27/11 e vence 05/12

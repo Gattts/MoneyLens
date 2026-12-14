@@ -207,6 +207,16 @@ describe('InvoiceDatesForm', () => {
     expect(closingField()).toHaveValue('2026-10-05')
   })
 
+  it('no banco que cobra no dia útil anterior, o sábado mostrado também não mexe no fechamento', () => {
+    const previous = { ...NUBANK, rule: { ...NUBANK.rule, due_shift: 'previous' } } as Card
+    // Vence sáb. 12/12, como o banco mostra, e o banco cobra sex. 11/12.
+    renderForm({ ...DECEMBER, closing_date: '2026-12-04', due_date: '2026-12-11' } as InvoiceSummary, previous)
+    fireEvent.change(dueField(), { target: { value: '2026-12-11' } })
+    expect(closingField()).toHaveValue('2026-12-04')
+    fireEvent.change(dueField(), { target: { value: '2026-12-12' } })
+    expect(closingField()).toHaveValue('2026-12-04')
+  })
+
   it('fora do fim de semana, o fechamento anda o mesmo que a cobrança', () => {
     renderForm(DECEMBER, NUBANK)
     fireEvent.change(dueField(), { target: { value: '2026-12-19' } }) // sábado: cobra seg. 21/12
