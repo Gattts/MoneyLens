@@ -273,9 +273,12 @@ describe('InvoiceDatesForm', () => {
     const { user, onDone } = renderForm()
     fireEvent.change(closingField(), { target: { value: '2027-01-03' } })
     await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    // Um fechamento de antes de hoje: as compras desde o fechamento, e não "de hoje em diante", mudam de fatura.
     expect(
       await screen.findByText(
-        'A fatura de janeiro de 2027 fecha agora (03/01). As compras de hoje em diante vão para a de fevereiro de 2027.',
+        'A fatura de janeiro de 2027 fecha agora (03/01). As compras de 03/01 em diante vão para a de fevereiro ' +
+          'de 2027. Se o dia estiver errado, dá para corrigir até o vencimento, em Conferir datas, no Painel do mês ' +
+          'em que ela vence.',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/compras? mud/)).not.toBeInTheDocument()

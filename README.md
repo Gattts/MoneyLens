@@ -362,8 +362,9 @@ anterior, no cartão em que o banco cobra antes).
     até você mexer no fechamento. Nos de fechamento em dia fixo, mude cada data no seu campo.
   - **Antes de gravar:** se o fechamento novo trocar compras de fatura, a lista aparece antes, com "Salvar mesmo assim".
     Um fechamento de hoje ou de antes fecha a fatura na hora, e o app pergunta antes ("A fatura de novembro fecha
-    agora…"). Esse fechamento digitado ainda pode ser corrigido até a fatura vencer; para depois de hoje, ela volta a
-    ficar aberta.
+    agora…"). Esse fechamento digitado ainda pode ser corrigido até a fatura vencer, em Conferir datas no Painel do mês
+    em que ela vence (nos cartões que vencem no mês seguinte, ela aparece no Painel do mês seguinte); para depois de
+    hoje, ela volta a ficar aberta.
   - **Recusas:** uma data a mais de 10 dias da prevista (se o banco mudou o dia do cartão, mude os dias em Cartões →
     Editar); um vencimento que já passou; e a data que veio da fatura importada, que só muda desfazendo a importação.
 - **Aprendizado:** as datas conferidas e as impressas nas faturas importadas (o vencimento e, no Nubank, também o
