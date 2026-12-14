@@ -1,4 +1,5 @@
 import importlib.util
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -386,3 +387,87 @@ def test_an_imported_due_far_from_the_registered_day_does_not_teach(tmp_path):
 def test_two_imports_of_the_same_invoice_keep_the_first(tmp_path):
     rows = _imports_before_0012(tmp_path, [(7, "2026-11-17"), (8, "2026-11-20")])
     assert rows == [("due", "printed", "2026-11-17", "2026-11-01", "0", "0", "1", "7", "2026-10-03")]
+
+
+def test_imported_dues_outside_the_years_the_app_accepts_are_skipped(tmp_path):
+    """Um vencimento absurdo numa importação antiga não derruba o deploy: a 0012 só o usaria para ensinar."""
+    assert _imports_before_0012(tmp_path, [(7, "9999-12-20"), (8, "2150-03-12"), (9, "1999-12-17")]) == []
+
+
+# Cartões: vence no mês do fechamento, no seguinte, no dia 31 e no mesmo dia do fechamento.
+CARDS_BEFORE_0012 = [
+    (1, "Inter", 10, 17),
+    (2, "PicPay", 26, 5),
+    (3, "Trinta e um", 24, 31),
+    (4, "Igual", 15, 15),
+]
+# Importações (id, dono gravado, cartão, vencimento impresso). A 16 foi gravada com outro dono.
+IMPORTS_BEFORE_0012 = [
+    (10, 1, 1, "2026-10-19"),  # outubro: vence sáb. 17/10, o banco imprime seg. 19/10
+    (11, 1, 2, "2026-11-05"),  # outubro do PicPay, que vence no mês seguinte
+    (12, 1, 2, "2026-12-04"),  # novembro, um dia antes do contrato
+    (13, 1, 2, "2026-12-07"),  # outra importação de novembro: fica a primeira
+    (14, 1, 3, "2027-03-01"),  # fevereiro: o dia 31 vira 28/02 (dom.), cobra 01/03
+    (15, 1, 3, "2026-11-30"),  # novembro: o dia 31 vira 30/11
+    (16, 2, 4, "2026-11-16"),  # outubro: vence dom. 15/11
+    (17, 1, 1, "9999-12-20"),
+]
+# (importação, dono, cartão, fatura, dia, ensina): a linha é do dono do cartão.
+COPIED_BY_0012 = [
+    (10, 1, 1, "2026-10-01", "2026-10-19", True),
+    (11, 1, 2, "2026-10-01", "2026-11-05", True),
+    (12, 1, 2, "2026-11-01", "2026-12-04", True),
+    (14, 1, 3, "2027-02-01", "2027-03-01", True),
+    (15, 1, 3, "2026-11-01", "2026-11-30", True),
+    (16, 1, 4, "2026-10-01", "2026-11-16", True),
+]
+
+
+def fill_before_0012(connection) -> None:
+    connection.execute(text(USER_ROW))
+    connection.execute(
+        text(
+            "INSERT INTO users (id, username, username_key, password_hash, session_version, is_admin) "
+            "VALUES (2, 'bia', 'bia', 'x', 1, false)"
+        )
+    )
+    for card_id, name, closing_day, due_day in CARDS_BEFORE_0012:
+        connection.execute(
+            text(
+                "INSERT INTO credit_cards (id, user_id, name, limit_cents, closing_day, due_day, archived, "
+                "payments_since, paid_by_other) VALUES (:id, 1, :name, 100, :closing, :due, false, "
+                "'2026-01-01', false)"
+            ),
+            {"id": card_id, "name": name, "closing": closing_day, "due": due_day},
+        )
+    for import_id, user_id, card_id, due in IMPORTS_BEFORE_0012:
+        connection.execute(
+            text(
+                "INSERT INTO invoice_imports (id, user_id, card_id, source, bank, due_date, total_cents, "
+                "created_at) VALUES (:id, :user, :card, 'card_invoice', 'inter', :due, 100, "
+                "'2026-10-03 12:00:00')"
+            ),
+            {"id": import_id, "user": user_id, "card": card_id, "due": date.fromisoformat(due)},
+        )
+
+
+def copied_by_0012(connection) -> list[tuple]:
+    rows = connection.execute(
+        text(
+            "SELECT import_id, user_id, card_id, invoice_month, day, teaches FROM invoice_dates "
+            "ORDER BY import_id"
+        )
+    ).all()
+    return [(row[0], row[1], row[2], str(row[3]), str(row[4]), bool(row[5])) for row in rows]
+
+
+def test_existing_imports_of_every_kind_of_card_teach_their_own_invoice(tmp_path):
+    settings = _settings(tmp_path)
+    config = _config(settings)
+    command.upgrade(config, "0011")
+    engine = create_engine(settings.resolved_database_url)
+    with engine.begin() as connection:
+        fill_before_0012(connection)
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        assert copied_by_0012(connection) == COPIED_BY_0012

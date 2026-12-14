@@ -23,6 +23,8 @@ depends_on: str | Sequence[str] | None = None
 
 PUBLIC_API_ROLES = ("anon", "authenticated")
 MAX_DISTANCE = dt.timedelta(days=10)  # um vencimento mais longe que isso do cadastro não ensina
+FIRST_DUE = dt.date(2000, 1, 1)  # os anos que o app aceita
+LAST_DUE = dt.date(2100, 12, 31)
 TABLES = ("invoice_dates", "card_rule_periods")
 
 
@@ -175,11 +177,14 @@ def _day_of(value: dt.datetime | str | None) -> dt.date:
 
 
 def _teach_imported_due_dates() -> None:
-    """Cada fatura já importada vira um vencimento impresso que só ensina (applied e hit falsos)."""
+    """Cada fatura já importada vira um vencimento impresso que só ensina (applied e hit falsos).
+
+    A linha é do dono do cartão, e um vencimento fora dos anos que o app aceita fica de fora.
+    """
     bind = op.get_bind()
     rows = bind.execute(
         sa.text(
-            "SELECT i.id, i.user_id, i.card_id, i.due_date, i.created_at, c.closing_day, c.due_day "
+            "SELECT i.id, c.user_id, i.card_id, i.due_date, i.created_at, c.closing_day, c.due_day "
             "FROM invoice_imports i JOIN credit_cards c ON c.id = i.card_id "
             "WHERE i.source = 'card_invoice' ORDER BY i.id"
         )
@@ -196,6 +201,8 @@ def _teach_imported_due_dates() -> None:
     seen: set[tuple[int, dt.date]] = set()
     for row in rows:
         due = row.due_date if isinstance(row.due_date, dt.date) else dt.date.fromisoformat(row.due_date)
+        if not FIRST_DUE <= due <= LAST_DUE:  # vencimento absurdo: só serviria para ensinar
+            continue
         month = _invoice_month(due, row.closing_day, row.due_day)
         if (row.card_id, month) in seen:  # duas importações da mesma fatura: fica a primeira
             continue
