@@ -411,6 +411,7 @@ IMPORTS_BEFORE_0012 = [
     (15, 1, 3, "2026-11-30"),  # novembro: o dia 31 vira 30/11
     (16, 2, 4, "2026-11-16"),  # outubro: vence dom. 15/11
     (17, 1, 1, "9999-12-20"),
+    (18, 1, 3, "2027-01-10"),  # dezembro: 10 dias depois do dia 31, ainda ensina
 ]
 # (importação, dono, cartão, fatura, dia, ensina): a linha é do dono do cartão.
 COPIED_BY_0012 = [
@@ -420,6 +421,7 @@ COPIED_BY_0012 = [
     (14, 1, 3, "2027-02-01", "2027-03-01", True),
     (15, 1, 3, "2026-11-01", "2026-11-30", True),
     (16, 1, 4, "2026-10-01", "2026-11-16", True),
+    (18, 1, 3, "2026-12-01", "2027-01-10", True),
 ]
 
 

@@ -257,4 +257,52 @@ describe('InvoiceDatesForm', () => {
     ).toBeInTheDocument()
     expect(api.cards.saveDates).not.toHaveBeenCalled()
   })
+
+  describe('depois da prévia', () => {
+    const preview = {
+      open_before: '2027-01',
+      open_after: '2027-01',
+      moved: [
+        {
+          id: 1,
+          description: 'Mercado',
+          date: '2027-01-04',
+          amount_cents: 100,
+          from_month: '2027-01',
+          to_month: '2027-02',
+        },
+      ],
+    }
+    beforeEach(() => vi.mocked(api.cards.previewDates).mockResolvedValue(preview))
+
+    it('mexer no fechamento esconde a lista e pede nova prévia', async () => {
+      const { user } = renderForm()
+      fireEvent.change(closingField(), { target: { value: '2027-01-04' } })
+      await user.click(screen.getByRole('button', { name: 'Salvar' }))
+      expect(await screen.findByText('1 compra muda de fatura:')).toBeInTheDocument()
+      fireEvent.change(closingField(), { target: { value: '2027-01-03' } })
+      expect(screen.queryByText('1 compra muda de fatura:')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Salvar mesmo assim' })).not.toBeInTheDocument()
+    })
+
+    it('uma falha ao salvar mostra a mensagem e some com a lista', async () => {
+      const message = 'As datas desta fatura acabaram de mudar. Confira e salve de novo.'
+      vi.mocked(api.cards.saveDates).mockRejectedValue(new ApiError(409, message, {}, 'conflict'))
+      const { user, onDone } = renderForm()
+      fireEvent.change(closingField(), { target: { value: '2027-01-04' } })
+      await user.click(screen.getByRole('button', { name: 'Salvar' }))
+      await user.click(await screen.findByRole('button', { name: 'Salvar mesmo assim' }))
+      expect(await screen.findByText(message)).toBeInTheDocument()
+      expect(screen.queryByText('1 compra muda de fatura:')).not.toBeInTheDocument()
+      expect(onDone).not.toHaveBeenCalled()
+    })
+  })
+
+  it('Cancelar e Esc fecham sem salvar', async () => {
+    const { user, onDone } = renderForm()
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await user.keyboard('{Escape}')
+    expect(onDone).toHaveBeenCalledTimes(2)
+    expect(api.cards.saveDates).not.toHaveBeenCalled()
+  })
 })

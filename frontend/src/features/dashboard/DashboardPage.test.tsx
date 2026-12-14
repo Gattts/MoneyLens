@@ -326,6 +326,69 @@ describe('DashboardPage, card de cartões', () => {
     const section = await cardsSection()
     expect(await within(section).findByText(/disponível R\$ 3\.800,00/)).toBeInTheDocument()
   })
+
+  it('ao trocar de mês, a fatura do mês anterior (ainda na tela) não oferece Conferir datas', async () => {
+    vi.mocked(api.cards.invoice)
+      .mockResolvedValueOnce({ ...AUGUST_DUE, can_edit_due: true, also_due: ['2026-07'] })
+      .mockReturnValue(new Promise<Invoice>(() => {}))
+    const user = userEvent.setup()
+    renderAt('/?mes=2026-08')
+    const section = await cardsSection()
+    expect(await within(section).findByRole('button', { name: /^Conferir datas/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Próximo mês' }))
+    expect(within(section).getAllByText(/R\$/).length).toBeGreaterThan(0)
+    expect(within(section).queryByRole('button', { name: /^Conferir datas/ })).not.toBeInTheDocument()
+    expect(within(section).queryByText(/Também vence neste mês/)).not.toBeInTheDocument()
+  })
+
+  it('um erro que não é 404 oferece tentar de novo, e não diz que nada vence', async () => {
+    vi.mocked(api.cards.invoice).mockRejectedValue(new ApiError(500, 'Erro no servidor.', {}, 'server_error'))
+    renderAt('/?mes=2026-08')
+    const section = await cardsSection()
+    expect(await within(section).findByText(/Tentar de novo/)).toBeInTheDocument()
+    expect(within(section).queryByText('Nenhuma fatura deste cartão vence neste mês.')).not.toBeInTheDocument()
+  })
+
+  it('o lembrete e o anúncio da regra aparecem só no mês atual', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, check_dates: true, rule_learned: true, new_rule_hits: 1 }])
+    renderAt(`/?mes=${addMonths(currentMonth(), -2)}`)
+    const section = await cardsSection()
+    expect(await within(section).findByText('Roxinho')).toBeInTheDocument()
+    expect(within(section).queryByText('Confira as datas no app do banco')).not.toBeInTheDocument()
+    expect(within(section).queryByText(/Acertou/)).not.toBeInTheDocument()
+  })
+
+  it('com um acerto, o anúncio diz "Acertou a última fatura."', async () => {
+    const month = currentMonth()
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, rule_learned: true, new_rule_hits: 1 }])
+    vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, month })
+    renderAt(`/?mes=${month}`)
+    const section = await cardsSection()
+    expect(await within(section).findByText(/Acertou a última fatura\.$/)).toBeInTheDocument()
+  })
+
+  it('no mês atual sem fatura vencendo, ainda mostra a aberta agora', async () => {
+    const month = currentMonth()
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, current_invoice: { ...CARD.current_invoice, month } }])
+    vi.mocked(api.cards.invoice).mockRejectedValue(
+      new ApiError(404, 'Nenhuma fatura deste cartão vence neste mês.', {}, 'not_found'),
+    )
+    renderAt(`/?mes=${month}`)
+    const section = await cardsSection()
+    expect(await within(section).findByText('Nenhuma fatura deste cartão vence neste mês.')).toBeInTheDocument()
+    expect(within(section).getByText(/Aberta agora/)).toBeInTheDocument()
+  })
+
+  it('a fechada que ainda vai vencer tem Conferir datas só com o vencimento', async () => {
+    vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, can_edit_due: true })
+    const user = userEvent.setup()
+    renderAt('/?mes=2026-08')
+    const section = await cardsSection()
+    await user.click(await within(section).findByRole('button', { name: /^Conferir datas/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Conferir datas' })
+    expect(within(dialog).getByLabelText('Vencimento')).toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('Melhor dia de compra (fechamento)')).not.toBeInTheDocument()
+  })
 })
 
 describe('DashboardPage, para onde foi o dinheiro', () => {

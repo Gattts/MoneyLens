@@ -103,3 +103,26 @@ def test_status_follows_a_known_closing():
     cal = replace(CardCalendar.from_days(10, 17), known=known)
     status = cal.status(jan, date(2027, 1, 6), total_cents=100, paid_cents=0, tracked_since=date(2026, 1, 1))
     assert status is InvoiceStatus.CLOSED
+
+
+def test_known_closing_in_the_next_month_keeps_the_first_days_in_its_invoice():
+    october = date(2026, 10, 1)
+    known = {(october, DateField.CLOSING): KnownDate(date(2026, 11, 2), DateSource.TYPED)}
+    cal = replace(CardCalendar.from_days(28, 5), known=known)  # o banco fechou outubro em 02/11
+    assert cal.invoice_month_for(date(2026, 11, 1)) == october
+    assert cal.invoice_month_for(date(2026, 11, 2)) == date(2026, 11, 1)
+    assert cal.period(date(2026, 11, 1)) == (date(2026, 11, 2), date(2026, 11, 28))
+
+
+def test_an_invoice_due_on_saturday_is_not_overdue_on_sunday():
+    cal = CardCalendar.from_days(5, 12)  # dezembro/2026: vence sáb. 12/12, o banco cobra seg. 14/12
+    status = cal.status(
+        date(2026, 12, 1), date(2026, 12, 13), total_cents=100, paid_cents=0, tracked_since=date(2026, 1, 1)
+    )
+    assert status is InvoiceStatus.CLOSED
+
+
+def test_a_tie_between_two_printed_dues_goes_to_the_earlier_invoice():
+    cal = CardCalendar.from_days(10, 17)  # cobra 17/11/2026 (ter) e 17/12/2026 (qui): o meio é 02/12
+    assert cal.printed_invoice_month(date(2026, 12, 2)) == date(2026, 11, 1)
+    assert cal.printed_invoice_month(date(2026, 12, 3)) == date(2026, 12, 1)
