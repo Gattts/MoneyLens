@@ -9,6 +9,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { ClassificationFields } from '@/features/entries/EntryFields'
 import { KIND_OPTIONS, defaultBucketOf, kindChange, selectable } from '@/features/entries/entry-rules'
+import { formatMonthLabel } from '@/lib/dates'
 import { fieldA11y, showServerErrors } from '@/lib/forms'
 import { parseMoneyToCents } from '@/lib/money'
 import type { Card, Category, Goal, Kind, Transaction, TransactionCreate } from '@/lib/types'
@@ -81,6 +82,12 @@ export function TransactionForm({
   return (
     <form noValidate onSubmit={handleSubmit(submit)} className="flex flex-col gap-5">
       <FormError message={errors.root?.server?.message} />
+      {initial?.invoice_month && (
+        <p className="rounded-md border p-3 text-sm text-muted-foreground">
+          Esta compra está na fatura de {formatMonthLabel(initial.invoice_month)}, onde o banco cobrou. Mudar a data, a
+          forma de pagamento ou o cartão a devolve à fatura da data.
+        </p>
+      )}
       <FieldGroup className="gap-4">
         <SegmentedControl label="Tipo" name="kind" value={kind} options={KIND_OPTIONS} onChange={changeKind} />
 

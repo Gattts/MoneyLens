@@ -14,7 +14,7 @@ import { api } from '@/lib/api'
 import { PAYMENT_SOURCE_LABELS } from '@/lib/labels'
 import { formatCents } from '@/lib/money'
 import { useInvoice, useRefreshData } from '@/lib/queries'
-import type { Card, CardPayment, Invoice, InvoiceStatus } from '@/lib/types'
+import type { Card, CardPayment, Invoice, InvoiceStatus, Transaction } from '@/lib/types'
 
 import { invoiceStatusText } from './invoice-status'
 import { PaymentForm } from './PaymentForm'
@@ -81,6 +81,96 @@ function PaymentsSection({ cardId, invoice }: { cardId: number; invoice: Invoice
   )
 }
 
+/**
+ * Uma compra da fatura. A que está aqui pela data pode ir para a fatura anterior ou para a seguinte (onde o banco
+ * cobrou); a que veio de outra fatura pode voltar para a da data.
+ */
+function PurchaseRow({ purchase, month }: { purchase: Transaction; month: string }) {
+  const refresh = useRefreshData()
+  const choosing = useSingleFlight()
+  const [moving, setMoving] = useState(false)
+
+  function choose(target: string | null) {
+    void choosing.run(async () => {
+      try {
+        const changed = await api.transactions.chooseInvoice(purchase.id, target)
+        const followers = changed.length > 1 ? ' As parcelas seguintes foram junto.' : ''
+        toast.success(
+          target === null
+            ? 'Compra de volta à fatura da data.'
+            : `Compra movida para a fatura de ${formatMonthLabel(target)}.${followers}`,
+        )
+        setMoving(false)
+        void refresh()
+      } catch (failure) {
+        toast.error(failure instanceof Error ? failure.message : 'Não foi possível mudar a fatura da compra.')
+      }
+    })
+  }
+
+  return (
+    <li className="flex flex-col gap-2 py-2 text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate font-medium">
+            {purchase.description}
+            {purchase.installment_total && (
+              <Badge variant="outline" className="ml-2">
+                {purchase.installment_number}/{purchase.installment_total}
+              </Badge>
+            )}
+          </p>
+          <p className="text-xs text-muted-foreground">{formatDate(purchase.date)}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <Amount cents={purchase.amount_cents} />
+          {!purchase.invoice_month && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-expanded={moving}
+              aria-label={`Mover ${purchase.description}`}
+              onClick={() => setMoving((open) => !open)}
+            >
+              Mover
+            </Button>
+          )}
+        </div>
+      </div>
+      {purchase.invoice_month ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">A data é de outra fatura; o banco cobrou nesta.</p>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={choosing.pending}
+            aria-label={`Voltar ${purchase.description} para a fatura da data`}
+            onClick={() => choose(null)}
+          >
+            Voltar para a fatura da data
+          </Button>
+        </div>
+      ) : (
+        moving && (
+          <div className="flex flex-wrap gap-2">
+            {[addMonths(month, -1), addMonths(month, 1)].map((target) => (
+              <Button
+                key={target}
+                size="sm"
+                variant="outline"
+                disabled={choosing.pending}
+                onClick={() => choose(target)}
+              >
+                Para a fatura de {formatMonthLabel(target)}
+              </Button>
+            ))}
+          </div>
+        )
+      )}
+    </li>
+  )
+}
+
 /** Faturas do cartão, uma por vez; começa em `month` (o aviso de uma fatura vencida) ou na fatura atual. */
 export function InvoiceDialog({
   card,
@@ -138,20 +228,7 @@ export function InvoiceDialog({
           ) : (
             <ul className="flex flex-col divide-y">
               {invoice.data.transactions.map((purchase) => (
-                <li key={purchase.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">
-                      {purchase.description}
-                      {purchase.installment_total && (
-                        <Badge variant="outline" className="ml-2">
-                          {purchase.installment_number}/{purchase.installment_total}
-                        </Badge>
-                      )}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{formatDate(purchase.date)}</p>
-                  </div>
-                  <Amount cents={purchase.amount_cents} />
-                </li>
+                <PurchaseRow key={purchase.id} purchase={purchase} month={invoice.data.month} />
               ))}
             </ul>
           )}

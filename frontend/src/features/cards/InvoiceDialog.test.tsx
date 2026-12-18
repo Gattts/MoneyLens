@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { todayIso } from '@/lib/dates'
-import type { Card, Invoice } from '@/lib/types'
+import type { Card, Invoice, Transaction } from '@/lib/types'
 
 import { InvoiceDialog } from './InvoiceDialog'
 
@@ -17,9 +18,11 @@ vi.mock('@/lib/api', async (importOriginal) => {
       ...original.api,
       cards: { ...original.api.cards, invoice: vi.fn(), pay: vi.fn() },
       cardPayments: { remove: vi.fn() },
+      transactions: { ...original.api.transactions, chooseInvoice: vi.fn() },
     },
   }
 })
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }))
 
 const CARD = {
   id: 7,
@@ -139,5 +142,92 @@ describe('InvoiceDialog, pagamentos', () => {
     await user.click(await screen.findByRole('button', { name: 'Antecipar pagamento' }))
     expect(screen.getByLabelText('Valor pago')).toHaveValue('300,00')
     expect(screen.getByLabelText('Data do pagamento')).toHaveAttribute('max', todayIso())
+  })
+})
+
+describe('InvoiceDialog, fatura da compra', () => {
+  const PURCHASE = {
+    id: 41,
+    description: 'Mercado',
+    kind: 'expense',
+    amount_cents: 5_000,
+    date: '2026-10-05',
+    category_id: 1,
+    bucket: 'needs',
+    payment_method: 'credit_card',
+    card_id: 7,
+    goal_id: null,
+    notes: '',
+    installment_group: null,
+    installment_number: null,
+    installment_total: null,
+    recurring_rule_id: null,
+    recurrence_month: null,
+    payment_month: '2026-10',
+    invoice_month: null,
+  } satisfies Transaction
+
+  beforeEach(() => {
+    vi.mocked(api.cards.invoice).mockReset()
+    vi.mocked(api.transactions.chooseInvoice).mockReset()
+    vi.mocked(toast.success).mockReset()
+    vi.mocked(toast.error).mockReset()
+  })
+
+  it('Mover leva a compra para a fatura anterior ou para a seguinte', async () => {
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ transactions: [PURCHASE] }))
+    vi.mocked(api.transactions.chooseInvoice).mockResolvedValue([{ ...PURCHASE, invoice_month: '2026-11' }])
+    const user = renderDialog()
+    await user.click(await screen.findByRole('button', { name: 'Mover Mercado' }))
+    expect(screen.getByRole('button', { name: 'Para a fatura de setembro de 2026' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Para a fatura de novembro de 2026' }))
+    expect(api.transactions.chooseInvoice).toHaveBeenCalledWith(41, '2026-11')
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Compra movida para a fatura de novembro de 2026.'),
+    )
+  })
+
+  it('numa parcela, avisa que as seguintes foram junto', async () => {
+    const parcel = { ...PURCHASE, installment_group: 'g', installment_number: 1, installment_total: 2 }
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ transactions: [parcel] }))
+    vi.mocked(api.transactions.chooseInvoice).mockResolvedValue([
+      { ...parcel, invoice_month: '2026-09' },
+      { ...parcel, id: 42, installment_number: 2, invoice_month: '2026-10' },
+    ])
+    const user = renderDialog()
+    await user.click(await screen.findByRole('button', { name: 'Mover Mercado' }))
+    await user.click(screen.getByRole('button', { name: 'Para a fatura de setembro de 2026' }))
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        'Compra movida para a fatura de setembro de 2026. As parcelas seguintes foram junto.',
+      ),
+    )
+  })
+
+  it('a compra movida diz que a data é de outra fatura e pode voltar', async () => {
+    const moved = { ...PURCHASE, date: '2026-09-05', invoice_month: '2026-10' }
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ transactions: [moved] }))
+    vi.mocked(api.transactions.chooseInvoice).mockResolvedValue([{ ...moved, invoice_month: null }])
+    const user = renderDialog()
+    expect(await screen.findByText('A data é de outra fatura; o banco cobrou nesta.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mover Mercado' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Voltar Mercado para a fatura da data' }))
+    expect(api.transactions.chooseInvoice).toHaveBeenCalledWith(41, null)
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Compra de volta à fatura da data.'))
+  })
+
+  it('o erro da API vira aviso de erro', async () => {
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ transactions: [PURCHASE] }))
+    vi.mocked(api.transactions.chooseInvoice).mockRejectedValue(
+      new ApiError(422, 'A compra só pode ir para a fatura anterior ou para a seguinte à da data dela.'),
+    )
+    const user = renderDialog()
+    await user.click(await screen.findByRole('button', { name: 'Mover Mercado' }))
+    await user.click(screen.getByRole('button', { name: 'Para a fatura de novembro de 2026' }))
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'A compra só pode ir para a fatura anterior ou para a seguinte à da data dela.',
+      ),
+    )
   })
 })

@@ -194,6 +194,9 @@ export const api = {
     list: (filters: TransactionFilters) => get<Transaction[]>('/transactions', { ...filters }),
     create: (body: TransactionCreate) => post<Transaction[]>('/transactions', body),
     update: (id: number, body: TransactionInput) => put<Transaction>(`/transactions/${id}`, body),
+    /** A fatura em que o banco cobrou a compra; `null` a devolve à fatura da data. Devolve as parcelas mudadas. */
+    chooseInvoice: (id: number, invoiceMonth: string | null) =>
+      put<Transaction[]>(`/transactions/${id}/invoice`, { invoice_month: invoiceMonth }),
     remove: (id: number, scope: 'one' | 'installments' = 'one') =>
       remove(`/transactions/${id}`, scope === 'one' ? undefined : { scope }),
   },

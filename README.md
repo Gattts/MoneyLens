@@ -389,11 +389,34 @@ anterior, no cartão em que o banco cobra antes).
   previstas e a regra ainda não acertou as 3 últimas faturas conferidas. O aviso da regra aprendida também aparece só
   no mês atual.
 
+## Compra cobrada em outra fatura
+
+Às vezes o banco lança uma compra depois do fechamento e a cobra na fatura seguinte, mesmo com a data dentro do período
+da anterior. Nenhuma data de fechamento representa esse atraso, então a própria compra guarda **a fatura em que o banco
+cobrou**. Ela vale em todas as contas: total e lista da fatura, limite usado, mês de pagamento (Painel, Balanço anual,
+Tetos e Previsão), quanto vai sobrar, avisos de vencimento e pagamentos lidos na fatura.
+
+- **Mover:** em Cartões → Ver faturas, cada compra tem "Mover", para a fatura anterior ou para a seguinte à da data. Na
+  compra movida, a janela diz "A data é de outra fatura; o banco cobrou nesta." e oferece "Voltar para a fatura da
+  data".
+- **Parcelas:** mover uma parcela leva as seguintes junto, uma por fatura a partir da escolhida, porque o banco cobra
+  uma parcela por fatura. As anteriores não mudam.
+- **Importação da fatura em PDF:** o banco manda. Cada compra das linhas vai para a fatura importada: a lançada pela
+  importação (com as parcelas seguintes), a parcela que já existia e a compra lançada à mão que a linha repete
+  ("possível duplicado"). Se você incluir depois um "possível duplicado", a compra à mão volta para a fatura da data.
+- **Desfazer a importação** devolve para a fatura da data as compras que ela mudou. Uma escolha sua que a importação
+  trocou não volta.
+- **Editar a compra:** mudar a data, a forma de pagamento ou o cartão devolve a compra à fatura da data, e o formulário
+  avisa. Descrição, categoria, valor, meta e observações não mexem na fatura.
+- **A data não muda:** a compra continua com a data dela, e Lançamentos a lista por essa data. Conferir datas também
+  não mexe na compra movida: ela fica na fatura escolhida.
+
 ## Mês de pagamento
 
 O Painel, o Balanço anual, os Tetos e a Previsão contam cada despesa no **mês em que o dinheiro sai da conta**:
 
 - **Cartão de crédito:** o mês em que vence a fatura da compra (o fechamento define a fatura; o vencimento, o mês).
+  Na compra cobrada em outra fatura, vale a fatura em que o banco cobrou (veja a seção anterior).
   Uma compra de 10/11 num cartão que fecha no dia 29 e vence no dia 5 conta em dezembro. Compra no próprio dia do
   fechamento já vai para a fatura seguinte. No Nubank, esse dia é o que a fatura chama de "Fechamento" (o dia seguinte
   ao fim do "Período vigente"). Vale o dia de vencimento da regra do cartão: se ele cair num fim de semana no fim

@@ -204,6 +204,48 @@ describe('TransactionForm', () => {
     expect(screen.queryByLabelText('Parcelas')).not.toBeInTheDocument()
   })
 
+  it('na compra cobrada em outra fatura, avisa que mudar a data, a forma ou o cartão a devolve', () => {
+    const initial = {
+      id: 5,
+      description: 'Mercado',
+      kind: 'expense',
+      amount_cents: 5_000,
+      date: '2026-10-05',
+      category_id: 1,
+      bucket: 'needs',
+      payment_method: 'credit_card',
+      card_id: 7,
+      goal_id: null,
+      notes: '',
+    } as Transaction
+    setup({ initial: { ...initial, invoice_month: '2026-11' } })
+    expect(
+      screen.getByText(
+        'Esta compra está na fatura de novembro de 2026, onde o banco cobrou. Mudar a data, a forma de ' +
+          'pagamento ou o cartão a devolve à fatura da data.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('sem fatura escolhida, não mostra o aviso da fatura', () => {
+    const initial = {
+      id: 5,
+      description: 'Mercado',
+      kind: 'expense',
+      amount_cents: 5_000,
+      date: '2026-10-05',
+      category_id: 1,
+      bucket: 'needs',
+      payment_method: 'credit_card',
+      card_id: 7,
+      goal_id: null,
+      notes: '',
+      invoice_month: null,
+    } as Transaction
+    setup({ initial })
+    expect(screen.queryByText(/onde o banco cobrou/)).not.toBeInTheDocument()
+  })
+
   it('sem cartão ativo, explica onde cadastrar um', async () => {
     const { user } = setup({ cards: [{ id: 7, name: 'Antigo', archived: true }] as Card[] })
     await user.selectOptions(screen.getByLabelText('Forma de pagamento'), 'credit_card')
