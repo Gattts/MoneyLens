@@ -123,6 +123,14 @@ class CardCalendar:
         """Compras da fatura: do fechamento anterior (inclusivo) ao desta (exclusivo)."""
         return self.closing(add_months(invoice_month, -1)), self.closing(invoice_month)
 
+    def invoice_of(self, day: date, chosen: date | None = None) -> date:
+        """A fatura de uma compra: a escolhida (a em que o banco cobrou, se não a da data) ou a da data."""
+        return chosen if chosen is not None else self.invoice_month_for(day)
+
+    def choice_for(self, day: date, target: date | None) -> date | None:
+        """O que gravar como fatura escolhida da compra do dia: nada quando ela é a da própria data."""
+        return None if target is None or target == self.invoice_month_for(day) else target
+
     def invoice_month_for(self, day: date) -> date:
         """A fatura em que cai uma compra do dia: o fechamento pode cair fora do mês do rótulo."""
         month = first_day(day)

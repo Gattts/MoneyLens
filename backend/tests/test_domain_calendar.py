@@ -153,3 +153,17 @@ def test_a_tie_between_two_printed_dues_goes_to_the_earlier_invoice():
     cal = CardCalendar.from_days(10, 17)  # cobra 17/11/2026 (ter) e 17/12/2026 (qui): o meio é 02/12
     assert cal.printed_invoice_month(date(2026, 12, 2)) == date(2026, 11, 1)
     assert cal.printed_invoice_month(date(2026, 12, 3)) == date(2026, 12, 1)
+
+
+def test_invoice_of_prefers_the_chosen_invoice():
+    cal = CardCalendar.from_days(10, 17)
+    assert cal.invoice_of(date(2026, 10, 5)) == date(2026, 10, 1)
+    assert cal.invoice_of(date(2026, 10, 5), date(2026, 11, 1)) == date(2026, 11, 1)
+
+
+def test_choice_for_forgets_the_date_invoice():
+    cal = CardCalendar.from_days(10, 17)
+    day = date(2026, 10, 5)
+    assert cal.choice_for(day, date(2026, 10, 1)) is None
+    assert cal.choice_for(day, date(2026, 11, 1)) == date(2026, 11, 1)
+    assert cal.choice_for(day, None) is None

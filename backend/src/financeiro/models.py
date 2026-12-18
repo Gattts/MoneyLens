@@ -225,6 +225,10 @@ class Transaction(CreatedAtMixin, Base):
             name="installment_consistency",
         ),
         CheckConstraint("recurring_rule_id IS NULL OR recurrence_month IS NOT NULL", name="recurrence_month"),
+        CheckConstraint("invoice_month IS NULL OR card_id IS NOT NULL", name="invoice_only_on_card"),
+        CheckConstraint(
+            "invoice_import_id IS NULL OR invoice_month IS NOT NULL", name="invoice_import_has_month"
+        ),
         # Confirmar a mesma fixa duas vezes no mesmo mês (ex.: clique duplo) é barrado pelo banco.
         UniqueConstraint("recurring_rule_id", "recurrence_month"),
     )
@@ -250,12 +254,21 @@ class Transaction(CreatedAtMixin, Base):
         ForeignKey("recurring_rules.id", ondelete="SET NULL")
     )
     recurrence_month: Mapped[dt.date | None]
+    # A fatura em que o banco cobrou a compra, quando não foi a da data (ex.: lançada depois do fechamento).
+    # Nula: a fatura vem da data. Só se grava o que difere da fatura da data (`CardCalendar.choice_for`).
+    invoice_month: Mapped[dt.date | None] = mapped_column(default=None)
+    # A importação que pôs a compra nessa fatura: desfazer a importação devolve a compra à fatura da data.
+    invoice_import_id: Mapped[int | None] = mapped_column(
+        ForeignKey("invoice_imports.id", ondelete="SET NULL"), default=None
+    )
     card: Mapped["CreditCard | None"] = relationship(lazy="joined")
 
     @property
     def payment_month(self) -> dt.date:
         """Mês em que o dinheiro sai da conta (no cartão, o mês em que a fatura vence)."""
-        return cash.payment_month(self.date, self.kind, self.payment_method, _card_calendar(self))
+        return cash.payment_month(
+            self.date, self.kind, self.payment_method, _card_calendar(self), self.invoice_month
+        )
 
 
 class BudgetSettings(Base):
@@ -442,6 +455,9 @@ class InvoiceLine(Base):
     manual_payment_id: Mapped[int | None] = mapped_column(
         ForeignKey("card_payments.id", ondelete="SET NULL", use_alter=True), unique=True
     )
+    # Na fatura de cartão, a compra lançada à mão que esta linha parece repetir (possível duplicado): a de
+    # data mais próxima. Na confirmação ela vai para a fatura importada (veja `confirm_import`).
+    duplicate_of_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"))
 
 
 class CardPayment(CreatedAtMixin, Base):

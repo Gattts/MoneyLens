@@ -140,3 +140,24 @@ def test_payment_month_follows_a_changed_card_before_any_reload(client, db):
     transaction.card_id = recurring.card_id = second["id"]
     assert transaction.payment_month == date(2026, 12, 1)
     assert recurring.payment_month_on(date(2026, 10, 27)) == date(2026, 12, 1)
+
+
+def test_payment_month_follows_the_chosen_invoice():
+    cal = CardCalendar.from_days(10, 17)
+    day, november = date(2026, 10, 5), date(2026, 11, 1)
+    assert payment_month(day, EXPENSE, CARD, cal) == date(2026, 10, 1)
+    assert payment_month(day, EXPENSE, CARD, cal, chosen=november) == november
+    assert payment_month(day, Kind.INCOME, CARD, cal, chosen=november) == date(2026, 10, 1)
+    assert payment_month(day, EXPENSE, PaymentMethod.PIX, None, chosen=november) == date(2026, 10, 1)
+
+
+def test_transaction_payment_month_follows_its_chosen_invoice(client, db):
+    card = create_card(client, closing_day=10, due_day=17)
+    market = create_category(client)
+    purchase = create_transaction(
+        client, market["id"], date="2026-10-05", payment_method="credit_card", card_id=card["id"]
+    )
+    transaction = db.get(Transaction, purchase["id"])
+    assert transaction.payment_month == date(2026, 10, 1)
+    transaction.invoice_month = date(2026, 11, 1)
+    assert transaction.payment_month == date(2026, 11, 1)

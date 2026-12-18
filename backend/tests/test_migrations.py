@@ -477,3 +477,42 @@ def test_existing_imports_of_every_kind_of_card_teach_their_own_invoice(tmp_path
     command.upgrade(config, "head")
     with engine.connect() as connection:
         assert copied_by_0012(connection) == COPIED_BY_0012
+
+
+INSERT_TRANSACTION = text(
+    "INSERT INTO transactions (user_id, description, kind, amount_cents, date, category_id, bucket, "
+    "payment_method, card_id, notes, invoice_month, invoice_import_id) VALUES (1, 'Compra', 'expense', 100, "
+    "'2026-10-05', 1, 'needs', :method, :card_id, '', :invoice_month, :import_id)"
+)
+
+
+def test_invoice_choice_only_on_card_purchases(tmp_path):
+    """A fatura escolhida só existe em compra no cartão, e a marca da importação só com a fatura escolhida."""
+    settings = _settings(tmp_path)
+    run_migrations(settings)
+    engine = create_engine(settings.resolved_database_url)
+    on_card = {"method": "credit_card", "card_id": 1}
+    with engine.begin() as connection:
+        connection.execute(INSERT_TRANSACTION, on_card | {"invoice_month": "2026-11-01", "import_id": None})
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        off_card = {"method": "pix", "card_id": None, "invoice_month": "2026-11-01", "import_id": None}
+        connection.execute(INSERT_TRANSACTION, off_card)
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(INSERT_TRANSACTION, on_card | {"invoice_month": None, "import_id": 1})
+
+
+def test_0013_goes_down_and_up_again(tmp_path):
+    settings = _settings(tmp_path)
+    config = _config(settings)
+    run_migrations(settings)
+    command.downgrade(config, "0012")
+    engine = create_engine(settings.resolved_database_url)
+
+    def columns(table: str) -> set[str]:
+        return {column["name"] for column in inspect(engine).get_columns(table)}
+
+    assert "invoice_month" not in columns("transactions")
+    assert "duplicate_of_id" not in columns("invoice_lines")
+    command.upgrade(config, "head")
+    assert {"invoice_month", "invoice_import_id"} <= columns("transactions")
+    assert "duplicate_of_id" in columns("invoice_lines")

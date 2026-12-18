@@ -2,7 +2,7 @@
 
 Compra no cartão conta no mês em que a fatura dela vence pelo vencimento do contrato (a regra do cartão),
 mesmo quando o banco só cobra no dia útil seguinte, já no outro mês; receitas e o que não é cartão, no mês da
-data.
+data. A fatura da compra é a da data, ou a escolhida (`chosen`) quando o banco a cobrou em outra.
 """
 
 from datetime import date
@@ -12,10 +12,12 @@ from financeiro.domain.enums import Kind, PaymentMethod
 from financeiro.domain.months import first_day
 
 
-def payment_month(day: date, kind: Kind, method: PaymentMethod, calendar: CardCalendar | None) -> date:
+def payment_month(
+    day: date, kind: Kind, method: PaymentMethod, calendar: CardCalendar | None, chosen: date | None = None
+) -> date:
     if kind is not Kind.EXPENSE or method is not PaymentMethod.CREDIT_CARD or calendar is None:
         return first_day(day)
-    return calendar.payment_month_of(calendar.invoice_month_for(day))
+    return calendar.payment_month_of(calendar.invoice_of(day, chosen))
 
 
 def split_paid(amounts: list[int], paid_cents: int, total_cents: int) -> list[tuple[int, int]]:
