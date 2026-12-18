@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from datetime import date
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,7 +23,7 @@ from financeiro.models import (
     InvoiceLine,
     Transaction,
 )
-from financeiro.services.card_payments import invoice_total, paid_by_month
+from financeiro.services.card_payments import invoice_purchases, invoice_total, paid_by_month
 from financeiro.services.invoice_dates import record_printed_dates
 from financeiro.services.invoices.installments import DATE_TOLERANCE, is_linked, series_parcels
 
@@ -119,6 +119,17 @@ def import_invoice(
     return invoice, True
 
 
+def _leaving(session: Session, card: CreditCard, month: date, lines: list[InvoiceLine]) -> int:
+    """Quanto a confirmação tira da fatura `month`: as compras que as linhas repetem (possível duplicado) ou
+    reconhecem (parcela existente) vão para a fatura importada (veja `posting.place_charged`)."""
+    moving = [line.duplicate_of_id for line in lines if line.skip_reason is SkipReason.DUPLICATE]
+    moving += [line.transaction_id for line in lines if line.skip_reason is SkipReason.EXISTING_INSTALLMENT]
+    query = select(func.coalesce(func.sum(Transaction.amount_cents), 0)).where(
+        invoice_purchases(card.id, card.calendar, month, month), Transaction.id.in_(moving)
+    )
+    return int(session.scalar(query) or 0)
+
+
 def _payments_from_credits(
     session: Session, card: CreditCard, imported: date, lines: list[InvoiceLine]
 ) -> list[CardPayment]:
@@ -130,13 +141,14 @@ def _payments_from_credits(
       antes disso paga a fatura que vence), quando ela ainda deve algo (contando o que esta importação já
       registrou) ou quando ela não tem compras no app; senão, antecipa esta fatura. Na dúvida, fica na fatura
       que já passou: uma antecipação falsa diminuiria a próxima, e a sobra ficaria otimista.
+    - As compras da anterior que esta importação vai levar para a fatura importada já não contam nela.
     """
     if card.paid_by_other:
         return []
     cal = card.calendar
     previous = add_months(imported, -1)
     previous_due = cal.charge_date(previous)
-    purchases = invoice_total(session, card.id, cal, previous)
+    purchases = invoice_total(session, card.id, cal, previous) - _leaving(session, card, previous, lines)
     owed = purchases - paid_by_month(session, card.id).get(previous, (0, None))[0]
     credits = sorted(
         (line for line in lines if line.skip_reason is SkipReason.PAYMENT),

@@ -209,3 +209,69 @@ def test_duplicate_moved_to_another_card_before_confirm_stays(client, card, tran
     _confirm(client, imported)
 
     assert _chosen(client, other["id"])[manual["id"]] is None
+
+
+ADVANCE = row("25 de set. 2026", "PAGAMENTO ON LINE", "R$ 20,00", credit=True)
+
+
+def _from_pdf(client, card_id: int) -> list[tuple[int, str]]:
+    """Os pagamentos lidos na fatura em PDF, com a fatura que cada um pagou (setembro ou outubro)."""
+    return [
+        (paid["amount_cents"], month)
+        for month in ("2026-09", "2026-10")
+        for paid in _invoice(client, card_id, month)["payments"]
+        if paid["source"] == "card_invoice"
+    ]
+
+
+def _september_paid(client, card_id: int, category_id: int, *, paid_cents: int) -> None:
+    """Setembro (vence em 17/09) tem uma compra de R$ 100 em 01/09, paga à mão em 15/09."""
+    on_card = {"payment_method": "credit_card", "card_id": card_id}
+    create_transaction(client, category_id, amount_cents=10_000, date="2026-09-01", **on_card)
+    payment = {"invoice_month": "2026-09", "paid_on": "2026-09-15", "amount_cents": paid_cents}
+    assert client.post(f"/api/cards/{card_id}/payments", json=payment).status_code == 201
+
+
+def test_credit_read_with_a_duplicate_to_move_advances_the_imported_invoice(client, card, transport):
+    """O Uber à mão de 04/09 é de setembro pela data, mas a linha o leva para outubro: setembro não deve."""
+    _september_paid(client, card["id"], transport["id"], paid_cents=10_000)
+    _at_hand(client, card["id"], transport["id"], "2026-09-04")
+
+    imported = _upload(client, card["id"], invoice_pdf(UBER, ADVANCE, total="R$ 23,90"))
+
+    assert imported["lines"][0]["skip_reason"] == "duplicate"
+    assert _from_pdf(client, card["id"]) == [(2_000, "2026-10")]
+
+
+def test_credit_read_with_an_existing_parcel_to_move_advances_the_imported_invoice(client, card, transport):
+    """A 1ª parcela da série à mão de 03/09 é de setembro pela data, mas a linha a leva para outubro."""
+    _september_paid(client, card["id"], transport["id"], paid_cents=10_000)
+    create_transactions(
+        client,
+        transport["id"],
+        description="GAMES *LOJA",
+        amount_cents=7870,
+        date="2026-09-03",
+        payment_method="credit_card",
+        card_id=card["id"],
+        installments=2,
+    )
+    line = row("03 de set. 2026", "GAMES *LOJA (Parcela 01 de 02)", "R$ 39,35")
+
+    imported = _upload(client, card["id"], invoice_pdf(line, ADVANCE, total="R$ 39,35"))
+
+    assert imported["lines"][0]["skip_reason"] == "existing_installment"
+    assert _from_pdf(client, card["id"]) == [(2_000, "2026-10")]
+
+
+def test_credit_read_with_a_duplicate_already_in_the_imported_invoice_pays_the_debt(client, card, transport):
+    """Setembro ainda deve R$ 10; o possível duplicado de 06/10 já é de outubro e não muda essa dívida."""
+    _september_paid(client, card["id"], transport["id"], paid_cents=9_000)
+    on_card = {"payment_method": "credit_card", "card_id": card["id"]}
+    create_transaction(client, transport["id"], amount_cents=5_000, date="2026-10-06", **on_card)
+    loja = row("06 de out. 2026", "LOJA NOVA", "R$ 50,00")
+
+    imported = _upload(client, card["id"], invoice_pdf(loja, ADVANCE, total="R$ 50,00"))
+
+    assert imported["lines"][0]["skip_reason"] == "duplicate"
+    assert _from_pdf(client, card["id"]) == [(2_000, "2026-09")]
