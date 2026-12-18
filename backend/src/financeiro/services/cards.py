@@ -9,7 +9,13 @@ from financeiro.domain.calendar import CardCalendar
 from financeiro.models import CreditCard, Transaction
 from financeiro.schemas.cards import CardOut, CardPaymentOut, CardRuleOut, InvoiceOut, InvoiceSummary
 from financeiro.schemas.transactions import TransactionOut
-from financeiro.services.card_payments import paid_by_month, payments_of, sum_purchases
+from financeiro.services.card_payments import (
+    invoice_purchases,
+    invoice_total,
+    paid_by_month,
+    payments_of,
+    total_from,
+)
 from financeiro.services.invoice_dates import can_edit, check_dates, rule_of
 
 type Paid = dict[date, tuple[int, date]]
@@ -45,7 +51,7 @@ def invoice_detail(session: Session, card: CreditCard, invoice_month: date, toda
     start, end = cal.period(invoice_month)
     purchases = session.scalars(
         select(Transaction)
-        .where(Transaction.card_id == card.id, Transaction.date >= start, Transaction.date < end)
+        .where(invoice_purchases(card.id, cal, invoice_month, invoice_month))
         .order_by(Transaction.date, Transaction.id)
     ).all()
     summary = _summary(session, card, cal, invoice_month, today=today, paid=paid_by_month(session, card.id))
@@ -69,13 +75,12 @@ def invoice_detail(session: Session, card: CreditCard, invoice_month: date, toda
 def _summary(
     session: Session, card: CreditCard, cal: CardCalendar, invoice_month: date, *, today: date, paid: Paid
 ) -> InvoiceSummary:
-    start, end = cal.period(invoice_month)
-    total = sum_purchases(session, card.id, start, end)
+    total = invoice_total(session, card.id, cal, invoice_month)
     paid_cents, paid_on = paid.get(invoice_month, (0, None))
     can_edit_closing, can_edit_due = can_edit(cal, invoice_month, today)
     return InvoiceSummary(
         month=invoice_month,
-        closing_date=end,
+        closing_date=cal.closing(invoice_month),
         closing_source=cal.closing_source(invoice_month),
         due_date=cal.charge_date(invoice_month),
         shown_due_date=cal.shown_due(invoice_month),
@@ -101,11 +106,10 @@ def _used(session: Session, card: CreditCard, cal: CardCalendar, today: date, pa
 
     O que já foi antecipado na fatura aberta libera o limite, até o total dela.
     """
-    used = sum_purchases(session, card.id, cal.open_invoice_start(today))
     open_month = cal.invoice_month_for(today)
-    open_total = sum_purchases(session, card.id, *cal.period(open_month))
+    used = total_from(session, card.id, cal, open_month)
+    open_total = invoice_total(session, card.id, cal, open_month)
     used -= min(paid.get(open_month, (0, None))[0], open_total)
     for month in cal.tracked_closed_months(today, card.payments_since):
-        start, end = cal.period(month)
-        used += max(0, sum_purchases(session, card.id, start, end) - paid.get(month, (0, None))[0])
+        used += max(0, invoice_total(session, card.id, cal, month) - paid.get(month, (0, None))[0])
     return used

@@ -5,6 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from financeiro.domain.enums import Kind
@@ -24,8 +25,13 @@ class Expense:
 
 
 def load_history(session: Session, user_id: int, until: date) -> list[Expense]:
-    """Despesas do usuário com mês de pagamento anterior a `until` (o primeiro dia de um mês)."""
-    query = owned(Transaction, user_id).where(Transaction.kind == Kind.EXPENSE, Transaction.date < until)
+    """Despesas do usuário com mês de pagamento anterior a `until` (o primeiro dia de um mês).
+
+    A compra movida para uma fatura anterior à da data pode ser paga antes de `until` com data depois dele.
+    """
+    query = owned(Transaction, user_id).where(
+        Transaction.kind == Kind.EXPENSE, or_(Transaction.date < until, Transaction.invoice_month < until)
+    )
     expenses = []
     for tx in session.scalars(query).all():
         month = tx.payment_month

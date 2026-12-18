@@ -9,7 +9,7 @@ from financeiro.domain.months import first_day
 from financeiro.domain.notices import RECURRING_OVERDUE_DAYS, SOON_DAYS, Moment, reminder_moment
 from financeiro.models import CreditCard
 from financeiro.schemas.notices import NoticeData
-from financeiro.services.card_payments import paid_by_month, sum_purchases
+from financeiro.services.card_payments import invoice_total, paid_by_month
 from financeiro.services.notices.store import WantedNotice
 from financeiro.services.ownership import owned
 from financeiro.services.summary import pending_occurrences
@@ -47,8 +47,7 @@ def invoice_reminders(session: Session, user_id: int, today: date) -> list[Wante
             moment = reminder_moment(due, today)
             if moment is None:
                 continue
-            start, end = cal.period(month)
-            total = sum_purchases(session, card.id, start, end)
+            total = invoice_total(session, card.id, cal, month)
             remaining = total - paid.get(month, (0, today))[0]
             if total <= 0 or remaining <= 0:
                 continue

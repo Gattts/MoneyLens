@@ -3,10 +3,11 @@
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from financeiro.domain.calendar import CardCalendar
 from financeiro.domain.enums import ImportSource, PaymentMethod, PaymentSource, SkipReason
 from financeiro.domain.months import add_months
 from financeiro.errors import conflict, invalid
@@ -41,12 +42,31 @@ class PayableInvoice:
     remaining_cents: int
 
 
-def sum_purchases(session: Session, card_id: int, start: date, end: date | None = None) -> int:
-    query = select(func.coalesce(func.sum(Transaction.amount_cents), 0)).where(
-        Transaction.card_id == card_id, Transaction.date >= start
-    )
-    if end is not None:
-        query = query.where(Transaction.date < end)
+def invoice_purchases(card_id: int, cal: CardCalendar, first: date, last: date | None) -> ColumnElement[bool]:
+    """Compras do cartão nas faturas de `first` a `last` (sem `last`, também nas seguintes).
+
+    A fatura escolhida (a em que o banco cobrou) vale mais que a data; sem ela, a fatura vem da data.
+    """
+    by_date = [Transaction.invoice_month.is_(None), Transaction.date >= cal.period(first)[0]]
+    chosen = [Transaction.invoice_month >= first]
+    if last is not None:
+        by_date.append(Transaction.date < cal.period(last)[1])
+        chosen.append(Transaction.invoice_month <= last)
+    return and_(Transaction.card_id == card_id, or_(and_(*by_date), and_(*chosen)))
+
+
+def invoice_total(session: Session, card_id: int, cal: CardCalendar, month: date) -> int:
+    """O total das compras da fatura `month`."""
+    return _total(session, invoice_purchases(card_id, cal, month, month))
+
+
+def total_from(session: Session, card_id: int, cal: CardCalendar, month: date) -> int:
+    """O total das compras da fatura `month` e das seguintes (com as parcelas futuras)."""
+    return _total(session, invoice_purchases(card_id, cal, month, None))
+
+
+def _total(session: Session, purchases: ColumnElement[bool]) -> int:
+    query = select(func.coalesce(func.sum(Transaction.amount_cents), 0)).where(purchases)
     return int(session.scalar(query) or 0)
 
 
@@ -58,8 +78,7 @@ def payable_invoices(session: Session, user_id: int, day: date) -> list[PayableI
         cal = card.calendar
         month = add_months(cal.invoice_month_for(day), -1)  # a última que fechou até `day`
         while (due := cal.charge_date(month)) + SUGGESTION_GRACE >= day:
-            start, end = cal.period(month)
-            remaining = sum_purchases(session, card.id, start, end) - paid.get(month, (0, day))[0]
+            remaining = invoice_total(session, card.id, cal, month) - paid.get(month, (0, day))[0]
             if due >= card.payments_since and remaining > 0:
                 payable.append(PayableInvoice(card.id, card.name, month, due, remaining))
             month = add_months(month, -1)

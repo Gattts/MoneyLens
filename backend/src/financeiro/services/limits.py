@@ -22,7 +22,7 @@ from financeiro.forecast.features import HISTORY_MONTHS, category_totals, histor
 from financeiro.forecast.history import load_history
 from financeiro.forecast.predict import ALERT_FROM_DAY, forecast_month
 from financeiro.models import Category, LimitAlert, SpendingLimit, Transaction
-from financeiro.services.cash import LOOKBACK_MONTHS
+from financeiro.services.cash import LOOKBACK_MONTHS, paid_window
 from financeiro.services.ownership import owned
 from financeiro.services.summary import planned_income_cents
 
@@ -89,10 +89,7 @@ def month_spent(session: Session, user_id: int, month: date, today: date) -> dic
     """
     start, end = month_bounds(month)
     query = owned(Transaction, user_id).where(
-        Transaction.kind == Kind.EXPENSE,
-        Transaction.date >= add_months(start, -LOOKBACK_MONTHS),
-        Transaction.date < end,
-        Transaction.date <= today,
+        Transaction.kind == Kind.EXPENSE, paid_window(start, end), Transaction.date <= today
     )
     totals: dict[int, int] = defaultdict(int)
     for transaction in session.scalars(query).all():

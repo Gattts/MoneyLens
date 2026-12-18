@@ -3,13 +3,14 @@
 from collections import defaultdict
 from datetime import date
 
+from sqlalchemy import ColumnElement, and_, or_
 from sqlalchemy.orm import Session
 
 from financeiro.domain.enums import InvoiceStatus, Kind, PaymentMethod
 from financeiro.domain.months import add_months, month_bounds
 from financeiro.models import CreditCard, Transaction
 from financeiro.schemas.summary import DeferredOut
-from financeiro.services.card_payments import paid_by_month, sum_purchases
+from financeiro.services.card_payments import invoice_total, paid_by_month
 from financeiro.services.ownership import owned
 
 # Uma compra feita até dois meses antes ainda pode ser paga no mês (fecha no fim do mês e vence no outro).
@@ -17,11 +18,21 @@ LOOKBACK_MONTHS = 2
 PAID_STATUSES = {InvoiceStatus.PAID, InvoiceStatus.PAID_BEFORE_TRACKING}
 
 
+def paid_window(start: date, end: date) -> ColumnElement[bool]:
+    """Lançamentos que podem ser pagos em [start, end): pela data, os feitos até dois meses antes.
+
+    A compra numa fatura escolhida (a em que o banco cobrou) entra pela fatura, que pode vencer longe da data.
+    """
+    since = add_months(start, -LOOKBACK_MONTHS)
+    return or_(
+        and_(Transaction.date >= since, Transaction.date < end),
+        and_(Transaction.invoice_month >= since, Transaction.invoice_month < end),
+    )
+
+
 def transactions_paid_in(session: Session, user_id: int, start: date, end: date) -> list[Transaction]:
     """Lançamentos cujo mês de pagamento cai em [start, end)."""
-    query = owned(Transaction, user_id).where(
-        Transaction.date >= add_months(start, -LOOKBACK_MONTHS), Transaction.date < end
-    )
+    query = owned(Transaction, user_id).where(paid_window(start, end))
     return [t for t in session.scalars(query).all() if start <= t.payment_month < end]
 
 
@@ -50,8 +61,7 @@ def _invoice_paid(
     by_month: dict[date, tuple[int, date]],
 ) -> tuple[int, int]:
     cal = card.calendar
-    start, end = cal.period(invoice)
-    total = sum_purchases(session, card.id, start, end)
+    total = invoice_total(session, card.id, cal, invoice)
     paid_cents = by_month[invoice][0] if invoice in by_month else 0
     status = cal.status(
         invoice, today, total_cents=total, paid_cents=paid_cents, tracked_since=card.payments_since

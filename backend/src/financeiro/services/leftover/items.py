@@ -11,7 +11,7 @@ from financeiro.domain.enums import InvoiceStatus, PaymentMethod
 from financeiro.domain.leftover import InvoiceInfo, Item, LeftoverKind, RecurringInfo, signed_amount
 from financeiro.domain.months import add_months
 from financeiro.models import CardPayment, CreditCard, Transaction
-from financeiro.services.card_payments import paid_by_month
+from financeiro.services.card_payments import invoice_purchases, paid_by_month
 from financeiro.services.leftover.balance import MAX_BALANCE_AGE
 from financeiro.services.ownership import owned
 from financeiro.services.summary import PendingOccurrence, pending_occurrences
@@ -52,12 +52,12 @@ def _card_invoices(session: Session, card: CreditCard, today: date, horizon: dat
     end = cal.period(months[-1])[1]
     purchases: dict[date, int] = defaultdict(int)
     rows = session.execute(
-        select(Transaction.date, Transaction.amount_cents).where(
-            Transaction.card_id == card.id, Transaction.date >= start, Transaction.date < end
+        select(Transaction.date, Transaction.amount_cents, Transaction.invoice_month).where(
+            invoice_purchases(card.id, cal, months[0], months[-1])
         )
     )
-    for day, cents in rows:
-        purchases[cal.invoice_month_for(day)] += cents
+    for day, cents, chosen in rows:
+        purchases[cal.invoice_of(day, chosen)] += cents
     pending_fixas: dict[date, int] = defaultdict(int)  # fixas no cartão a confirmar, pela fatura em que caem
     for occurrence in pending_occurrences(session, start, end, card.user_id):
         if occurrence.rule.card_id == card.id:

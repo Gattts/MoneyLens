@@ -23,7 +23,7 @@ from financeiro.models import (
     InvoiceLine,
     Transaction,
 )
-from financeiro.services.card_payments import paid_by_month, sum_purchases
+from financeiro.services.card_payments import invoice_total, paid_by_month
 from financeiro.services.invoice_dates import record_printed_dates
 from financeiro.services.invoices.installments import DATE_TOLERANCE, is_linked, series_parcels
 
@@ -136,7 +136,7 @@ def _payments_from_credits(
     cal = card.calendar
     previous = add_months(imported, -1)
     previous_due = cal.charge_date(previous)
-    purchases = sum_purchases(session, card.id, *cal.period(previous))
+    purchases = invoice_total(session, card.id, cal, previous)
     owed = purchases - paid_by_month(session, card.id).get(previous, (0, None))[0]
     credits = sorted(
         (line for line in lines if line.skip_reason is SkipReason.PAYMENT),

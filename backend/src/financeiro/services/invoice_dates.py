@@ -81,7 +81,8 @@ def preview_moves(
 ) -> InvoiceDatesPreview:
     """As compras que mudam de fatura e a fatura aberta antes e depois, se as datas forem salvas.
 
-    Nada fica gravado. As compras saem do período da fatura conferida em diante (a fechada também muda).
+    Nada fica gravado. As compras saem do período da fatura conferida em diante (a fechada também muda); a
+    compra numa fatura escolhida (a em que o banco cobrou) fica nela.
     """
     before = card.calendar
     start = before.closing(add_months(first_day(body.invoice_month), -1))
@@ -89,7 +90,7 @@ def preview_moves(
     after = card.calendar
     purchases = session.scalars(
         select(Transaction)
-        .where(Transaction.card_id == card.id, Transaction.date >= start)
+        .where(Transaction.card_id == card.id, Transaction.date >= start, Transaction.invoice_month.is_(None))
         .order_by(Transaction.date, Transaction.id)
     ).all()
     moved = [
