@@ -400,7 +400,7 @@ Tetos e Previsão), quanto vai sobrar, avisos de vencimento e pagamentos lidos n
   compra movida, a janela diz "A data é de outra fatura; o banco cobrou nesta." e oferece "Voltar para a fatura da
   data".
 - **Parcelas:** mover uma parcela leva as seguintes junto, uma por fatura a partir da escolhida, porque o banco cobra
-  uma parcela por fatura. As anteriores não mudam.
+  uma parcela por fatura. As anteriores não mudam. Voltar devolve cada uma das seguintes à fatura da própria data.
 - **Importação da fatura em PDF:** o banco manda. Cada compra das linhas vai para a fatura importada: a lançada pela
   importação (com as parcelas seguintes), a parcela que já existia e a compra lançada à mão que a linha repete
   ("possível duplicado"). Se você incluir depois um "possível duplicado", a compra à mão volta para a fatura da data.

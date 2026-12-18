@@ -23,14 +23,21 @@ def choose_invoice(session: Session, transaction: Transaction, target: date | No
     """A pessoa põe a compra (e as parcelas seguintes) na fatura `target`; sem ela, voltam para a da data.
 
     Devolve as parcelas alteradas, sem commit. A escolha passa a ser da pessoa: sai a marca da importação.
+    Pedir a fatura da data é voltar: cada parcela volta à fatura da própria data, mesmo quando as datas não
+    caem em faturas seguidas (um fechamento conferido, fevereiro num cartão que fecha no fim do mês).
     """
     if transaction.card is None:
         raise invalid("invoice_month", ONLY_CARD)
     cal = transaction.card.calendar
     by_date = cal.invoice_month_for(transaction.date)
-    if target is not None and abs(months_between(by_date, target)) > MAX_MOVE:
+    if target is None or target == by_date:
+        series = _series_from(session, transaction)
+        for parcel in series:
+            parcel.invoice_month = parcel.invoice_import_id = None
+        return series
+    if abs(months_between(by_date, target)) > MAX_MOVE:
         raise invalid("invoice_month", TOO_FAR)
-    return place_series(session, transaction, target or by_date, cal)
+    return place_series(session, transaction, target, cal)
 
 
 def place_series(

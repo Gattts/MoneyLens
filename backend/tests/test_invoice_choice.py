@@ -6,13 +6,13 @@ Hoje é 27/10/2026 (veja `conftest.TODAY`). O cartão do `card_with_purchases` f
 from datetime import date
 
 from financeiro.forecast.history import load_history
-from financeiro.models import Transaction
+from financeiro.models import CreditCard, Transaction
 from financeiro.services.card_payments import payable_invoices
 from financeiro.services.invoice_choice import ONLY_CARD, TOO_FAR
 from financeiro.services.leftover.items import invoice_items
 from financeiro.services.limits import month_spent
 from financeiro.services.notices.reminders import invoice_reminders
-from tests.factories import create_card, create_category, create_transaction
+from tests.factories import create_card, create_category, create_transaction, create_transactions
 from tests.invoice_samples import invoice_pdf, row, upload
 
 SEPTEMBER, OCTOBER, NOVEMBER, DECEMBER = (date(2026, month, 1) for month in (9, 10, 11, 12))
@@ -284,6 +284,43 @@ def test_moving_a_parcel_moves_the_next_ones(client, card_with_purchases):
 
     assert _moved(_move(client, second["id"], None)) == [(second["id"], None), (third["id"], None)]
     assert _totals(client, card_id, "2026-12", "2027-01", "2027-02") == [10_000, 10_000, 0]
+
+
+def _irregular_series(client, db) -> tuple[int, list[dict]]:
+    """Cartão que fecha dia 30: a parcela de 28/02 cai no fechamento de fevereiro e vai para março.
+
+    Compra de R$ 300 em 3x em 29/01/2026; pela data, as parcelas são de janeiro, março e março.
+    """
+    card = create_card(client, closing_day=30, due_day=7)
+    category = create_category(client)
+    on_card = {"payment_method": "credit_card", "card_id": card["id"]}
+    parcels = create_transactions(
+        client, category["id"], amount_cents=30_000, date="2026-01-29", installments=3, **on_card
+    )
+    calendar = db.get(CreditCard, card["id"]).calendar
+    by_date = [calendar.invoice_month_for(date.fromisoformat(parcel["date"])) for parcel in parcels]
+    assert by_date == [date(2026, 1, 1), date(2026, 3, 1), date(2026, 3, 1)]
+    return card["id"], parcels
+
+
+def test_back_returns_an_irregular_series_to_the_invoices_of_the_dates(client, db):
+    card_id, (first, second, third) = _irregular_series(client, db)
+    moved = _move(client, first["id"], "2026-02")
+    assert _moved(moved) == [(first["id"], "2026-02"), (second["id"], None), (third["id"], "2026-04")]
+
+    back = _move(client, first["id"], None)
+
+    assert _moved(back) == [(first["id"], None), (second["id"], None), (third["id"], None)]
+    assert _totals(client, card_id, "2026-01", "2026-02", "2026-03", "2026-04") == [10_000, 0, 20_000, 0]
+
+
+def test_choosing_the_invoice_of_the_date_records_nothing_in_an_irregular_series(client, db):
+    card_id, (first, second, third) = _irregular_series(client, db)
+
+    chosen = _move(client, first["id"], "2026-01")
+
+    assert _moved(chosen) == [(first["id"], None), (second["id"], None), (third["id"], None)]
+    assert _totals(client, card_id, "2026-01", "2026-02", "2026-03") == [10_000, 0, 20_000]
 
 
 def test_editing_the_date_forgets_the_choice(client, card_with_purchases):
