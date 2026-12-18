@@ -34,6 +34,7 @@ function row(overrides: Partial<Transaction>): Transaction {
     recurring_rule_id: null,
     recurrence_month: null,
     payment_month: '2026-11',
+    invoice_month: null,
     ...overrides,
   }
 }

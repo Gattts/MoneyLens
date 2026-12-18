@@ -356,6 +356,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/transactions/{item_id}/invoice': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Choose Transaction Invoice
+     * @description Põe a compra no cartão (e as parcelas seguintes) na fatura em que o banco cobrou.
+     */
+    put: operations['choose_transaction_invoice_api_transactions__item_id__invoice_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/recurring': {
     parameters: {
       query?: never
@@ -1411,6 +1431,14 @@ export interface components {
       code: string
     }
     /**
+     * InvoiceChoiceIn
+     * @description A fatura em que o banco cobrou a compra; `null` a devolve à fatura da data.
+     */
+    InvoiceChoiceIn: {
+      /** Invoice Month */
+      invoice_month: string | null
+    }
+    /**
      * InvoiceDatesIn
      * @description Datas da fatura como o app do banco mostra; a que não vier fica como está.
      */
@@ -2259,6 +2287,8 @@ export interface components {
       recurrence_month: string | null
       /** Payment Month */
       payment_month: string
+      /** Invoice Month */
+      invoice_month: string | null
     }
     /** UserCreateIn */
     UserCreateIn: {
@@ -3139,6 +3169,41 @@ export interface operations {
           [name: string]: unknown
         }
         content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  choose_transaction_invoice_api_transactions__item_id__invoice_put: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InvoiceChoiceIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TransactionOut'][]
+        }
       }
       /** @description Validation Error */
       422: {

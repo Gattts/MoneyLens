@@ -195,6 +195,7 @@ ROUTE_CASES: dict[tuple[str, str], str] = {
     ("GET", "/api/transactions"): "lista filtrada",
     ("POST", "/api/transactions"): "422 com categoria/cartão/meta alheios",
     ("PUT", "/api/transactions/{item_id}"): "404",
+    ("PUT", "/api/transactions/{item_id}/invoice"): "404",
     ("DELETE", "/api/transactions/{item_id}"): "404",
     ("GET", "/api/admin/users"): "só administradores",
     ("POST", "/api/admin/users"): "só administradores",
@@ -239,6 +240,7 @@ def test_other_user_cannot_touch_my_money(client, other_client, card, transport)
     }
     attempts = [
         ("put", f"/api/transactions/{parcels[0]['id']}", full_body),
+        ("put", f"/api/transactions/{parcels[0]['id']}/invoice", {"invoice_month": "2026-10"}),
         ("delete", f"/api/transactions/{parcels[0]['id']}", None),
         ("get", f"/api/invoice-imports/{imported['id']}", None),
         ("post", f"/api/invoice-imports/{imported['id']}/confirm", None),

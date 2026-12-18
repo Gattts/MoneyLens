@@ -8,6 +8,7 @@ from datetime import date
 from financeiro.forecast.history import load_history
 from financeiro.models import Transaction
 from financeiro.services.card_payments import payable_invoices
+from financeiro.services.invoice_choice import ONLY_CARD, TOO_FAR
 from financeiro.services.leftover.items import invoice_items
 from financeiro.services.limits import month_spent
 from financeiro.services.notices.reminders import invoice_reminders
@@ -43,6 +44,19 @@ def _needs(client, month: str) -> int:
 def _year_needs(client) -> list[int]:
     year = client.get("/api/summary/year", params={"year": 2026}).json()
     return [month["needs"]["total_cents"] for month in year["months"]]
+
+
+def _move(client, transaction_id: int, month: str | None):
+    return client.put(f"/api/transactions/{transaction_id}/invoice", json={"invoice_month": month})
+
+
+def _moved(response) -> list[tuple[int, str | None]]:
+    assert response.status_code == 200, response.text
+    return [(item["id"], item["invoice_month"]) for item in response.json()]
+
+
+def _totals(client, card_id: int, *months: str) -> list[int]:
+    return [_invoice(client, card_id, month)["total_cents"] for month in months]
 
 
 def _used(client, card_id: int) -> int:
@@ -197,3 +211,115 @@ def test_purchase_moved_to_an_earlier_invoice_is_paid_before_its_date(client, db
     assert _needs(client, "2026-11") == november + 1_234
     history = [(expense.month, expense.amount_cents) for expense in load_history(db, user.id, DECEMBER)]
     assert (NOVEMBER, 1_234) in history
+
+
+def test_move_to_the_next_invoice_and_back(client, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    purchase = _purchase_on(client, card_id, "2026-10-05")
+
+    response = _move(client, purchase["id"], "2026-11")
+    assert _moved(response) == [(purchase["id"], "2026-11")]
+    assert response.json()[0]["payment_month"] == "2026-11"
+    assert _totals(client, card_id, "2026-10", "2026-11") == [0, 40_000]
+
+    assert _moved(_move(client, purchase["id"], None)) == [(purchase["id"], None)]
+    assert _totals(client, card_id, "2026-10", "2026-11") == [10_000, 30_000]
+
+    _move(client, purchase["id"], "2026-11")
+    assert _moved(_move(client, purchase["id"], "2026-10")) == [(purchase["id"], None)]  # a fatura da data
+    assert _totals(client, card_id, "2026-10", "2026-11") == [10_000, 30_000]
+
+
+def test_move_is_idempotent(client, card_with_purchases):
+    """O pedido diz a fatura, não a direção: repetir não leva a compra para dezembro."""
+    card_id = card_with_purchases["id"]
+    purchase = _purchase_on(client, card_id, "2026-10-05")
+
+    _move(client, purchase["id"], "2026-11")
+    assert _moved(_move(client, purchase["id"], "2026-11")) == [(purchase["id"], "2026-11")]
+    assert _totals(client, card_id, "2026-11", "2026-12") == [40_000, 10_000]
+
+
+def test_move_to_the_previous_invoice(client, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    purchase = _purchase_on(client, card_id, "2026-10-15")  # a fatura da data é a de novembro
+
+    assert _moved(_move(client, purchase["id"], "2026-10")) == [(purchase["id"], "2026-10")]
+    assert _totals(client, card_id, "2026-10", "2026-11") == [30_000, 10_000]
+
+
+def test_move_too_far_is_refused(client, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    purchase = _purchase_on(client, card_id, "2026-10-05")
+
+    for month in ("2026-12", "2026-08"):
+        response = _move(client, purchase["id"], month)
+        assert response.status_code == 422, month
+        assert response.json()["errors"] == [{"field": "invoice_month", "message": TOO_FAR}]
+    assert _totals(client, card_id, "2026-10") == [10_000]
+
+
+def test_move_of_a_purchase_off_card_is_refused(client):
+    category = create_category(client)
+    pix = create_transaction(client, category["id"], amount_cents=1_000, date="2026-10-05")
+
+    response = _move(client, pix["id"], "2026-11")
+
+    assert response.status_code == 422
+    assert response.json()["errors"] == [{"field": "invoice_month", "message": ONLY_CARD}]
+
+
+def test_moving_a_parcel_moves_the_next_ones(client, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    listed = client.get("/api/transactions", params={"card_id": card_id}).json()
+    first, second, third = sorted(
+        (item for item in listed if item["installment_total"] == 3),
+        key=lambda item: item["installment_number"],
+    )
+
+    moved = _move(client, second["id"], "2027-01")
+    assert _moved(moved) == [(second["id"], "2027-01"), (third["id"], "2027-02")]
+    assert _totals(client, card_id, "2026-11", "2026-12", "2027-01", "2027-02") == [30_000, 0, 10_000, 10_000]
+    assert _purchase_on(client, card_id, first["date"])["invoice_month"] is None
+
+    assert _moved(_move(client, second["id"], None)) == [(second["id"], None), (third["id"], None)]
+    assert _totals(client, card_id, "2026-12", "2027-01", "2027-02") == [10_000, 10_000, 0]
+
+
+def test_editing_the_date_forgets_the_choice(client, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    purchase = _purchase_on(client, card_id, "2026-10-05")
+    fields = ("description", "kind", "amount_cents", "date", "category_id", "payment_method", "card_id")
+    body = {field: purchase[field] for field in (*fields, "notes")}
+    url = f"/api/transactions/{purchase['id']}"
+
+    _move(client, purchase["id"], "2026-11")
+    kept = client.put(url, json=body | {"description": "Outra", "amount_cents": 12_345, "notes": "obs"})
+    assert kept.json()["invoice_month"] == "2026-11"
+
+    assert client.put(url, json=body | {"date": "2026-10-06"}).json()["invoice_month"] is None
+
+    _move(client, purchase["id"], "2026-11")
+    other_card = create_card(client, name="Outro")
+    assert client.put(url, json=body | {"card_id": other_card["id"]}).json()["invoice_month"] is None
+
+    client.put(url, json=body)
+    _move(client, purchase["id"], "2026-11")
+    pix = body | {"payment_method": "pix", "card_id": None}
+    assert client.put(url, json=pix).json()["invoice_month"] is None
+
+
+def test_manual_move_takes_over_an_imported_choice(client, db, card_with_purchases):
+    """A escolha marcada por uma importação passa a ser da pessoa quando ela move à mão (mesmo à mesma)."""
+    card_id = card_with_purchases["id"]
+    purchase = _purchase_on(client, card_id, "2026-10-05")
+    pdf = invoice_pdf(row("05 de set. 2026", "LOJA", "R$ 50,00"), total="R$ 50,00")
+    imported = upload(client, card_id, pdf)
+    stored = db.get(Transaction, purchase["id"])
+    stored.invoice_month, stored.invoice_import_id = NOVEMBER, imported.json()["id"]
+    db.commit()
+
+    assert _moved(_move(client, purchase["id"], "2026-11")) == [(purchase["id"], "2026-11")]
+
+    db.refresh(stored)
+    assert (stored.invoice_month, stored.invoice_import_id) == (NOVEMBER, None)

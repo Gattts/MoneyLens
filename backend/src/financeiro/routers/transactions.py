@@ -13,9 +13,10 @@ from financeiro.domain.months import month_bounds
 from financeiro.errors import invalid
 from financeiro.models import Transaction
 from financeiro.schemas.common import MAX_DATE, MAX_ID, ItemId, Month
-from financeiro.schemas.transactions import TransactionCreate, TransactionIn, TransactionOut
+from financeiro.schemas.transactions import InvoiceChoiceIn, TransactionCreate, TransactionIn, TransactionOut
 from financeiro.security import CurrentUser
 from financeiro.services.entries import check_goal, check_payment, resolve_bucket
+from financeiro.services.invoice_choice import choose_invoice
 from financeiro.services.limits import check_limits
 from financeiro.services.ownership import get_owned_or_404, owned
 
@@ -137,12 +138,26 @@ def update_transaction(
             "payment_method",
             "As parcelas ficam no mesmo cartão. Para trocar, exclua a compra e lance de novo.",
         )
+    if moved or body.date != transaction.date:  # a fatura escolhida valia para a data e o cartão de antes
+        transaction.invoice_month = transaction.invoice_import_id = None
     for field, value in body.model_dump(exclude={"bucket"}).items():
         setattr(transaction, field, value)
     transaction.bucket = bucket
     check_limits(session, user.id, today)
     session.commit()
     return TransactionOut.model_validate(transaction)
+
+
+@router.put("/{item_id}/invoice")
+def choose_transaction_invoice(
+    item_id: ItemId, body: InvoiceChoiceIn, session: DbSession, user: CurrentUser, today: Today
+) -> list[TransactionOut]:
+    """Põe a compra no cartão (e as parcelas seguintes) na fatura em que o banco cobrou."""
+    transaction = get_owned_or_404(session, Transaction, item_id, user.id, NOT_FOUND)
+    changed = choose_invoice(session, transaction, body.invoice_month)
+    check_limits(session, user.id, today)
+    session.commit()
+    return [TransactionOut.model_validate(parcel) for parcel in changed]
 
 
 @router.delete("/{item_id}", status_code=204)

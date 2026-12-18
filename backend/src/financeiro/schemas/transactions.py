@@ -37,6 +37,12 @@ class TransactionCreate(TransactionIn):
     installments: Annotated[StrictInt, Field(ge=1, le=MAX_INSTALLMENTS)] = 1
 
 
+class InvoiceChoiceIn(InputModel):
+    """A fatura em que o banco cobrou a compra; `null` a devolve à fatura da data."""
+
+    invoice_month: Month | None
+
+
 class TransactionOut(OutputModel):
     id: int
     description: str
@@ -55,3 +61,4 @@ class TransactionOut(OutputModel):
     recurring_rule_id: int | None
     recurrence_month: Month | None
     payment_month: Month  # no cartão, o mês em que a fatura vence
+    invoice_month: Month | None  # a fatura escolhida, quando o banco cobrou noutra que não a da data
