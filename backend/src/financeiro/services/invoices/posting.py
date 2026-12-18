@@ -1,5 +1,6 @@
 """Transforma linhas da fatura em lançamentos (com as parcelas futuras) e desfaz uma importação."""
 
+from collections.abc import Iterable
 from datetime import date
 from typing import Any, cast
 from uuid import uuid4
@@ -13,6 +14,7 @@ from financeiro.domain.installments import installment_dates
 from financeiro.domain.invoices import kind_of
 from financeiro.errors import conflict
 from financeiro.models import Category, CreditCard, InvoiceImport, InvoiceLine, Transaction
+from financeiro.services.invoice_choice import place_series
 from financeiro.services.invoice_dates import forget_printed_dates, relearn
 from financeiro.services.invoices.installments import is_linked, series_parcels
 from financeiro.services.limits import check_limits
@@ -128,12 +130,54 @@ def confirm_import(session: Session, invoice: InvoiceImport, *, today: date) -> 
     ).all()
     for amount, parcel in known_parcels:
         parcel.amount_cents = amount
+    place_charged(session, invoice, _charged(session, invoice))
     check_limits(session, invoice.user_id, today)
     session.commit()
 
 
+def place_charged(session: Session, invoice: InvoiceImport, purchases: Iterable[Transaction]) -> None:
+    """As compras (e as parcelas seguintes) vão para a fatura importada: o banco cobrou nela.
+
+    Em ordem de parcela: a linha de uma parcela posterior da mesma série vale mais que o deslocamento que a
+    linha da anterior deu a ela.
+    """
+    if invoice.card_id is None or invoice.due_date is None:
+        return  # extrato de conta: não tem fatura
+    cal = session.get_one(CreditCard, invoice.card_id).calendar
+    month = cal.printed_invoice_month(invoice.due_date)
+    for purchase in sorted(purchases, key=lambda purchase: (purchase.installment_number or 0, purchase.id)):
+        if purchase.card_id == invoice.card_id:  # a compra à mão pode ter mudado de cartão depois da leitura
+            place_series(session, purchase, month, cal, import_id=invoice.id)
+
+
+def _charged(session: Session, invoice: InvoiceImport) -> list[Transaction]:
+    """As compras das linhas da importação: as lançadas, as parcelas existentes e os possíveis duplicados."""
+    mine = InvoiceLine.import_id == invoice.id
+    by_line = select(InvoiceLine.transaction_id).where(
+        mine,
+        InvoiceLine.transaction_id.is_not(None),
+        or_(
+            InvoiceLine.status == LineStatus.IMPORTED,
+            InvoiceLine.skip_reason == SkipReason.EXISTING_INSTALLMENT,
+        ),
+    )
+    duplicated = select(InvoiceLine.duplicate_of_id).where(
+        mine, InvoiceLine.skip_reason == SkipReason.DUPLICATE, InvoiceLine.duplicate_of_id.is_not(None)
+    )
+    query = select(Transaction).where(or_(Transaction.id.in_(by_line), Transaction.id.in_(duplicated)))
+    return list(session.scalars(query).all())
+
+
 def undo_import(session: Session, invoice: InvoiceImport, *, today: date) -> None:
-    """Descarta a leitura; se confirmada, apaga o que ela lançou, menos o que outra fatura usa."""
+    """Descarta a leitura; se confirmada, apaga o que ela lançou, menos o que outra fatura usa.
+
+    As compras que ela pôs em outra fatura voltam para a da data (uma escolha à mão que ela trocou não volta).
+    """
+    session.execute(
+        update(Transaction)
+        .where(Transaction.invoice_import_id == invoice.id)
+        .values(invoice_month=None, invoice_import_id=None)
+    )
     if invoice.confirmed_at is not None:
         mine = InvoiceLine.import_id == invoice.id
         created_ids = select(InvoiceLine.transaction_id).where(

@@ -9,11 +9,12 @@ from financeiro.domain.enums import Kind, LineStatus, MatchType, RuleSource, Ski
 from financeiro.domain.invoices import kind_of
 from financeiro.domain.rules import RuleView, find_rule
 from financeiro.errors import conflict
-from financeiro.models import CategoryRule, InvoiceImport, InvoiceLine
+from financeiro.models import CategoryRule, InvoiceImport, InvoiceLine, Transaction
 from financeiro.services.card_payments import PAYMENT_EXISTS, line_payment
 from financeiro.services.entries import resolve_bucket
+from financeiro.services.invoice_choice import forget_series
 from financeiro.services.invoices.importer import load_rules
-from financeiro.services.invoices.posting import ALREADY_HANDLED, changed_rows, post_line
+from financeiro.services.invoices.posting import ALREADY_HANDLED, changed_rows, place_charged, post_line
 from financeiro.services.limits import check_limits
 
 PATTERN_LIMIT = 80
@@ -107,6 +108,8 @@ def include_line(session: Session, line: InvoiceLine, *, today: date) -> None:
         raise conflict(PAYMENT_EXISTS)  # "não é pagamento" depois de registrar: exclua o pagamento antes
     invoice = session.get_one(InvoiceImport, line.import_id)
     rule = find_rule(line.merchant_key, load_rules(session, invoice.user_id), kind_of(line.is_credit))
+    if line.skip_reason is SkipReason.DUPLICATE:
+        _release_duplicate(session, invoice, line)
     line.skip_reason = None
     # Incluída, a linha deixa de repetir o pagamento à mão, que fica livre para outra linha.
     line.manual_payment_id = None
@@ -139,6 +142,26 @@ def _identify(
         raise conflict(ALREADY_HANDLED)
 
 
+def _release_duplicate(session: Session, invoice: InvoiceImport, line: InvoiceLine) -> None:
+    """A linha não repete a compra à mão: a confirmação tinha posto a compra nesta fatura, e ela volta.
+
+    Só quando a compra ainda tem a marca desta importação e nenhuma outra linha "possível duplicado" dela
+    aponta para a mesma compra.
+    """
+    if invoice.confirmed_at is None or line.duplicate_of_id is None:
+        return
+    others = select(InvoiceLine.id).where(
+        InvoiceLine.import_id == invoice.id,
+        InvoiceLine.id != line.id,
+        InvoiceLine.skip_reason == SkipReason.DUPLICATE,
+        InvoiceLine.duplicate_of_id == line.duplicate_of_id,
+    )
+    if session.scalar(others.limit(1)) is None:
+        forget_series(session, session.get_one(Transaction, line.duplicate_of_id), import_id=invoice.id)
+
+
 def _post_if_confirmed(session: Session, invoice: InvoiceImport, line: InvoiceLine) -> None:
     if invoice.confirmed_at is not None:
         post_line(session, invoice, line)
+        if line.transaction_id is not None:
+            place_charged(session, invoice, [session.get_one(Transaction, line.transaction_id)])

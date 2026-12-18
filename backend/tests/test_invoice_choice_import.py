@@ -1,0 +1,211 @@
+"""A importação da fatura em PDF põe as compras das linhas na fatura em que o banco cobrou: a importada.
+
+A fatura do exemplo vence em 12/10/2026: é a de outubro do cartão do fixture `card` (fecha dia 10, vence dia
+17), com período de 10/09 a 09/10. As linhas de 05/09 e 06/09 (UBER e LOJA) ficam antes do período.
+"""
+
+from sqlalchemy import select
+
+from financeiro.domain.enums import SkipReason
+from financeiro.models import InvoiceLine
+from tests.factories import create_card, create_transaction, create_transactions
+from tests.invoice_samples import LOJA, UBER, invoice_pdf, row, upload
+
+UBER_AT_HAND = {"description": "Uber à mão", "amount_cents": 2390, "payment_method": "credit_card"}
+
+
+def _upload(client, card_id: int, pdf: bytes) -> dict:
+    response = upload(client, card_id, pdf)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _confirm(client, imported: dict) -> dict:
+    response = client.post(f"/api/invoice-imports/{imported['id']}/confirm")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _invoice(client, card_id: int, month: str) -> dict:
+    response = client.get(f"/api/cards/{card_id}/invoice", params={"month": month})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _chosen(client, card_id: int) -> dict[int, str | None]:
+    """A fatura escolhida de cada lançamento do cartão."""
+    listed = client.get("/api/transactions", params={"card_id": card_id}).json()
+    return {item["id"]: item["invoice_month"] for item in listed}
+
+
+def _totals(client, card_id: int, *months: str) -> list[int]:
+    return [_invoice(client, card_id, month)["total_cents"] for month in months]
+
+
+def _at_hand(client, card_id: int, category_id: int, day: str) -> dict:
+    return create_transaction(client, category_id, date=day, card_id=card_id, **UBER_AT_HAND)
+
+
+def test_imported_line_before_the_period_goes_to_the_imported_invoice(client, card, transport):
+    imported = _upload(client, card["id"], invoice_pdf(UBER, LOJA))
+    loja = next(line for line in imported["lines"] if line["status"] == "pending")
+    identify = {"category_id": transport["id"], "remember": False}
+    assert client.put(f"/api/invoice-lines/{loja['id']}", json=identify).status_code == 200
+
+    _confirm(client, imported)
+
+    october = _invoice(client, card["id"], "2026-10")
+    assert (len(october["transactions"]), october["total_cents"]) == (2, 7_390)
+    assert {item["invoice_month"] for item in october["transactions"]} == {"2026-10"}
+    assert _invoice(client, card["id"], "2026-09")["transactions"] == []
+
+
+def test_imported_line_inside_the_period_keeps_no_choice(client, card, transport):
+    inside = row("15 de set. 2026", "UBER *TRIP", "R$ 23,90")
+
+    _confirm(client, _upload(client, card["id"], invoice_pdf(inside, total="R$ 23,90")))
+
+    [purchase] = client.get("/api/transactions", params={"card_id": card["id"]}).json()
+    assert (purchase["date"], purchase["invoice_month"]) == ("2026-09-15", None)
+    assert _invoice(client, card["id"], "2026-10")["total_cents"] == 2_390
+
+
+def test_imported_installment_moves_the_next_parcels(client, card, transport):
+    first = row("05 de set. 2026", "UBER *TRIP (Parcela 01 de 03)", "R$ 10,00")
+
+    _confirm(client, _upload(client, card["id"], invoice_pdf(first, total="R$ 10,00")))
+
+    listed = client.get("/api/transactions", params={"card_id": card["id"]}).json()
+    parcels = sorted(listed, key=lambda item: item["installment_number"])
+    assert [(item["date"], item["invoice_month"]) for item in parcels] == [
+        ("2026-09-05", "2026-10"),
+        ("2026-10-05", "2026-11"),
+        ("2026-11-05", "2026-12"),
+    ]
+
+
+def test_existing_parcel_is_moved_on_confirm(client, card, transport):
+    """Série à mão de 03/09 em 2x: a linha da 1ª parcela está na fatura de outubro; a 2ª vai para novembro."""
+    parcels = create_transactions(
+        client,
+        transport["id"],
+        description="GAMES *LOJA",
+        amount_cents=7869,
+        date="2026-09-03",
+        payment_method="credit_card",
+        card_id=card["id"],
+        installments=2,
+    )
+    line = row("03 de set. 2026", "GAMES *LOJA (Parcela 01 de 02)", "R$ 39,35")
+    imported = _upload(client, card["id"], invoice_pdf(line, total="R$ 39,35"))
+    assert imported["lines"][0]["skip_reason"] == "existing_installment"
+
+    _confirm(client, imported)
+
+    chosen = _chosen(client, card["id"])
+    assert [chosen[parcel["id"]] for parcel in parcels] == ["2026-10", "2026-11"]
+
+
+def test_parcel_launched_before_confirm_is_moved(client, card, transport):
+    """A série lançada à mão entre a leitura e a confirmação: a linha passa a apontar para a parcela."""
+    line = row("03 de set. 2026", "GAMES *LOJA (Parcela 01 de 02)", "R$ 39,35")
+    imported = _upload(client, card["id"], invoice_pdf(line, total="R$ 39,35"))
+    identify = {"category_id": transport["id"], "remember": False}
+    client.put(f"/api/invoice-lines/{imported['lines'][0]['id']}", json=identify)
+    parcels = create_transactions(
+        client,
+        transport["id"],
+        description="GAMES *LOJA",
+        amount_cents=7870,
+        date="2026-09-03",
+        payment_method="credit_card",
+        card_id=card["id"],
+        installments=2,
+    )
+
+    confirmed = _confirm(client, imported)
+
+    assert confirmed["lines"][0]["skip_reason"] == "existing_installment"
+    chosen = _chosen(client, card["id"])
+    assert [chosen[parcel["id"]] for parcel in parcels] == ["2026-10", "2026-11"]
+
+
+def test_manual_duplicate_moves_on_confirm_and_back_on_undo(client, card, transport):
+    manual = _at_hand(client, card["id"], transport["id"], "2026-09-04")
+    imported = _upload(client, card["id"], invoice_pdf(UBER, total="R$ 23,90"))
+    assert imported["lines"][0]["skip_reason"] == "duplicate"
+
+    _confirm(client, imported)
+
+    assert _chosen(client, card["id"])[manual["id"]] == "2026-10"
+    assert _totals(client, card["id"], "2026-09", "2026-10") == [0, 2_390]
+
+    # A fatura de novembro (vence em 12/11) põe nela uma compra de 08/10, que pela data seria de outubro.
+    later = row("08 de out. 2026", "UBER *TRIP", "R$ 15,00")
+    november = _upload(client, card["id"], invoice_pdf(later, total="R$ 15,00", due="12/11/2026"))
+    [from_november] = [line["transaction_id"] for line in _confirm(client, november)["lines"]]
+
+    assert client.delete(f"/api/invoice-imports/{imported['id']}").status_code == 204
+
+    chosen = _chosen(client, card["id"])
+    assert (chosen[manual["id"]], chosen[from_november]) == (None, "2026-11")
+    assert _totals(client, card["id"], "2026-09", "2026-10") == [2_390, 0]
+
+
+def test_duplicate_points_to_the_closest_manual_purchase(client, db, card, transport):
+    """A de 07/09 tem o menor id; a de 04/09 está mais perto da linha de 05/09. No empate, vale o menor id."""
+    later = _at_hand(client, card["id"], transport["id"], "2026-09-07")
+    closest = _at_hand(client, card["id"], transport["id"], "2026-09-04")
+    imported = _upload(client, card["id"], invoice_pdf(UBER, total="R$ 23,90"))
+    tie = row("01 de out. 2026", "UBER *TRIP", "R$ 23,90")  # 3 dias de 28/09 e de 04/10
+    first_of_tie = _at_hand(client, card["id"], transport["id"], "2026-09-28")
+    _at_hand(client, card["id"], transport["id"], "2026-10-04")
+    tied = _upload(client, card["id"], invoice_pdf(tie, total="R$ 23,90", due="12/11/2026"))
+
+    pointed = {
+        line.import_id: line.duplicate_of_id
+        for line in db.scalars(select(InvoiceLine).where(InvoiceLine.skip_reason == SkipReason.DUPLICATE))
+    }
+
+    assert pointed == {imported["id"]: closest["id"], tied["id"]: first_of_tie["id"]}
+    _confirm(client, imported)
+    chosen = _chosen(client, card["id"])
+    assert (chosen[closest["id"]], chosen[later["id"]]) == ("2026-10", None)
+
+
+def test_including_a_duplicate_after_confirm_brings_the_manual_back(client, card, transport):
+    manual = _at_hand(client, card["id"], transport["id"], "2026-09-04")
+    imported = _confirm(client, _upload(client, card["id"], invoice_pdf(UBER, total="R$ 23,90")))
+
+    included = client.post(f"/api/invoice-lines/{imported['lines'][0]['id']}/include")
+
+    assert included.status_code == 200, included.text
+    created = included.json()["lines"][0]["transaction_id"]
+    chosen = _chosen(client, card["id"])
+    assert (chosen[manual["id"]], chosen[created]) == (None, "2026-10")
+    assert _totals(client, card["id"], "2026-09", "2026-10") == [2_390, 2_390]
+
+
+def test_including_one_of_two_duplicates_keeps_the_choice(client, card, transport):
+    manual = _at_hand(client, card["id"], transport["id"], "2026-09-04")
+    imported = _confirm(client, _upload(client, card["id"], invoice_pdf(UBER, UBER, total="R$ 47,80")))
+    assert [line["skip_reason"] for line in imported["lines"]] == ["duplicate", "duplicate"]
+
+    client.post(f"/api/invoice-lines/{imported['lines'][0]['id']}/include")
+
+    assert _chosen(client, card["id"])[manual["id"]] == "2026-10"
+    assert _invoice(client, card["id"], "2026-10")["total_cents"] == 4_780
+
+
+def test_duplicate_moved_to_another_card_before_confirm_stays(client, card, transport):
+    """A compra à mão que mudou de cartão entre a leitura e a confirmação não é mais desta fatura."""
+    manual = _at_hand(client, card["id"], transport["id"], "2026-09-04")
+    imported = _upload(client, card["id"], invoice_pdf(UBER, total="R$ 23,90"))
+    other = create_card(client, name="Outro")
+    fields = ("description", "kind", "amount_cents", "date", "category_id", "payment_method", "notes")
+    body = {field: manual[field] for field in fields} | {"card_id": other["id"]}
+    assert client.put(f"/api/transactions/{manual['id']}", json=body).status_code == 200
+
+    _confirm(client, imported)
+
+    assert _chosen(client, other["id"])[manual["id"]] is None

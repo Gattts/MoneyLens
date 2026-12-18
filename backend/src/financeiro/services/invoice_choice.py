@@ -34,19 +34,36 @@ def choose_invoice(session: Session, transaction: Transaction, target: date | No
 
 
 def place_series(
-    session: Session, transaction: Transaction, month: date, cal: CardCalendar
+    session: Session,
+    transaction: Transaction,
+    month: date,
+    cal: CardCalendar,
+    *,
+    import_id: int | None = None,
 ) -> list[Transaction]:
     """A compra vai para a fatura `month` do calendário do cartão, e cada parcela seguinte uma fatura adiante.
 
-    Grava só o que difere da fatura da data de cada parcela.
+    Grava só o que difere da fatura da data de cada parcela. Sem `import_id`, a escolha é da pessoa (sem
+    marca). Com ele, a importação marca só o que mudou de valor: o que já estava assim continua de quem
+    escolheu.
     """
     first = transaction.installment_number or 1
     series = _series_from(session, transaction)
     for parcel in series:
-        target = add_months(month, (parcel.installment_number or 1) - first)
-        parcel.invoice_month = cal.choice_for(parcel.date, target)
-        parcel.invoice_import_id = None
+        chosen = cal.choice_for(parcel.date, add_months(month, (parcel.installment_number or 1) - first))
+        if import_id is None:
+            parcel.invoice_month, parcel.invoice_import_id = chosen, None
+        elif chosen != parcel.invoice_month:
+            parcel.invoice_month = chosen
+            parcel.invoice_import_id = import_id if chosen is not None else None
     return series
+
+
+def forget_series(session: Session, transaction: Transaction, *, import_id: int) -> None:
+    """As parcelas da série, desta em diante, que a importação `import_id` mudou voltam à fatura da data."""
+    for parcel in _series_from(session, transaction):
+        if parcel.invoice_import_id == import_id:
+            parcel.invoice_month = parcel.invoice_import_id = None
 
 
 def _series_from(session: Session, transaction: Transaction) -> list[Transaction]:

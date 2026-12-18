@@ -238,8 +238,11 @@ def _line(
             skip_reason=SkipReason.EXISTING_INSTALLMENT,
             transaction_id=existing or None,
         )
-    if is_possible_duplicate(session, card_id, line):
-        return InvoiceLine(**fields, status=LineStatus.SKIPPED, skip_reason=SkipReason.DUPLICATE)
+    duplicate = possible_duplicate(session, card_id, line)
+    if duplicate is not None:
+        return InvoiceLine(
+            **fields, status=LineStatus.SKIPPED, skip_reason=SkipReason.DUPLICATE, duplicate_of_id=duplicate
+        )
     rule = find_rule(key, rules, Kind.EXPENSE)  # compra no cartão é sempre despesa
     if rule is None:
         return InvoiceLine(**fields, status=LineStatus.PENDING)
@@ -259,17 +262,23 @@ def _existing_parcel(session: Session, card_id: int, line: ParsedLine, claimed: 
     return parcel.id
 
 
-def is_possible_duplicate(session: Session, card_id: int, line: ParsedLine) -> bool:
-    """Lançamento feito à mão no cartão com o mesmo valor e data próxima; os vindos de faturas não contam."""
+def possible_duplicate(session: Session, card_id: int, line: ParsedLine) -> int | None:
+    """A compra feita à mão no cartão que a linha parece repetir: mesmo valor e data próxima.
+
+    A de data mais perto e, no empate, a de menor id. Os lançamentos vindos de faturas não contam.
+    """
     imported = select(InvoiceLine.transaction_id).where(InvoiceLine.transaction_id.is_not(None))
     created_groups = select(InvoiceLine.created_installment_group).where(
         InvoiceLine.created_installment_group.is_not(None)
     )
-    query = select(Transaction.id).where(
+    query = select(Transaction.id, Transaction.date).where(
         Transaction.card_id == card_id,
         Transaction.amount_cents == line.amount_cents,
         Transaction.date.between(line.date - DATE_TOLERANCE, line.date + DATE_TOLERANCE),
         Transaction.id.not_in(imported),
         or_(Transaction.installment_group.is_(None), Transaction.installment_group.not_in(created_groups)),
     )
-    return session.scalar(query.limit(1)) is not None
+    candidates: list[tuple[int, date]] = [(row.id, row.date) for row in session.execute(query)]
+    if not candidates:
+        return None
+    return min(candidates, key=lambda candidate: (abs(candidate[1] - line.date), candidate[0]))[0]
