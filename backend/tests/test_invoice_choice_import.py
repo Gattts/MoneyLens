@@ -436,10 +436,12 @@ def test_including_both_duplicates_brings_the_manual_back(client, card, transpor
     assert _totals(client, card["id"], "2026-09", "2026-10") == [2_390, 4_780]
 
 
-def test_duplicate_line_of_another_import_does_not_hold_the_manual(client, card, transport):
+def test_duplicate_line_of_another_import_does_not_hold_the_manual(client, db, card, transport):
+    """A fatura de setembro (a da data do Uber, vizinha de outubro) também lê a linha e aponta o Uber."""
     manual, imported = _moved_by_import(client, card, transport)
-    other = _upload(client, card["id"], invoice_pdf(UBER, total="R$ 23,90", due="12/11/2026"))
-    assert other["lines"][0]["skip_reason"] == "duplicate"
+    other = _upload(client, card["id"], invoice_pdf(UBER, total="R$ 23,90", due="12/09/2026"))
+    line = db.get(InvoiceLine, other["lines"][0]["id"])
+    assert (line.skip_reason, line.duplicate_of_id) == (SkipReason.DUPLICATE, manual["id"])
 
     _include(client, imported["lines"][0]["id"])
 
