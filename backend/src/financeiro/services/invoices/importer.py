@@ -11,7 +11,7 @@ from financeiro.domain.banks import bank_name
 from financeiro.domain.enums import Kind, LineStatus, PaymentSource, SkipReason
 from financeiro.domain.invoices import ParsedInvoice, ParsedLine, credit_reasons
 from financeiro.domain.merchants import merchant_key
-from financeiro.domain.months import add_months
+from financeiro.domain.months import add_months, months_between
 from financeiro.domain.rules import RuleView, find_rule
 from financeiro.errors import invalid
 from financeiro.models import (
@@ -24,6 +24,7 @@ from financeiro.models import (
     Transaction,
 )
 from financeiro.services.card_payments import invoice_purchases, invoice_total, paid_by_month
+from financeiro.services.invoice_choice import MAX_MOVE
 from financeiro.services.invoice_dates import record_printed_dates
 from financeiro.services.invoices.installments import DATE_TOLERANCE, is_linked, series_parcels
 
@@ -88,12 +89,14 @@ def import_invoice(
         session.flush()
         rules, reasons = load_rules(session, card.user_id), credit_reasons(parsed.lines)
         claimed: set[int] = set()  # parcelas já ligadas a uma linha desta leitura
+        imported = card.calendar.printed_invoice_month(parsed.due_date)
         lines = [
             _line(
                 session,
                 invoice,
-                card.id,
+                card,
                 line,
+                imported=imported,
                 reason=reasons.get(line.position),
                 rules=rules,
                 claimed=claimed,
@@ -102,7 +105,6 @@ def import_invoice(
         ]
         session.add_all(lines)
         session.flush()
-        imported = card.calendar.printed_invoice_month(parsed.due_date)
         session.add_all(_payments_from_credits(session, card, imported, lines))
         record_printed_dates(
             card, invoice, imported, closing=parsed.closing_date, due=parsed.due_date, today=today
@@ -220,13 +222,21 @@ def _claim(
 def _line(
     session: Session,
     invoice: InvoiceImport,
-    card_id: int,
+    card: CreditCard,
     line: ParsedLine,
     *,
+    imported: date,
     reason: SkipReason | None,
     rules: list[RuleView],
     claimed: set[int],
 ) -> InvoiceLine:
+    """A linha lida, com a situação dela.
+
+    O possível duplicado só guarda a compra à mão (que a confirmação leva para a fatura `imported`) quando a
+    fatura da data dela é vizinha da importada: mais longe, a semelhança é por acaso (o Inter imprime nas
+    parcelas a data da compra original), e a compra fica onde está.
+    """
+    card_id = card.id
     key = merchant_key(line.description)[:TEXT_LIMIT]
     fields = {
         "import_id": invoice.id,
@@ -252,8 +262,13 @@ def _line(
         )
     duplicate = possible_duplicate(session, card_id, line)
     if duplicate is not None:
+        by_date = card.calendar.invoice_month_for(session.get_one(Transaction, duplicate).date)
+        near = abs(months_between(by_date, imported)) <= MAX_MOVE
         return InvoiceLine(
-            **fields, status=LineStatus.SKIPPED, skip_reason=SkipReason.DUPLICATE, duplicate_of_id=duplicate
+            **fields,
+            status=LineStatus.SKIPPED,
+            skip_reason=SkipReason.DUPLICATE,
+            duplicate_of_id=duplicate if near else None,
         )
     rule = find_rule(key, rules, Kind.EXPENSE)  # compra no cartão é sempre despesa
     if rule is None:

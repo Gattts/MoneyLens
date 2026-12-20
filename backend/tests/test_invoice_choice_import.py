@@ -275,3 +275,29 @@ def test_credit_read_with_a_duplicate_already_in_the_imported_invoice_pays_the_d
 
     assert imported["lines"][0]["skip_reason"] == "duplicate"
     assert _from_pdf(client, card["id"]) == [(2_000, "2026-09")]
+
+
+def test_inter_parcel_with_the_original_date_does_not_move_a_far_purchase(client, db, card, transport):
+    """O Inter imprime na parcela 8 de 10 a data da compra original (05/03): o café de 04/03 parece repeti-la.
+
+    A fatura da data do café (março) está longe da importada (outubro): a linha não guarda o café nem o move.
+    """
+    cafe = create_transaction(
+        client,
+        transport["id"],
+        description="Café",
+        amount_cents=1_000,
+        date="2026-03-04",
+        payment_method="credit_card",
+        card_id=card["id"],
+    )
+    parcel = row("05 de mar. 2026", "LOJA X (Parcela 08 de 10)", "R$ 10,00")
+    imported = _upload(client, card["id"], invoice_pdf(parcel, total="R$ 10,00"))
+
+    line = db.scalars(select(InvoiceLine).where(InvoiceLine.import_id == imported["id"])).one()
+    assert (line.skip_reason, line.duplicate_of_id) == (SkipReason.DUPLICATE, None)
+
+    _confirm(client, imported)
+
+    assert _chosen(client, card["id"])[cafe["id"]] is None
+    assert _totals(client, card["id"], "2026-03", "2026-10") == [1_000, 0]
