@@ -28,7 +28,7 @@ export function FormDialog({ open, onOpenChange, title, description, children }:
     <>
       <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
         <DialogContent
-          className="max-h-[90svh] overflow-y-auto sm:max-w-lg"
+          className="max-h-[90svh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg"
           onOpenAutoFocus={() => {
             edited.current = false
           }}
