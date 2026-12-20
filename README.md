@@ -250,9 +250,11 @@ Nubank) e clique em **Ler fatura**.
   3. se o crédito tem data até o vencimento da fatura anterior, se ela não tem compras no app ou se ainda tem algo
      a pagar (contando o que esta importação já registrou), ele vai para ela, como pagamento dela;
   4. senão, é uma antecipação e vai para a fatura importada.
-- **Confirmar:** cria os lançamentos. Numa compra parcelada, cria também as parcelas futuras; duas compras
-  parceladas iguais na mesma fatura criam cada uma a sua série. **Desfazer importação** apaga tudo o que a fatura
-  criou.
+- **Confirmar:** cria os lançamentos (numa compra parcelada, também as parcelas futuras; duas compras parceladas
+  iguais na mesma fatura criam cada uma a sua série) e põe na fatura importada as compras das linhas que você já
+  tinha lançado (possível duplicado e parcela já lançada). Sem nada novo para lançar, o botão se chama Confirmar
+  fatura. **Desfazer importação** apaga tudo o que a fatura criou e devolve à fatura da data as compras que ela
+  mudou.
 - **Limites:** até 5 MiB e 30 páginas por arquivo. A mesma fatura (mesmo cartão e vencimento) não entra duas vezes.
   O cartão que já recebeu faturas de um banco recusa a fatura de outro banco, para os pagamentos lidos nela não
   caírem no cartão errado.
@@ -398,16 +400,23 @@ Tetos e Previsão), quanto vai sobrar, avisos de vencimento e pagamentos lidos n
 
 - **Mover:** em Cartões → Ver faturas, cada compra tem "Mover", para a fatura anterior ou para a seguinte à da data. Na
   compra movida, a janela diz "A data é de outra fatura; o banco cobrou nesta." e oferece "Voltar para a fatura da
-  data".
+  data". A compra sai da fatura de origem e aparece na escolhida. Exemplo: compra de 10/12, um dia antes do
+  fechamento, que o banco cobrou na fatura de janeiro: abra a fatura de dezembro, toque Mover na compra e escolha Para
+  a fatura de janeiro.
 - **Parcelas:** mover uma parcela leva as seguintes junto, uma por fatura a partir da escolhida, porque o banco cobra
-  uma parcela por fatura. As anteriores não mudam. Voltar devolve cada uma das seguintes à fatura da própria data.
+  uma parcela por fatura. As anteriores não mudam. Voltar numa parcela devolve ela e as seguintes, cada uma à fatura
+  da própria data; as anteriores continuam onde estão.
 - **Importação da fatura em PDF:** o banco manda. Cada compra das linhas vai para a fatura importada: a lançada pela
   importação (com as parcelas seguintes), a parcela que já existia e a compra lançada à mão que a linha repete
-  ("possível duplicado"). Se você incluir depois um "possível duplicado", a compra à mão volta para a fatura da data.
+  ("possível duplicado"). Se você usar Importar mesmo assim num possível duplicado, a linha vira uma compra nova e a
+  sua compra à mão volta para a fatura da data: se as duas forem a mesma compra, ela passa a contar duas vezes. O
+  possível duplicado só muda de fatura quando a fatura da data da compra é vizinha da importada; mais longe (o Inter
+  imprime nas parcelas a data da compra original), ele fica onde está.
 - **Desfazer a importação** devolve para a fatura da data as compras que ela mudou. Uma escolha sua que a importação
   trocou não volta.
 - **Editar a compra:** mudar a data, a forma de pagamento ou o cartão devolve a compra à fatura da data, e o formulário
-  avisa. Descrição, categoria, valor, meta e observações não mexem na fatura.
+  avisa. Descrição, categoria, valor, meta e observações não mexem na fatura. Numa parcela, mudar a data devolve só
+  ela; as seguintes ficam onde estão. A parcela não troca de forma de pagamento nem de cartão.
 - **A data não muda:** a compra continua com a data dela, e Lançamentos a lista por essa data. Conferir datas também
   não mexe na compra movida: ela fica na fatura escolhida.
 

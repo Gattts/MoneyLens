@@ -227,6 +227,34 @@ describe('TransactionForm', () => {
     ).toBeInTheDocument()
   })
 
+  it('na parcela cobrada em outra fatura, o aviso diz que as parcelas seguintes ficam onde estão', () => {
+    const parcel = {
+      id: 6,
+      description: 'Geladeira',
+      kind: 'expense',
+      amount_cents: 10_000,
+      date: '2026-11-20',
+      category_id: 1,
+      bucket: 'needs',
+      payment_method: 'credit_card',
+      card_id: 7,
+      goal_id: null,
+      notes: '',
+      installment_group: 'g',
+      installment_number: 1,
+      installment_total: 3,
+      invoice_month: '2027-01',
+    } as Transaction
+    setup({ initial: parcel })
+    expect(
+      screen.getByText(
+        'Esta parcela está na fatura de janeiro de 2027, onde o banco cobrou. Mudar a data a devolve à fatura da ' +
+          'data; as parcelas seguintes ficam onde estão.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/forma de pagamento/)).not.toBeInTheDocument()
+  })
+
   it('sem fatura escolhida, não mostra o aviso da fatura', () => {
     const initial = {
       id: 5,

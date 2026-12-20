@@ -84,8 +84,11 @@ export function TransactionForm({
       <FormError message={errors.root?.server?.message} />
       {initial?.invoice_month && (
         <p className="rounded-md border p-3 text-sm text-muted-foreground">
-          Esta compra está na fatura de {formatMonthLabel(initial.invoice_month)}, onde o banco cobrou. Mudar a data, a
-          forma de pagamento ou o cartão a devolve à fatura da data.
+          {initial.installment_group
+            ? `Esta parcela está na fatura de ${formatMonthLabel(initial.invoice_month)}, onde o banco cobrou. Mudar a ` +
+              'data a devolve à fatura da data; as parcelas seguintes ficam onde estão.'
+            : `Esta compra está na fatura de ${formatMonthLabel(initial.invoice_month)}, onde o banco cobrou. Mudar a ` +
+              'data, a forma de pagamento ou o cartão a devolve à fatura da data.'}
         </p>
       )}
       <FieldGroup className="gap-4">
