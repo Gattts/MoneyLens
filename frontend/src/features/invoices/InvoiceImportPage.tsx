@@ -74,10 +74,11 @@ export function InvoiceImportPage() {
   const confirming = useSingleFlight()
 
   function confirm() {
+    const launches = invoice.data?.lines.some((line) => line.status === 'identified') ?? false
     void confirming.run(async () => {
       try {
         await api.invoices.confirm(id)
-        toast.success('Lançamentos criados.')
+        toast.success(launches ? 'Lançamentos criados.' : 'Fatura confirmada.')
         void refresh()
       } catch (failure) {
         toast.error(failure instanceof Error ? failure.message : 'Não foi possível confirmar.')

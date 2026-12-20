@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { createCard, INVOICE_PASSWORD, INVOICE_PDF, login, navigate, unique } from './helpers'
+import { createCard, expenseCategory, INVOICE_PASSWORD, INVOICE_PDF, login, navigate, unique } from './helpers'
 
 async function readInvoice(page: Page, cardName: string) {
   await navigate(page, 'Importar')
@@ -81,4 +81,55 @@ test('senha salva, mesma fatura de novo abre a existente e desfazer apaga os lan
   await page.getByRole('button', { name: 'Esquecer senha' }).click()
   await expect(page.getByText('Senha esquecida.')).toBeVisible()
   await expect(page.getByText('Senha da fatura salva')).toHaveCount(0)
+})
+
+test('fatura com todas as linhas já lançadas à mão: Confirmar fatura leva a compra para a fatura importada e desfazer a devolve', async ({
+  page,
+}) => {
+  await login(page)
+  const cardName = unique('Inter')
+  await createCard(page, cardName) // fecha dia 5: a fatura que vence em 12/10 vai de 05/09 a 04/10
+  const cards: Array<{ id: number; name: string }> = await (await page.request.get('/api/cards')).json()
+  const cardId = cards.find((item) => item.name === cardName)?.id
+  const category = await expenseCategory(page)
+  for (const [description, amount, date] of [
+    ['Uber à mão', 2_390, '2026-09-04'], // pela data, da fatura de setembro
+    ['Loja à mão', 5_000, '2026-09-06'], // já é da fatura de outubro
+  ] as const) {
+    const created = await page.request.post('/api/transactions', {
+      data: {
+        description,
+        kind: 'expense',
+        amount_cents: amount,
+        date,
+        category_id: category,
+        payment_method: 'credit_card',
+        card_id: cardId,
+      },
+    })
+    expect(created.ok()).toBe(true)
+  }
+  const totals = async () =>
+    Promise.all(
+      ['2026-09', '2026-10'].map(
+        async (month) =>
+          (await (await page.request.get(`/api/cards/${cardId}/invoice?month=${month}`)).json()).total_cents as number,
+      ),
+    )
+
+  await readInvoice(page, cardName)
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Senha da fatura').fill(INVOICE_PASSWORD)
+  await dialog.getByRole('button', { name: 'Abrir fatura' }).click()
+  await expect(page.getByText('Identificados (0)')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Confirmar fatura' }).click()
+  await expect(page.getByText('Fatura confirmada.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Desfazer importação' })).toBeVisible()
+  expect(await totals()).toEqual([0, 7_390])
+
+  await page.getByRole('button', { name: 'Desfazer importação' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Desfazer' }).click()
+  await expect(page.getByText('Importação desfeita.')).toBeVisible()
+  expect(await totals()).toEqual([2_390, 5_000])
 })

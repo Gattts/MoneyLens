@@ -10,7 +10,7 @@ import type { Card } from '@/lib/types'
 import { ImportActions } from './ImportActions'
 import { SkippedSection } from './SkippedSection'
 import { StandbySection } from './StandbySection'
-import { category, detail, line } from './test-data'
+import { category, detail, line, statement } from './test-data'
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/api')>()
@@ -246,6 +246,28 @@ describe('ImportActions', () => {
     )
     expect(screen.getByRole('button', { name: 'Confirmar 1' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Descartar leitura' })).toBeInTheDocument()
+  })
+
+  it('na fatura do cartão sem linha identificada, mostra Confirmar fatura e confirma', async () => {
+    const onConfirm = vi.fn()
+    const lines = [
+      line({ id: 1, status: 'skipped', skip_reason: 'duplicate' }),
+      line({ id: 2, status: 'skipped', skip_reason: 'existing_installment' }),
+    ]
+    render(<ImportActions invoice={detail({ lines })} busy={false} onConfirm={onConfirm} onDelete={vi.fn()} />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Confirmar fatura' }))
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('no extrato sem linha identificada, não mostra Confirmar', () => {
+    const skipped = statement({ lines: [line({ status: 'skipped', skip_reason: 'already_imported' })] })
+    render(<ImportActions invoice={skipped} busy={false} onConfirm={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: /Confirmar/ })).not.toBeInTheDocument()
+  })
+
+  it('enquanto confirma, Descartar leitura fica travado', () => {
+    render(<ImportActions invoice={detail({ lines: identified })} busy onConfirm={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Descartar leitura' })).toBeDisabled()
   })
 
   it('depois de confirmar só mostra Desfazer importação', () => {
