@@ -28,16 +28,16 @@ test('mover a compra para a fatura seguinte e voltar para a da data', async ({ p
     await page.request.post('/api/cards', { data: { name, limit_cents: 300_000, closing_day: 1, due_day: 31 } })
   ).json()
   const open: string = card.current_invoice.month
+  const invoice = await (await page.request.get(`/api/cards/${card.id}/invoice?month=${open}`)).json()
   const categories: Array<{ id: number; kind: string }> = await (await page.request.get('/api/categories')).json()
   const expense = categories.find((category) => category.kind === 'expense')
-  const today = new Date()
   const description = unique('Compra atrasada')
   const purchase = await page.request.post('/api/transactions', {
     data: {
       description,
       kind: 'expense',
       amount_cents: 12_345,
-      date: `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`,
+      date: invoice.period_start, // a data vem do servidor, não do relógio de quem roda o teste
       category_id: expense?.id,
       payment_method: 'credit_card',
       card_id: card.id,

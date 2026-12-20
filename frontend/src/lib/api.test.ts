@@ -32,6 +32,18 @@ describe('api', () => {
     expect(init.headers).not.toHaveProperty('Content-Type')
   })
 
+  it.each([
+    ['2026-11', { invoice_month: '2026-11' }],
+    [null, { invoice_month: null }],
+  ])('manda PUT com invoice_month (%s)', async (month, body) => {
+    fetchMock.mockReturnValue(respond(200, []))
+    await api.transactions.chooseInvoice(41, month)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/transactions/41/invoice')
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(init.body)).toEqual(body)
+  })
+
   it('esquecer a senha da fatura chama a rota do cartão', async () => {
     fetchMock.mockReturnValue(respond(204))
     await api.cards.forgetInvoicePassword(4)

@@ -230,4 +230,100 @@ describe('InvoiceDialog, fatura da compra', () => {
       ),
     )
   })
+
+  // Banca 15 (testador): depois de mover, as opções vizinhas e as travas enquanto o pedido corre.
+  const NEXT = 'Para a fatura de novembro de 2026'
+  const PREVIOUS = 'Para a fatura de setembro de 2026'
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void
+    const promise = new Promise<T>((done) => {
+      resolve = done
+    })
+    return { promise, resolve }
+  }
+
+  it('depois de mover, fecha as opções e busca a fatura de novo', async () => {
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ transactions: [PURCHASE] }))
+    vi.mocked(api.transactions.chooseInvoice).mockResolvedValue([{ ...PURCHASE, invoice_month: '2026-11' }])
+    const user = renderDialog()
+    await user.click(await screen.findByRole('button', { name: 'Mover Mercado' }))
+    await user.click(screen.getByRole('button', { name: NEXT }))
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalled())
+    expect(screen.queryByRole('button', { name: NEXT })).not.toBeInTheDocument()
+    await vi.waitFor(() => expect(api.cards.invoice).toHaveBeenCalledTimes(2))
+  })
+
+  it('as opções são vizinhas da fatura, não do mês de pagamento', async () => {
+    // no cartão que vence no mês seguinte, o mês de pagamento não é o da fatura
+    const purchase = { ...PURCHASE, payment_month: '2026-11' }
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ due_date: '2026-11-05', transactions: [purchase] }))
+    const user = renderDialog()
+    await user.click(await screen.findByRole('button', { name: 'Mover Mercado' }))
+    expect(screen.getByRole('button', { name: PREVIOUS })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: NEXT })).toBeInTheDocument()
+  })
+
+  it('as opções seguem a fatura mostrada enquanto a próxima carrega', async () => {
+    const pending = deferred<Invoice>()
+    vi.mocked(api.cards.invoice)
+      .mockResolvedValueOnce(invoice({ transactions: [PURCHASE] }))
+      .mockReturnValueOnce(pending.promise)
+    const user = renderDialog()
+    await screen.findByRole('button', { name: 'Mover Mercado' })
+    await user.click(screen.getByRole('button', { name: 'Próxima fatura' }))
+    await user.click(screen.getByRole('button', { name: 'Mover Mercado' }))
+    expect(screen.getByRole('button', { name: PREVIOUS })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: NEXT })).toBeInTheDocument()
+  })
+
+  it('as opções travam enquanto o pedido corre', async () => {
+    const pending = deferred<Transaction[]>()
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ transactions: [PURCHASE] }))
+    vi.mocked(api.transactions.chooseInvoice).mockReturnValue(pending.promise)
+    const user = renderDialog()
+    await user.click(await screen.findByRole('button', { name: 'Mover Mercado' }))
+    await user.click(screen.getByRole('button', { name: NEXT }))
+    expect(screen.getByRole('button', { name: PREVIOUS })).toBeDisabled()
+    expect(screen.getByRole('button', { name: NEXT })).toBeDisabled()
+    pending.resolve([{ ...PURCHASE, invoice_month: '2026-11' }])
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalled())
+  })
+
+  it('Voltar trava enquanto o pedido corre', async () => {
+    const moved = { ...PURCHASE, date: '2026-09-05', invoice_month: '2026-10' }
+    const pending = deferred<Transaction[]>()
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ transactions: [moved] }))
+    vi.mocked(api.transactions.chooseInvoice).mockReturnValue(pending.promise)
+    const user = renderDialog()
+    const back = await screen.findByRole('button', { name: 'Voltar Mercado para a fatura da data' })
+    await user.click(back)
+    expect(back).toBeDisabled()
+    pending.resolve([{ ...moved, invoice_month: null }])
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalled())
+  })
+
+  it('Mover abre e fecha as opções e diz se estão abertas', async () => {
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ transactions: [PURCHASE] }))
+    const user = renderDialog()
+    const move = await screen.findByRole('button', { name: 'Mover Mercado' })
+    expect(move).toHaveAttribute('aria-expanded', 'false')
+    await user.click(move)
+    expect(move).toHaveAttribute('aria-expanded', 'true')
+    await user.click(move)
+    expect(move).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: NEXT })).not.toBeInTheDocument()
+  })
+
+  it('na última parcela, não fala de parcelas seguintes', async () => {
+    const last = { ...PURCHASE, installment_group: 'g', installment_number: 2, installment_total: 2 }
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ transactions: [last] }))
+    vi.mocked(api.transactions.chooseInvoice).mockResolvedValue([{ ...last, invoice_month: '2026-11' }])
+    const user = renderDialog()
+    await user.click(await screen.findByRole('button', { name: 'Mover Mercado' }))
+    await user.click(screen.getByRole('button', { name: NEXT }))
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Compra movida para a fatura de novembro de 2026.'),
+    )
+  })
 })

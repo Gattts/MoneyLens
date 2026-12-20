@@ -5,17 +5,30 @@ Hoje é 27/10/2026 (veja `conftest.TODAY`). O cartão do `card_with_purchases` f
 
 from datetime import date
 
+import pytest
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from financeiro.domain.enums import LimitAlertKind
 from financeiro.forecast.history import load_history
-from financeiro.models import CreditCard, Transaction
+from financeiro.models import CreditCard, LimitAlert, Transaction
 from financeiro.services.card_payments import payable_invoices
 from financeiro.services.invoice_choice import ONLY_CARD, TOO_FAR
 from financeiro.services.leftover.items import invoice_items
 from financeiro.services.limits import month_spent
 from financeiro.services.notices.reminders import invoice_reminders
-from tests.factories import create_card, create_category, create_transaction, create_transactions
+from tests.factories import (
+    create_card,
+    create_category,
+    create_goal,
+    create_limit,
+    create_transaction,
+    create_transactions,
+)
 from tests.invoice_samples import invoice_pdf, row, upload
 
 SEPTEMBER, OCTOBER, NOVEMBER, DECEMBER = (date(2026, month, 1) for month in (9, 10, 11, 12))
+FIELDS = ("description", "kind", "amount_cents", "date", "category_id", "payment_method", "card_id", "notes")
 
 
 def _choose(db, transaction_id: int, month: date | None) -> None:
@@ -360,3 +373,121 @@ def test_manual_move_takes_over_an_imported_choice(client, db, card_with_purchas
 
     db.refresh(stored)
     assert (stored.invoice_month, stored.invoice_import_id) == (NOVEMBER, None)
+
+
+# Banca 15 (testador): limite, Painel e tetos com a compra movida; o que a edição e o modelo guardam.
+
+
+def test_purchase_moved_out_of_a_closed_invoice_uses_the_limit_once(client):
+    """Fecha 25, vence 5, criado hoje (27/10): a de outubro fechou em 25/10, vence em 05/11 e ocupa limite."""
+    card = create_card(client, name="Fecha 25", closing_day=25, due_day=5)
+    category = create_category(client)
+    purchase = create_transaction(
+        client,
+        category["id"],
+        amount_cents=10_000,
+        date="2026-10-20",
+        payment_method="credit_card",
+        card_id=card["id"],
+    )
+    assert _used(client, card["id"]) == 10_000
+
+    assert _move(client, purchase["id"], "2026-11").status_code == 200
+
+    assert _used(client, card["id"]) == 10_000
+
+
+def test_advance_on_the_open_invoice_counts_the_moved_purchase(client, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    assert _move(client, _purchase_on(client, card_id, "2026-10-05")["id"], "2026-11").status_code == 200
+    payment = {"invoice_month": "2026-11", "paid_on": "2026-10-27", "amount_cents": 40_000}
+    assert client.post(f"/api/cards/{card_id}/payments", json=payment).status_code == 201
+
+    # novembro 400 (com a movida) + dezembro 100 + janeiro 100 − 400 antecipados
+    assert _used(client, card_id) == 20_000
+
+
+def test_partly_paid_invoice_with_the_moved_purchase_splits_the_month(client, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    assert _move(client, _purchase_on(client, card_id, "2026-10-05")["id"], "2026-11").status_code == 200
+    payment = {"invoice_month": "2026-11", "paid_on": "2026-10-27", "amount_cents": 30_000}
+    assert client.post(f"/api/cards/{card_id}/payments", json=payment).status_code == 201
+
+    needs = client.get("/api/summary/month", params={"month": "2026-11"}).json()["needs"]
+
+    assert (needs["realized_cents"], needs["pending_cents"], needs["total_cents"]) == (30_000, 10_000, 40_000)
+
+
+def test_move_records_the_limit_alert(client, db, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    purchase = _purchase_on(client, card_id, "2026-10-05")
+    create_limit(client, purchase["category_id"], amount_cents=40_000)  # novembro: 300 de 400
+
+    assert _move(client, purchase["id"], "2026-11").status_code == 200
+
+    kinds = db.scalars(select(LimitAlert.kind).where(LimitAlert.month == NOVEMBER)).all()
+    assert LimitAlertKind.REACHED_100 in kinds
+
+
+def test_editing_the_category_keeps_the_choice(client, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    purchase = _purchase_on(client, card_id, "2026-10-05")
+    assert _move(client, purchase["id"], "2026-11").status_code == 200
+    other = create_category(client, name="Farmácia")
+    body = {field: purchase[field] for field in FIELDS} | {"category_id": other["id"]}
+
+    edited = client.put(f"/api/transactions/{purchase['id']}", json=body)
+
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["invoice_month"] == "2026-11"
+
+
+def test_editing_the_goal_keeps_the_choice(client, card):
+    savings = create_category(client, name="Investimento", default_bucket="savings")
+    first, second = create_goal(client), create_goal(client, name="Viagem")
+    purchase = create_transaction(
+        client,
+        savings["id"],
+        amount_cents=5_000,
+        date="2026-10-05",
+        payment_method="credit_card",
+        card_id=card["id"],
+        bucket="savings",
+        goal_id=first["id"],
+    )
+    assert _move(client, purchase["id"], "2026-11").status_code == 200
+    body = {field: purchase[field] for field in FIELDS} | {"bucket": "savings", "goal_id": second["id"]}
+
+    edited = client.put(f"/api/transactions/{purchase['id']}", json=body)
+
+    assert edited.status_code == 200, edited.text
+    assert (edited.json()["goal_id"], edited.json()["invoice_month"]) == (second["id"], "2026-11")
+
+
+def test_model_refuses_invoice_month_off_card(client, db):
+    """O banco dos testes nasce dos modelos: o CHECK do modelo recusa a fatura escolhida fora do cartão."""
+    category = create_category(client)
+    pix = create_transaction(client, category["id"], amount_cents=1_000, date="2026-10-05")
+    db.get(Transaction, pix["id"]).invoice_month = NOVEMBER
+    with pytest.raises(IntegrityError):
+        db.commit()
+    db.rollback()
+
+
+def test_move_without_the_field_is_refused(client, card_with_purchases):
+    purchase = _purchase_on(client, card_with_purchases["id"], "2026-10-05")
+    assert _move(client, purchase["id"], "2026-11").status_code == 200
+
+    response = client.put(f"/api/transactions/{purchase['id']}/invoice", json={})
+
+    assert response.status_code == 422
+    assert _purchase_on(client, card_with_purchases["id"], "2026-10-05")["invoice_month"] == "2026-11"
+
+
+def test_move_two_invoices_from_the_date_after_a_move_is_refused(client, card_with_purchases):
+    """A distância é medida da fatura da data, mesmo depois de mover."""
+    purchase = _purchase_on(client, card_with_purchases["id"], "2026-10-05")
+    assert _move(client, purchase["id"], "2026-11").status_code == 200
+
+    assert _move(client, purchase["id"], "2026-12").status_code == 422
+    assert _purchase_on(client, card_with_purchases["id"], "2026-10-05")["invoice_month"] == "2026-11"
