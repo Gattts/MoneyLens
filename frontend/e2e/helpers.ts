@@ -11,16 +11,27 @@ export async function login(page: Page) {
   await page.getByLabel('Usuário').fill(USERNAME)
   await page.getByLabel('Senha').fill(PASSWORD)
   await page.getByRole('button', { name: 'Entrar' }).click()
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
 }
 
-/** Clica num item do menu principal (outros links da página podem ter nomes parecidos). */
+/**
+ * Clica num item da barra flutuante (outros links da página podem ter nomes parecidos). O que não está à vista na
+ * barra (no celular, Metas também) fica no Mais.
+ */
 export async function navigate(page: Page, label: string) {
-  const link = page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: label, exact: true })
+  const dock = page.getByRole('navigation', { name: 'Principal' })
+  // Um diálogo ou menu ainda fechando deixa o resto da tela escondido do leitor de tela (e dos getByRole): espera a
+  // barra voltar antes de decidir se o link está nela ou no Mais.
+  await expect(dock).toBeVisible()
+  let link = dock.getByRole('link', { name: label, exact: true })
+  if (!(await link.isVisible())) {
+    await dock.getByRole('button', { name: 'Mais' }).click()
+    link = page.getByRole('dialog', { name: 'Tudo no MoneyLens' }).getByRole('link', { name: label, exact: true })
+  }
   const target = new URL((await link.getAttribute('href')) ?? '/', 'http://app').pathname
   await link.click()
   // Espera a troca de rota terminar: sem isso, um botão de mesmo nome na página anterior (ex.: "Novo lançamento"
-  // no Painel) ainda pode receber o próximo clique. A URL muda na hora, mas a página antiga fica na tela até o
+  // no Início) ainda pode receber o próximo clique. A URL muda na hora, mas a página antiga fica na tela até o
   // código da nova chegar (as páginas carregam sob demanda); o <main> diz qual rota está de fato aparecendo.
   await expect.poll(() => new URL(page.url()).pathname).toBe(target)
   await expect(page.locator('main')).toHaveAttribute('data-route', target)
@@ -81,8 +92,14 @@ export async function expenseCategory(page: Page): Promise<number> {
 }
 
 export async function openBell(page: Page) {
-  await page.locator('aside').getByRole('button', { name: 'Avisos' }).click()
+  await page.getByRole('banner').getByRole('button', { name: 'Avisos' }).click()
   return page.getByRole('dialog')
+}
+
+/** Sai pelo menu da conta, no avatar da barra do topo. */
+export async function logout(page: Page) {
+  await page.getByRole('button', { name: 'Menu da conta' }).click()
+  await page.getByRole('menuitem', { name: 'Sair' }).click()
 }
 
 /** Entra como uma pessoa nova, convidada agora pelo admin: o saldo e os avisos dela não mexem nos dos outros testes. */
@@ -98,6 +115,6 @@ export async function loginAsNewUser(page: Page): Promise<string> {
   })
   expect(activated.ok()).toBe(true)
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
   return username
 }

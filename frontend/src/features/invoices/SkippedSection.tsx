@@ -33,7 +33,7 @@ function reasonText(line: InvoiceLine): string | null {
       ? `Parece o pagamento da fatura ${suggestion.card_name} (venc. ${formatDayMonth(suggestion.due_date)})`
       : 'Pagamento de fatura: escolha o cartão e a fatura'
   }
-  if (line.duplicate_of) return `Parece a fixa ${line.duplicate_of}: confirme a fixa no Painel.`
+  if (line.duplicate_of) return `Parece a fixa ${line.duplicate_of}: confirme a fixa no Início.`
   return line.skip_reason && SKIP_REASON_LABELS[line.skip_reason]
 }
 

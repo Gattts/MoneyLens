@@ -15,7 +15,7 @@ async function created<T>(page: Page, url: string, data: object): Promise<T> {
 const section = (page: Page, title: string) =>
   page.locator('[data-slot="card"]').filter({ has: page.getByText(title, { exact: true }) })
 
-test('compra no cartão conta no mês em que a fatura vence: Painel, "Para pagar depois" e Tetos', async ({ page }) => {
+test('compra no cartão conta no mês em que a fatura vence: Início, "Para pagar depois" e Tetos', async ({ page }) => {
   await login(page)
   const today = new Date()
   const day = today.getDate()
@@ -54,7 +54,7 @@ test('compra no cartão conta no mês em que a fatura vence: Painel, "Para pagar
   await expect(later).toContainText(new RegExp(`95,00 · entra em ${shortMonth(paidIn).replace('/', '\\/')}`))
   await expect(section(page, 'Para onde foi o dinheiro').getByText(categoryName)).toHaveCount(0)
 
-  // Mês em que a fatura vence: entra no Painel e no teto.
+  // Mês em que a fatura vence: entra no Início e no teto.
   await page.goto(`/?mes=${paidIn}`)
   await expect(section(page, 'Para onde foi o dinheiro').getByText(categoryName)).toBeVisible()
   await page.goto(`/tetos?mes=${paidIn}`)

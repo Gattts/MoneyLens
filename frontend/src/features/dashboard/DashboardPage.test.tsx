@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { MonthPill } from '@/components/layout/MonthPill'
 import { api, ApiError } from '@/lib/api'
 import type { Card, Invoice, MonthSummary, Transaction } from '@/lib/types'
 
@@ -110,6 +111,8 @@ function renderAt(path: string) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[path]}>
+        {/* A pílula do mês mora na barra do topo; aqui ela troca o ?mes= como no app. */}
+        <MonthPill />
         <DashboardPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -127,6 +130,12 @@ describe('DashboardPage, card de cartões', () => {
     vi.mocked(api.cards.list).mockReset().mockResolvedValue([CARD])
     vi.mocked(api.cards.invoice).mockReset().mockResolvedValue(AUGUST_DUE)
     vi.mocked(api.invoices.list).mockReset().mockResolvedValue({ imports: [], standby_count: 0, standby_cents: 0 })
+  })
+
+  it('a página se chama Início e não tem seletor de mês próprio (ele mora na barra do topo)', async () => {
+    renderAt('/?mes=2026-08')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(screen.getAllByRole('group', { name: 'Escolher mês' })).toHaveLength(1)
   })
 
   it('mostra a fatura que vence no mês filtrado', async () => {

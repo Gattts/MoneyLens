@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { PASSWORD, USERNAME, createTransaction, login, monthParam, navigate, unique } from './helpers'
+import { PASSWORD, USERNAME, createTransaction, login, logout, monthParam, navigate, unique } from './helpers'
 
 test('login: senha errada mostra o motivo e a certa abre o painel', async ({ page }) => {
   await page.goto('/')
@@ -10,7 +10,7 @@ test('login: senha errada mostra o motivo e a certa abre o painel', async ({ pag
   await expect(page.getByRole('alert')).toHaveText('Usuário ou senha incorretos.')
   await page.getByLabel('Senha').fill(PASSWORD)
   await page.getByRole('button', { name: 'Entrar' }).click()
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
 })
 
 test('compra parcelada no cartão aparece na lista, na fatura e no limite', async ({ page }) => {
@@ -91,7 +91,7 @@ test('fixa aparece prevista no painel e é confirmada uma única vez', async ({ 
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByText('Fixa criada.')).toBeVisible()
 
-  await navigate(page, 'Painel')
+  await navigate(page, 'Início')
   const confirmRequests: string[] = []
   page.on('request', (request) => request.url().includes('/confirm') && confirmRequests.push(request.url()))
   const confirm = page.getByRole('button', { name: `Confirmar ${description}` })
@@ -113,12 +113,12 @@ test('voltar no navegador mantém o mês escolhido', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/lancamentos\\?mes=${previous}`))
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`/\\?mes=${previous}`))
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
 })
 
 test('sessão expirada leva ao login com aviso', async ({ page, context }) => {
   await login(page)
-  // O Painel ainda busca alertas, tetos e previsão depois do título aparecer; sem esperar, uma dessas respostas
+  // O Início ainda busca alertas, tetos e previsão depois do título aparecer; sem esperar, uma dessas respostas
   // pode chegar já sem sessão e levar ao login antes do clique abaixo.
   await page.waitForLoadState('networkidle')
   await context.clearCookies()
@@ -222,7 +222,7 @@ test('meta: criar, aportar e ver o progresso', async ({ page }) => {
 
 test('sair volta para a tela de login na hora, e recarregar não reabre o app', async ({ page }) => {
   await login(page)
-  await page.getByRole('button', { name: 'Sair' }).click()
+  await logout(page)
   await expect(page.getByLabel('Usuário')).toBeVisible()
   await page.reload()
   await expect(page.getByLabel('Usuário')).toBeVisible()

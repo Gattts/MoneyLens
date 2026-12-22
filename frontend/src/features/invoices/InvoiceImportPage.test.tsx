@@ -140,7 +140,7 @@ describe('SkippedSection no extrato', () => {
     renderWithQueries(<SkippedSection lines={lines} onChanged={vi.fn()} />)
     await user.click(screen.getByText('Fora da importação (3)'))
     expect(screen.getByText('Já importada em outro extrato')).toBeInTheDocument()
-    expect(screen.getByText('Parece a fixa Salário: confirme a fixa no Painel.')).toBeInTheDocument()
+    expect(screen.getByText('Parece a fixa Salário: confirme a fixa no Início.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Voltar para o standby' }))
     expect(include).toHaveBeenCalledWith(7)
     expect(screen.getAllByRole('button', { name: 'Importar mesmo assim' })).toHaveLength(2)

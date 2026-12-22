@@ -3,7 +3,7 @@ import { PlusIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-import { MonthPicker, PageHeader } from '@/components/page'
+import { PageHeader } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { ConfirmDialog, type ConfirmAction } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
@@ -32,7 +32,7 @@ function describeForDeletion(transaction: Transaction) {
 }
 
 export function TransactionsPage() {
-  const [month, setMonth] = useMonthParam()
+  const [month] = useMonthParam()
   const [filters, setFilters] = useState<FilterValues>({ search: '', kind: '', categoryId: '' })
   const query = useDebouncedValue(filters.search.trim())
   const transactions = useTransactions({
@@ -84,12 +84,9 @@ export function TransactionsPage() {
         title="Lançamentos"
         description="Tudo o que entrou e saiu no mês."
         actions={
-          <>
-            <MonthPicker month={month} onChange={setMonth} />
-            <Button onClick={() => openDialog()}>
-              <PlusIcon /> Novo lançamento
-            </Button>
-          </>
+          <Button onClick={() => openDialog()}>
+            <PlusIcon /> Novo lançamento
+          </Button>
         }
       />
 

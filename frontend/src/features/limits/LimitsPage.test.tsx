@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { MonthPill } from '@/components/layout/MonthPill'
 import { api } from '@/lib/api'
 import { addMonths, currentMonth } from '@/lib/dates'
 
@@ -37,6 +38,8 @@ function renderPage() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
+        {/* A pílula do mês mora na barra do topo; aqui ela troca o ?mes= como no app. */}
+        <MonthPill />
         <LimitsPage />
       </MemoryRouter>
     </QueryClientProvider>,

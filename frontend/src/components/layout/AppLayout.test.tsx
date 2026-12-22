@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -39,16 +40,82 @@ function renderLayout(isAdmin: boolean, path = '/') {
   )
 }
 
+async function openMore() {
+  await userEvent.click(screen.getByRole('button', { name: 'Mais' }))
+  return screen.getByRole('dialog', { name: 'Tudo no MoneyLens' })
+}
+
 describe('AppLayout', () => {
-  it('o menu só mostra Usuários para administradores', () => {
+  it('a barra tem Início, Lançamentos, Cartões, Metas e Mais', () => {
     renderLayout(false)
-    expect(screen.queryByRole('link', { name: 'Usuários' })).not.toBeInTheDocument()
+    const dock = screen.getByRole('navigation', { name: 'Principal' })
+    for (const name of ['Início', 'Lançamentos', 'Cartões', 'Metas'])
+      expect(within(dock).getByRole('link', { name })).toBeInTheDocument()
+    expect(within(dock).getByRole('button', { name: 'Mais' })).toBeInTheDocument()
   })
 
-  it('o sino dos avisos fica no menu lateral e no cabeçalho do celular', () => {
+  it('o Mais lista o resto, e Usuários só aparece para administrador', async () => {
     renderLayout(false)
-    expect(screen.getAllByRole('button', { name: 'Avisos' })).toHaveLength(2)
-    expect(screen.getAllByRole('link', { name: 'Tetos' }).length).toBeGreaterThan(0)
+    const sheet = await openMore()
+    for (const name of ['Fixas', 'Importar', 'Tetos', 'Categorias', 'Previsão', 'Balanço anual', 'Configurações'])
+      expect(within(sheet).getByRole('link', { name })).toBeInTheDocument()
+    expect(within(sheet).queryByRole('link', { name: 'Usuários' })).not.toBeInTheDocument()
+  })
+
+  it('administrador vê Usuários no Mais', async () => {
+    renderLayout(true)
+    const sheet = await openMore()
+    expect(within(sheet).getByRole('link', { name: 'Usuários' })).toHaveAttribute('href', '/usuarios')
+  })
+
+  it('com o Mais aberto, a barra fica fora do alcance', async () => {
+    renderLayout(false)
+    await openMore()
+    expect(screen.queryByRole('navigation', { name: 'Principal' })).not.toBeInTheDocument()
+  })
+
+  it('escolher um item do Mais fecha a folha', async () => {
+    renderLayout(false, '/')
+    const sheet = await openMore()
+    await userEvent.click(within(sheet).getByRole('link', { name: 'Fixas' }))
+    expect(screen.queryByRole('dialog', { name: 'Tudo no MoneyLens' })).not.toBeInTheDocument()
+    expect(screen.getByRole('main')).toHaveAttribute('data-route', '/fixas')
+  })
+
+  it('o Mais fica ativo numa página que mora nele, inclusive numa subpágina', () => {
+    renderLayout(false, '/faturas/7')
+    const more = within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('button', { name: 'Mais' })
+    expect(more).toHaveAttribute('data-active', 'true')
+  })
+
+  it.each([
+    ['/', true],
+    ['/lancamentos', true],
+    ['/tetos', true],
+    ['/fixas', false],
+    ['/anual', false],
+  ])('pílula do mês em %s: %s', (path, shown) => {
+    renderLayout(false, path)
+    const pill = screen.queryByRole('group', { name: 'Escolher mês' })
+    if (shown) expect(pill).toBeInTheDocument()
+    else expect(pill).not.toBeInTheDocument()
+  })
+
+  it('o mês acompanha só as páginas com mês', async () => {
+    renderLayout(false, '/lancamentos?mes=2026-10')
+    const dock = screen.getByRole('navigation', { name: 'Principal' })
+    expect(within(dock).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/?mes=2026-10')
+    expect(within(dock).getByRole('link', { name: 'Cartões' })).toHaveAttribute('href', '/cartoes')
+    const sheet = await openMore()
+    expect(within(sheet).getByRole('link', { name: 'Tetos' })).toHaveAttribute('href', '/tetos?mes=2026-10')
+    expect(within(sheet).getByRole('link', { name: 'Fixas' })).toHaveAttribute('href', '/fixas')
+  })
+
+  it('a barra do topo tem o olho, o sino, o claro/escuro e o menu da conta', () => {
+    renderLayout(false)
+    const top = screen.getByRole('banner')
+    for (const name of ['Ocultar valores', 'Avisos', 'Usar tema escuro', 'Menu da conta'])
+      expect(within(top).getByRole('button', { name })).toBeInTheDocument()
   })
 
   it('o conteúdo informa a rota que está na tela (os testes de ponta a ponta esperam por ela)', () => {
@@ -60,10 +127,5 @@ describe('AppLayout', () => {
     renderLayout(false)
     expect(screen.getAllByText('MoneyLens').length).toBeGreaterThan(0)
     expect(screen.queryByText('Financeiro')).not.toBeInTheDocument()
-  })
-
-  it('administrador vê Usuários no menu', () => {
-    renderLayout(true)
-    expect(screen.getAllByRole('link', { name: 'Usuários' }).length).toBeGreaterThan(0)
   })
 })

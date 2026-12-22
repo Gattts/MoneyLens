@@ -4,3 +4,5 @@ src/components/ui
 playwright-report
 test-results
 .wrangler
+tour-output
+tour-results

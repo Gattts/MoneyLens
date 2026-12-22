@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { KeyRoundIcon } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 import { z } from 'zod'
 
+import { LensMark } from '@/components/brand'
 import { FieldRow, FormError, SubmitButton } from '@/components/form'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -47,9 +47,7 @@ export function FirstAccessPage({ onActivate }: { onActivate: (body: ActivateInp
     <main className="flex min-h-svh items-center justify-center bg-muted/40 p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <div className="mb-2 flex size-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <KeyRoundIcon className="size-5" aria-hidden />
-          </div>
+          <LensMark className="mb-2 size-10 text-brand" />
           <CardTitle className="text-xl">Primeiro acesso</CardTitle>
           <CardDescription>Use o usuário e o código de convite que você recebeu e escolha a sua senha.</CardDescription>
         </CardHeader>

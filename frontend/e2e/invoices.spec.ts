@@ -45,8 +45,8 @@ test('importar fatura com senha: pede a senha, identifica, resolve o standby e c
   await expect(page.getByRole('button', { name: 'Desfazer importação' })).toBeVisible()
   expect(await cardTransactions(page, cardName)).toHaveLength(2)
 
-  await navigate(page, 'Painel')
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await navigate(page, 'Início')
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
   await expect(page.getByText('Importações com itens em standby')).toHaveCount(0)
 })
 

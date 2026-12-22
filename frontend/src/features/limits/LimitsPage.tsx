@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormDialog } from '@/components/FormDialog'
-import { MonthPicker, PageHeader } from '@/components/page'
+import { PageHeader } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -19,7 +19,7 @@ import { LimitBar } from './LimitBar'
 import { LimitForm } from './LimitForm'
 
 export function LimitsPage() {
-  const [month, setMonth] = useMonthParam()
+  const [month] = useMonthParam()
   const limits = useLimits(month)
   const categories = useCategories()
   const refresh = useRefreshData()
@@ -51,12 +51,7 @@ export function LimitsPage() {
       <PageHeader
         title="Tetos"
         description="Quanto você quer gastar no máximo em cada categoria, por mês; compras no cartão contam no mês em que a fatura vence. Eu aviso em 50%, 90% e 100%."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <MonthPicker month={month} onChange={setMonth} />
-            {newLimit}
-          </div>
-        }
+        actions={newLimit}
       />
       {limits.isError ? (
         <QueryError error={limits.error} onRetry={() => void limits.refetch()} />

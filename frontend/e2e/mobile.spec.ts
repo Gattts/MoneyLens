@@ -2,17 +2,49 @@ import { expect, test } from '@playwright/test'
 
 import { createTransaction, login, navigate, unique } from './helpers'
 
-test('no celular, o menu abre, navega e dá para lançar um gasto', async ({ page }) => {
+test('no celular, a barra flutuante navega e dá para lançar um gasto', async ({ page }) => {
   await login(page)
-  await page.getByRole('button', { name: 'Abrir menu' }).click()
   await navigate(page, 'Lançamentos')
   await expect(page.getByRole('heading', { name: 'Lançamentos' })).toBeVisible()
   await createTransaction(page, unique('Café'), '7,50', '🍽️ Comida fora')
 })
 
+test('no celular, Metas fica no Mais', async ({ page }) => {
+  await login(page)
+  await expect(
+    page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Metas', exact: true }),
+  ).toBeHidden()
+  await navigate(page, 'Metas')
+  await expect(page.getByRole('heading', { name: 'Metas' })).toBeVisible()
+})
+
+test('no celular, cada item da barra tem pelo menos 44 × 44', async ({ page }) => {
+  await login(page)
+  const dock = page.getByRole('navigation', { name: 'Principal' })
+  const targets = [...(await dock.getByRole('link').all()), dock.getByRole('button', { name: 'Mais' })]
+  expect(targets.length).toBe(4) // Início, Lançamentos, Cartões e Mais
+  for (const target of targets) {
+    const box = await target.boundingBox()
+    expect(box!.width).toBeGreaterThanOrEqual(44)
+    expect(box!.height).toBeGreaterThanOrEqual(44)
+  }
+})
+
+test('no celular, o fim de uma página longa fica acima da barra', async ({ page }) => {
+  await login(page)
+  await navigate(page, 'Categorias')
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const last = await page.locator('main').getByRole('button').last().boundingBox()
+  const dock = await page.getByRole('navigation', { name: 'Principal' }).boundingBox()
+  expect(last!.y + last!.height).toBeLessThanOrEqual(dock!.y)
+})
+
 for (const path of [
   '/',
   '/lancamentos',
+  // Fora do mês atual, a pílula ganha o "Mês atual": é a barra do topo mais larga.
+  '/lancamentos?mes=2020-09',
+  '/tetos',
   '/fixas',
   '/cartoes',
   '/faturas',
@@ -24,6 +56,7 @@ for (const path of [
   '/usuarios',
 ]) {
   test(`sem rolagem horizontal no celular em ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
     await login(page)
     await page.goto(path)
     await page.waitForLoadState('networkidle')

@@ -5,7 +5,7 @@ import { login, navigate, unique } from './helpers'
 const pad = (value: number) => String(value).padStart(2, '0')
 
 // Passar de 100% dá o aviso mais grave, qualquer que seja a previsão do modelo base (a 90%, o "vai estourar" ganha).
-test('um teto criado na tela avisa no Painel e no sino quando o gasto passa dele', async ({ page }) => {
+test('um teto criado na tela avisa no Início e no sino quando o gasto passa dele', async ({ page }) => {
   await login(page)
   const name = unique('Teto E2E')
   const created = await page.request.post('/api/categories', {
@@ -38,10 +38,10 @@ test('um teto criado na tela avisa no Painel e no sino quando o gasto passa dele
   expect(spent.ok()).toBe(true)
   await page.reload()
 
-  await navigate(page, 'Painel')
+  await navigate(page, 'Início')
   const message = new RegExp(`${name} passou do teto`)
   await expect(page.getByText(message).first()).toBeVisible()
-  const bell = page.locator('aside').getByRole('button', { name: 'Avisos' })
+  const bell = page.getByRole('banner').getByRole('button', { name: 'Avisos' })
   await expect(bell).toContainText('1')
   await bell.click()
   await expect(page.getByRole('dialog').getByText(message)).toBeVisible()

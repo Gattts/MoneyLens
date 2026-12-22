@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { Amount, ProgressBar, StatCard } from '@/components/money-display'
-import { MonthPicker, PageHeader, SectionCard } from '@/components/page'
+import { PageHeader, SectionCard } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -431,7 +431,7 @@ function StandbyNotice() {
 }
 
 export function DashboardPage() {
-  const [month, setMonth] = useMonthParam()
+  const [month] = useMonthParam()
   const summary = useMonthSummary(month)
   // No mês atual, as fixas do mês anterior ainda a confirmar também aparecem: o salário atrasado que caiu
   // depois da virada do mês só se confirma por aqui ou pelo card do saldo.
@@ -443,15 +443,12 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader
-        title="Painel"
+        title="Início"
         description="Como está o mês, com o que já aconteceu e o que ainda está previsto."
         actions={
-          <>
-            <MonthPicker month={month} onChange={setMonth} />
-            <Button onClick={() => setCreating(true)}>
-              <PlusIcon /> Novo lançamento
-            </Button>
-          </>
+          <Button onClick={() => setCreating(true)}>
+            <PlusIcon /> Novo lançamento
+          </Button>
         }
       />
       {month === currentMonth() && <AlertBanner />}
