@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
-import { centsToInput, formatCents, parseMoneyToCents } from './money'
+import { setValuesHidden } from './hidden-values'
+import { centsToInput, formatAxisValue, formatCents, formatCentsVisible, parseMoneyToCents } from './money'
 
 describe('parseMoneyToCents', () => {
   it.each([
@@ -40,5 +41,21 @@ describe('centsToInput', () => {
     expect(centsToInput(123456)).toBe('1.234,56')
     expect(parseMoneyToCents(centsToInput(123456))).toBe(123456)
     expect(centsToInput(5)).toBe('0,05')
+  })
+})
+
+describe('com os valores escondidos', () => {
+  afterEach(() => setValuesHidden(false))
+
+  it('formatCents mascara com os valores escondidos; formatCentsVisible não', () => {
+    setValuesHidden(true)
+    expect(formatCents(123456)).toBe('R$ •••••')
+    expect(formatCentsVisible(123456).replace(/\s/g, ' ')).toBe('R$ 1.234,56')
+  })
+
+  it('o eixo do gráfico anual também esconde', () => {
+    expect(formatAxisValue(123456).replace(/\s/g, ' ')).toBe('123,5 mil')
+    setValuesHidden(true)
+    expect(formatAxisValue(123456)).toBe('•••')
   })
 })

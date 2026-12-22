@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { useYearParam } from '@/hooks/usePeriodParams'
 import { formatMonthLabel, formatMonthShort } from '@/lib/dates'
 import { THERMOMETER_LABELS } from '@/lib/labels'
-import { directionOf, formatCents } from '@/lib/money'
+import { directionOf, formatAxisValue, formatCents } from '@/lib/money'
 import { useYearSummary } from '@/lib/queries'
 import type { PeriodTotals, YearMonth } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -27,8 +27,6 @@ const chartConfig = {
   spending: { label: 'Gastos', color: 'var(--expense)' },
   savings: { label: 'Poupança', color: 'var(--savings)' },
 } satisfies ChartConfig
-
-const compact = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })
 
 const hasPending = (period: PeriodTotals) =>
   [period.income, period.needs, period.wants, period.savings].some((flow) => flow.pending_cents > 0)
@@ -123,7 +121,7 @@ export function AnnualPage() {
                   width={56}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(value: number) => compact.format(value)}
+                  tickFormatter={(value: number) => formatAxisValue(value)}
                 />
                 <ChartTooltip
                   content={

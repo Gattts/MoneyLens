@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { directionOf, formatCents } from '@/lib/money'
+import { MASKED_AMOUNT, useValuesHidden } from '@/lib/hidden-values'
+import { directionOf, formatCentsVisible } from '@/lib/money'
 import { cn } from '@/lib/utils'
 
 /** Exibição de valores: quantias, cartões de total e barras de progresso que mostram estouro. */
@@ -21,7 +22,22 @@ const TONES: Record<MoneyTone, { className: string; arrow?: '↑' | '↓'; spoke
   savings: { className: 'text-savings' },
 }
 
-export function Amount({ cents, tone, className }: { cents: number; tone?: MoneyTone; className?: string }) {
+/**
+ * Com o olho fechado, a seta e a cor ficam e o número vira a máscara; o leitor de tela ouve "valor oculto".
+ * `visible` mostra o valor real assim mesmo: é para formulários.
+ */
+export function Amount({
+  cents,
+  tone,
+  className,
+  visible = false,
+}: {
+  cents: number
+  tone?: MoneyTone
+  className?: string
+  visible?: boolean
+}) {
+  const hidden = useValuesHidden() && !visible
   const style = tone ? TONES[tone] : undefined
   const arrow = style?.arrow
   return (
@@ -32,7 +48,14 @@ export function Amount({ cents, tone, className }: { cents: number; tone?: Money
           <span aria-hidden="true">{arrow}</span>{' '}
         </>
       )}
-      <span>{formatCents(arrow ? Math.abs(cents) : cents)}</span>
+      {hidden ? (
+        <>
+          <span aria-hidden="true">{MASKED_AMOUNT}</span>
+          <span className="sr-only">valor oculto</span>
+        </>
+      ) : (
+        <span>{formatCentsVisible(arrow ? Math.abs(cents) : cents)}</span>
+      )}
     </span>
   )
 }

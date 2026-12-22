@@ -1,5 +1,7 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { setValuesHidden } from '@/lib/hidden-values'
 
 import { Amount, ProgressBar, StatCard } from './money-display'
 
@@ -97,5 +99,31 @@ describe('ProgressBar', () => {
     const { container } = render(<ProgressBar label="Desejos" value={150} max={100} tone="wants" />)
     expect(fill(container)).toHaveClass('bg-expense')
     expect(screen.getByText('150%')).toHaveClass('text-expense')
+  })
+})
+
+describe('com os valores escondidos', () => {
+  afterEach(() => setValuesHidden(false))
+
+  it('Amount escondido: a seta e a cor ficam, e o leitor de tela ouve "entrada, valor oculto"', () => {
+    setValuesHidden(true)
+    const { container } = render(<Amount cents={720000} tone="income" />)
+    expect(container.firstChild).toHaveClass('text-income')
+    expect(screen.getByText('↑')).toBeInTheDocument()
+    expect(screen.getByText('R$ •••••')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText('valor oculto')).toHaveClass('sr-only')
+    expect(container.textContent).not.toMatch(/7\.200/)
+  })
+
+  it('StatCard escondido também mascara', () => {
+    setValuesHidden(true)
+    const { container } = render(<StatCard title="Gastos" cents={320000} tone="expense" />)
+    expect(text(statValue(container))).toBe('saída, ↓ R$ •••••valor oculto')
+  })
+
+  it('Amount visible mostra o valor real mesmo escondido (formulários)', () => {
+    setValuesHidden(true)
+    render(<Amount cents={5000} tone="income" visible />)
+    expect(screen.getByText('R$ 50,00')).toBeInTheDocument()
   })
 })

@@ -1,9 +1,12 @@
+import { MASKED_AMOUNT, areValuesHidden } from './hidden-values'
+
 /** Valores trafegam em centavos inteiros: nunca usamos float para dinheiro. */
 
 export const MAX_AMOUNT_CENTS = 100_000_000_000 // R$ 1 bilhão, mesmo limite da API
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const plain = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const compact = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })
 
 // "1.234,56" ou "1234,56": vírgula decimal, pontos opcionais de milhar.
 const COMMA_DECIMAL = /^(\d{1,3}(\.\d{3})*|\d+)(,\d{1,2})?$/
@@ -31,8 +34,19 @@ export function parseMoneyToCents(raw: string): number | null {
   return Number.isSafeInteger(cents) ? cents : null
 }
 
+/** O valor como a tela mostra: com o olho fechado, vira "R$ •••••". */
 export function formatCents(cents: number): string {
+  return areValuesHidden() ? MASKED_AMOUNT : formatCentsVisible(cents)
+}
+
+/** O valor real mesmo com o olho fechado: formulários (campos e textos de ajuda). */
+export function formatCentsVisible(cents: number): string {
   return currency.format(cents / 100)
+}
+
+/** O número curto do eixo dos gráficos ("123,5 mil"); com o olho fechado, "•••". */
+export function formatAxisValue(value: number): string {
+  return areValuesHidden() ? '•••' : compact.format(value)
 }
 
 /**

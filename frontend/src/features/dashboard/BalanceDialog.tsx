@@ -131,7 +131,7 @@ export function BalanceDialog({ leftover, onClose }: { leftover: Leftover; onClo
                 <Fragment key={`${fixa.rule_id}-${fixa.date}`}>
                   {index > 0 && ' · '}
                   {fixa.description} {formatDayMonth(fixa.date)}{' '}
-                  <Amount cents={fixa.amount_cents} tone={directionOf(fixa.amount_cents)} />
+                  <Amount cents={fixa.amount_cents} tone={directionOf(fixa.amount_cents)} visible />
                 </Fragment>
               ))}
               .
