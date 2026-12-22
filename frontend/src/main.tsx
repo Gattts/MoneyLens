@@ -9,6 +9,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthGate } from '@/features/auth/AuthGate'
 import { ApiError } from '@/lib/api'
+import { startAppearance } from '@/lib/appearance'
 
 import { App } from './App'
 
@@ -23,11 +24,8 @@ const queryClient = new QueryClient({
   },
 })
 
-// Tema escuro acompanha o sistema operacional.
-const darkScheme = window.matchMedia('(prefers-color-scheme: dark)')
-const applyScheme = () => document.documentElement.classList.toggle('dark', darkScheme.matches)
-applyScheme()
-darkScheme.addEventListener('change', applyScheme)
+// O public/tema.js já pintou com a cópia do aparelho; daqui em diante o store cuida (e a conta vence no AuthGate).
+startAppearance()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

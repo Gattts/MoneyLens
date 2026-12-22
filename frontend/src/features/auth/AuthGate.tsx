@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { QueryError } from '@/components/query-state'
 import { Spinner } from '@/components/ui/spinner'
 import { ApiError, api, setUnauthorizedHandler } from '@/lib/api'
+import { normalizeAppearance, setAppearance } from '@/lib/appearance'
 import { keys, useMe } from '@/lib/queries'
 
 import { AuthContext } from './auth-context'
@@ -37,6 +38,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
     })
     return () => setUnauthorizedHandler(null)
   }, [queryClient])
+
+  // A conta vence a cópia do aparelho: com sessão, vale a aparência gravada nela (e a cópia passa a ser ela).
+  useEffect(() => {
+    if (me.data) setAppearance(normalizeAppearance(me.data))
+  }, [me.data])
 
   if (me.isPending) {
     return (
