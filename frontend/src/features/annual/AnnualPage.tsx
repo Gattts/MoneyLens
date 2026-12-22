@@ -1,7 +1,7 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 
-import { StatCard } from '@/components/money-display'
+import { Amount, StatCard } from '@/components/money-display'
 import { PageHeader, SectionCard } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { useYearParam } from '@/hooks/usePeriodParams'
 import { formatMonthLabel, formatMonthShort } from '@/lib/dates'
 import { THERMOMETER_LABELS } from '@/lib/labels'
-import { formatCents } from '@/lib/money'
+import { directionOf, formatCents } from '@/lib/money'
 import { useYearSummary } from '@/lib/queries'
 import type { PeriodTotals, YearMonth } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -46,8 +46,8 @@ function MonthRow({ month }: { month: YearMonth }) {
       <TableCell className="text-right tabular-nums">{formatCents(month.needs.total_cents)}</TableCell>
       <TableCell className="text-right tabular-nums">{formatCents(month.wants.total_cents)}</TableCell>
       <TableCell className="text-right tabular-nums">{formatCents(month.savings.total_cents)}</TableCell>
-      <TableCell className={cn('text-right font-medium tabular-nums', month.balance_cents < 0 && 'text-destructive')}>
-        {formatCents(month.balance_cents)}
+      <TableCell className="text-right font-medium">
+        <Amount cents={month.balance_cents} tone={directionOf(month.balance_cents)} />
       </TableCell>
     </TableRow>
   )
@@ -103,7 +103,7 @@ export function AnnualPage() {
               hint={`Termômetro do ano: ${THERMOMETER_LABELS[summary.data.thermometer.status]}`}
             />
             <StatCard title="Poupança no ano" cents={summary.data.savings.total_cents} tone="savings" />
-            <StatCard title="Saldo do ano" cents={summary.data.balance_cents} />
+            <StatCard title="Saldo do ano" cents={summary.data.balance_cents} tone="result" />
           </div>
 
           <SectionCard title="Receitas, gastos e poupança por mês">
@@ -181,7 +181,9 @@ export function AnnualPage() {
                   <TableCell className="text-right tabular-nums">
                     {formatCents(summary.data.savings.total_cents)}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{formatCents(summary.data.balance_cents)}</TableCell>
+                  <TableCell className="text-right">
+                    <Amount cents={summary.data.balance_cents} tone={directionOf(summary.data.balance_cents)} />
+                  </TableCell>
                 </TableRow>
               </TableFooter>
             </Table>

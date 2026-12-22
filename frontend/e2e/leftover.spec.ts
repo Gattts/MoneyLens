@@ -73,7 +73,7 @@ test('ver Vai faltar dinheiro no sino', async ({ page }) => {
   expect(spent.ok()).toBe(true)
   await page.reload()
 
-  const text = 'Vai faltar dinheiro hoje: o saldo já está em -R$ 40,00'
+  const text = 'Vai faltar dinheiro hoje: o saldo já está R$ 40,00 no vermelho'
   // No topo do Painel (o aviso de destaque) e no sino.
   await expect(page.getByRole('main').getByText(text)).toBeVisible()
   const panel = await openBell(page)

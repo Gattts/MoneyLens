@@ -1,21 +1,22 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, Fragment, useState } from 'react'
 import { toast } from 'sonner'
 
 import { FieldRow, FormError, SubmitButton } from '@/components/form'
 import { FormDialog } from '@/components/FormDialog'
+import { Amount } from '@/components/money-display'
 import { SegmentedControl } from '@/components/SegmentedControl'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { ApiError, api } from '@/lib/api'
-import { addDays, todayIso } from '@/lib/dates'
-import { parseMoneyToCents } from '@/lib/money'
+import { addDays, formatDayMonth, todayIso } from '@/lib/dates'
+import { directionOf, parseMoneyToCents } from '@/lib/money'
 import { keys, useRefreshData } from '@/lib/queries'
 import type { Leftover } from '@/lib/types'
 import { moneyField } from '@/lib/validation'
 
-import { fixasInside, fixasInsideText } from './leftover-labels'
+import { fixasInside } from './leftover-labels'
 
 const MAX_AGE_DAYS = 60 // a API recusa saldo de mais de 60 dias atrás
 const HELP =
@@ -124,7 +125,17 @@ export function BalanceDialog({ leftover, onClose }: { leftover: Leftover; onClo
         <p className="text-xs text-muted-foreground">{HELP}</p>
         {fixas.length > 0 && (
           <div className="flex flex-col gap-1 rounded-lg border bg-muted/40 p-3 text-xs">
-            <p>{fixasInsideText(fixas)}</p>
+            <p>
+              Contam como já dentro deste saldo:{' '}
+              {fixas.map((fixa, index) => (
+                <Fragment key={`${fixa.rule_id}-${fixa.date}`}>
+                  {index > 0 && ' · '}
+                  {fixa.description} {formatDayMonth(fixa.date)}{' '}
+                  <Amount cents={fixa.amount_cents} tone={directionOf(fixa.amount_cents)} />
+                </Fragment>
+              ))}
+              .
+            </p>
             <p className="text-muted-foreground">
               Se alguma ainda não aconteceu, informe o saldo de novo depois que ela acontecer.
             </p>

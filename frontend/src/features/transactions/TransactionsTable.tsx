@@ -68,7 +68,7 @@ export function TransactionsTable({ rows, categories, cards, goals, onEdit, onDe
                     {paymentLabel(transaction.payment_method, transaction.card_id, cards)}
                   </TableCell>
                   <TableCell className="text-right">
-                    <Amount cents={transaction.amount_cents} kind={transaction.kind} />
+                    <Amount cents={transaction.amount_cents} tone={transaction.kind} />
                   </TableCell>
                   <TableCell>
                     <RowActions
@@ -85,10 +85,10 @@ export function TransactionsTable({ rows, categories, cards, goals, onEdit, onDe
             <TableRow>
               <TableCell colSpan={6} className="text-right text-sm">
                 <span className="mr-4">
-                  Receitas listadas: <Amount cents={sumOf(rows, 'income')} kind="income" />
+                  Receitas listadas: <Amount cents={sumOf(rows, 'income')} tone="income" />
                 </span>
                 <span>
-                  Despesas listadas: <Amount cents={sumOf(rows, 'expense')} />
+                  Despesas listadas: <Amount cents={sumOf(rows, 'expense')} tone="expense" />
                 </span>
               </TableCell>
             </TableRow>

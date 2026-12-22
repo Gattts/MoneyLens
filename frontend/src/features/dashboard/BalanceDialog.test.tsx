@@ -121,7 +121,7 @@ describe('BalanceDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Atualizar saldo' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Data do saldo'), { target: { value: '2026-11-30' } })
     expect(plain(screen.getByText(/^Contam como já dentro deste saldo/).textContent)).toBe(
-      'Contam como já dentro deste saldo: Salário 25/11 +R$ 2.000,00.',
+      'Contam como já dentro deste saldo: Salário 25/11 entrada, ↑ R$ 2.000,00.',
     )
     expect(
       screen.getByText('Se alguma ainda não aconteceu, informe o saldo de novo depois que ela acontecer.'),

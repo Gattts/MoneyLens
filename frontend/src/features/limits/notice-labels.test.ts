@@ -82,7 +82,7 @@ describe('noticeMessage', () => {
       month: '2026-11',
     }
     expect(plain(noticeMessage(notice({ kind: 'price_increase', data })))).toBe(
-      'Streaming subiu: R$ 39,90 em out → R$ 44,90 em nov (+R$ 5,00)',
+      'Streaming subiu: R$ 39,90 em out → R$ 44,90 em nov (R$ 5,00 a mais)',
     )
   })
 
@@ -109,44 +109,44 @@ describe('avisos de sobra', () => {
   it('faltar depois de uma fixa ou de um lançamento', () => {
     const rent = { balance_cents: -15_000, item_kind: 'recurring', description: 'Aluguel' } as const
     expect(message(short('2026-12-10', rent))).toBe(
-      'Vai faltar dinheiro em 10/12: depois de Aluguel, o saldo fica em -R$ 150,00',
+      'Vai faltar dinheiro em 10/12: depois de Aluguel, o saldo fica R$ 150,00 no vermelho',
     )
     const gift = { balance_cents: -1_000, item_kind: 'transaction', description: 'Presente' } as const
     expect(message(short('2026-12-03', gift))).toBe(
-      'Vai faltar dinheiro em 03/12: depois de Presente, o saldo fica em -R$ 10,00',
+      'Vai faltar dinheiro em 03/12: depois de Presente, o saldo fica R$ 10,00 no vermelho',
     )
   })
 
   it('faltar depois da fatura, da sua parte da fatura e no próprio dia', () => {
     const own = { ...invoiceItem, balance_cents: -5_000, paid_by_other: false, overdue: false }
     expect(message(short('2026-12-07', { ...own, due_date: '2026-12-07' }))).toBe(
-      'Vai faltar dinheiro em 07/12: depois da fatura do PicPay, o saldo fica em -R$ 50,00',
+      'Vai faltar dinheiro em 07/12: depois da fatura do PicPay, o saldo fica R$ 50,00 no vermelho',
     )
     expect(message(short('2026-12-07', { ...own, paid_by_other: true, due_date: '2026-12-07' }))).toBe(
-      'Vai faltar dinheiro em 07/12: depois da sua parte da fatura do PicPay, o saldo fica em -R$ 50,00',
+      'Vai faltar dinheiro em 07/12: depois da sua parte da fatura do PicPay, o saldo fica R$ 50,00 no vermelho',
     )
     expect(message(short(TODAY, { ...own, due_date: TODAY }))).toBe(
-      'Vai faltar dinheiro hoje: depois da fatura do PicPay, o saldo fica em -R$ 50,00',
+      'Vai faltar dinheiro hoje: depois da fatura do PicPay, o saldo fica R$ 50,00 no vermelho',
     )
   })
 
   it('faltar por uma fatura vencida sem pagamento registrado', () => {
     const overdue = { ...invoiceItem, card_name: 'Inter', balance_cents: -20_000, paid_by_other: false }
     expect(message(short(TODAY, { ...overdue, overdue: true, due_date: '2026-11-12' }))).toBe(
-      'Vai faltar dinheiro hoje: a fatura do Inter que venceu em 12/11 está sem pagamento registrado, e o saldo fica em -R$ 200,00',
+      'Vai faltar dinheiro hoje: a fatura do Inter que venceu em 12/11 está sem pagamento registrado, e o saldo fica R$ 200,00 no vermelho',
     )
   })
 
   it('faltar depois de um pagamento de fatura com data futura', () => {
     const payment = { balance_cents: -5_000, item_kind: 'payment', card_name: 'PicPay' } as const
     expect(message(short('2026-12-12', payment))).toBe(
-      'Vai faltar dinheiro em 12/12: depois do pagamento da fatura do PicPay, o saldo fica em -R$ 50,00',
+      'Vai faltar dinheiro em 12/12: depois do pagamento da fatura do PicPay, o saldo fica R$ 50,00 no vermelho',
     )
   })
 
   it('faltar porque o saldo de hoje já é negativo', () => {
     expect(message(short(TODAY, { balance_cents: -2_000, item_kind: 'balance' }))).toBe(
-      'Vai faltar dinheiro hoje: o saldo já está em -R$ 20,00',
+      'Vai faltar dinheiro hoje: o saldo já está R$ 20,00 no vermelho',
     )
   })
 

@@ -104,7 +104,7 @@ export function RecurringPage() {
                         {paymentLabel(rule.payment_method, rule.card_id, cards.data)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Amount cents={rule.amount_cents} kind={rule.kind} />
+                        <Amount cents={rule.amount_cents} tone={rule.kind} />
                       </TableCell>
                       <TableCell>
                         <RowActions

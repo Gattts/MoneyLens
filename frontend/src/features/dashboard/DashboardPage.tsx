@@ -28,7 +28,7 @@ import {
   monthOf,
 } from '@/lib/dates'
 import { BUCKET_LABELS, DATE_SOURCE_LABELS, THERMOMETER_LABELS } from '@/lib/labels'
-import { formatCents } from '@/lib/money'
+import { directionOf, formatCents } from '@/lib/money'
 import { useCards, useInvoice, useInvoiceImports, useLeftover, useMonthSummary, useRefreshData } from '@/lib/queries'
 import type { Card, DateSource, InvoiceSummary, MonthSummary, PendingOccurrence, Thermometer } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -40,8 +40,8 @@ import { leftoverStat } from './leftover-labels'
 const THERMOMETER_STYLES: Record<Thermometer['status'], string> = {
   no_data: 'bg-muted text-muted-foreground',
   controlled: 'bg-income/15 text-income',
-  warning: 'bg-wants/20 text-amber-700 dark:text-wants',
-  negative: 'bg-destructive/15 text-destructive',
+  warning: 'bg-warning-fill/15 text-warning',
+  negative: 'bg-expense/15 text-expense',
 }
 
 function thermometerText({ status, spending_pct, limit_pct }: Thermometer): string {
@@ -89,7 +89,16 @@ function Overview({ summary, month }: { summary: MonthSummary; month: string }) 
         title={stat.title}
         cents={stat.cents}
         tone={stat.tone}
-        hint={<span className={cn(stat.hintDanger && 'text-destructive')}>{stat.hint}</span>}
+        hint={
+          <span className={cn(stat.hintDanger && 'text-expense')}>
+            {stat.hint}
+            {stat.hintCents !== null && (
+              <>
+                : <Amount cents={stat.hintCents} tone={directionOf(stat.hintCents)} />
+              </>
+            )}
+          </span>
+        }
       />
     </div>
   )
@@ -184,7 +193,7 @@ function PendingSection({ pending, late }: { pending: PendingOccurrence[]; late:
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{occurrence.description}</p>
                 <p className="text-xs text-muted-foreground">
-                  {formatDate(occurrence.date)} · <Amount cents={occurrence.amount_cents} kind={occurrence.kind} />
+                  {formatDate(occurrence.date)} · <Amount cents={occurrence.amount_cents} tone={occurrence.kind} />
                   {fromLastMonth && ` · de ${formatMonthLabel(monthOf(occurrence.date))}`}
                   {occurrence.payment_month !== monthOf(occurrence.date) &&
                     ` · entra em ${formatMonthShort(occurrence.payment_month)}`}
@@ -362,7 +371,7 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
         </div>
       )}
       {isCurrent && card.check_dates && (
-        <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-wants">
+        <p className="flex items-center gap-1.5 text-xs text-warning">
           <AlertTriangleIcon className="size-3.5" aria-hidden />
           Confira as datas no app do banco
         </p>

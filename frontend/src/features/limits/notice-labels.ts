@@ -23,21 +23,23 @@ function soon(dueDate: string, today: string): string {
 function shortMessage(data: Notice['data'], today: string): string {
   const day = data.negative_on ?? today
   const when = day === today ? 'hoje' : `em ${formatDayMonth(day)}`
-  const balance = formatCents(data.balance_cents ?? 0)
+  // Nenhum valor leva sinal: o saldo abaixo de zero vira "R$ X no vermelho".
+  const cents = data.balance_cents ?? 0
+  const balance = cents < 0 ? `${formatCents(-cents)} no vermelho` : formatCents(cents)
   const card = data.card_name ?? ''
   const invoice = `${data.paid_by_other ? 'sua parte da fatura' : 'fatura'} do ${card}`
   switch (data.item_kind) {
     case 'balance':
-      return `Vai faltar dinheiro ${when}: o saldo já está em ${balance}`
+      return `Vai faltar dinheiro ${when}: o saldo já está ${balance}`
     case 'invoice': {
-      if (!data.overdue) return `Vai faltar dinheiro ${when}: depois da ${invoice}, o saldo fica em ${balance}`
+      if (!data.overdue) return `Vai faltar dinheiro ${when}: depois da ${invoice}, o saldo fica ${balance}`
       const due = formatDayMonth(data.due_date ?? day)
-      return `Vai faltar dinheiro ${when}: a ${invoice} que venceu em ${due} está sem pagamento registrado, e o saldo fica em ${balance}`
+      return `Vai faltar dinheiro ${when}: a ${invoice} que venceu em ${due} está sem pagamento registrado, e o saldo fica ${balance}`
     }
     case 'payment':
-      return `Vai faltar dinheiro ${when}: depois do pagamento da fatura do ${card}, o saldo fica em ${balance}`
+      return `Vai faltar dinheiro ${when}: depois do pagamento da fatura do ${card}, o saldo fica ${balance}`
     default:
-      return `Vai faltar dinheiro ${when}: depois de ${data.description ?? ''}, o saldo fica em ${balance}`
+      return `Vai faltar dinheiro ${when}: depois de ${data.description ?? ''}, o saldo fica ${balance}`
   }
 }
 
@@ -72,9 +74,9 @@ export function noticeMessage(notice: Notice, today = todayIso()): string {
     }
     case 'price_increase': {
       const previous = data.previous_cents ?? 0
-      const rise = formatCents((data.amount_cents ?? 0) - previous)
+      const rise = formatCents(Math.abs((data.amount_cents ?? 0) - previous))
       const before = `${formatCents(previous)} em ${formatMonthAbbr(data.previous_month ?? '')}`
-      return `${description} subiu: ${before} → ${amount} em ${formatMonthAbbr(data.month ?? '')} (+${rise})`
+      return `${description} subiu: ${before} → ${amount} em ${formatMonthAbbr(data.month ?? '')} (${rise} a mais)`
     }
     case 'new_recurring': {
       const [first, second, third] = (data.months ?? []).map(formatMonthAbbr)

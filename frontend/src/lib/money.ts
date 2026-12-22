@@ -35,6 +35,14 @@ export function formatCents(cents: number): string {
   return currency.format(cents / 100)
 }
 
+/**
+ * A direção de um resultado pelo sinal: positivo é entrada, negativo é saída. Zero não é nem um nem outro e fica
+ * sem seta e sem cor. Quem mostra o valor usa isto no lugar de "+" e "-".
+ */
+export function directionOf(cents: number): 'income' | 'expense' | undefined {
+  return cents > 0 ? 'income' : cents < 0 ? 'expense' : undefined
+}
+
 /** Texto para preencher um campo de valor ao editar ("1.234,56"). */
 export function centsToInput(cents: number): string {
   return plain.format(cents / 100)

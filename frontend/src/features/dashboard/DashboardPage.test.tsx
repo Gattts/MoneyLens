@@ -434,21 +434,23 @@ describe('DashboardPage, quanto vai sobrar', () => {
     renderAt(`/?mes=${currentMonth()}`)
     const card = await statCard('Vai sobrar até 24/12')
     expect(within(card).getByText('R$ 50,00')).toBeInTheDocument()
-    expect(plain(within(card).getByText(/^Resultado do mês/).textContent)).toBe('Resultado do mês: R$ 1.234,00')
+    expect(plain(within(card).getByText(/^Resultado do mês/).textContent)).toBe(
+      'Resultado do mês: entrada, ↑ R$ 1.234,00',
+    )
   })
 
   it('fim negativo mostra Vai faltar até 24/12 em vermelho', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover())
     renderAt(`/?mes=${currentMonth()}`)
     const card = await statCard('Vai faltar até 24/12')
-    expect(within(card).getByText('R$ 150,00')).toHaveClass('text-destructive')
+    expect(within(card).getByText('R$ 150,00').parentElement).toHaveClass('text-expense')
   })
 
   it('negativo no meio do caminho', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ end_cents: 5_000 }))
     renderAt(`/?mes=${currentMonth()}`)
     const card = await statCard('Vai sobrar até 24/12')
-    expect(within(card).getByText('Fica negativo em 10/12')).toHaveClass('text-destructive')
+    expect(within(card).getByText('Fica negativo em 10/12')).toHaveClass('text-expense')
   })
 
   it('saldo de hoje negativo', async () => {
@@ -467,7 +469,9 @@ describe('DashboardPage, quanto vai sobrar', () => {
     arrange()
     renderAt(`/?mes=${month}`)
     const card = await statCard('Resultado do mês')
-    expect(plain(within(card).getByText(/^Realizado até agora/).textContent)).toBe('Realizado até agora: R$ 500,00')
+    expect(plain(within(card).getByText(/^Realizado até agora/).textContent)).toBe(
+      'Realizado até agora: entrada, ↑ R$ 500,00',
+    )
   })
 
   it('o card fica acima de Fixas a confirmar, só no mês atual', async () => {

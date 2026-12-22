@@ -1,0 +1,101 @@
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import { Amount, ProgressBar, StatCard } from './money-display'
+
+const text = (element: Element | null | undefined) => (element?.textContent ?? '').replace(/\s/g, ' ')
+const statValue = (container: HTMLElement) => container.querySelector('[data-slot="card-title"]')
+
+describe('Amount', () => {
+  it('entrada: verde, ↑, e o leitor de tela ouve "entrada"', () => {
+    const { container } = render(<Amount cents={720000} tone="income" />)
+    expect(text(container)).toBe('entrada, ↑ R$ 7.200,00')
+    expect(container.firstChild).toHaveClass('text-income')
+  })
+
+  it('saída: vermelho, ↓, sem sinal mesmo com valor negativo', () => {
+    const { container } = render(<Amount cents={-3200} tone="expense" />)
+    expect(text(container)).toBe('saída, ↓ R$ 32,00')
+    expect(container.firstChild).toHaveClass('text-expense')
+  })
+
+  it('saldo negativo: vermelho com ↓, e o leitor de tela ouve "negativo"', () => {
+    const { container } = render(<Amount cents={-15000} tone="negative" />)
+    expect(text(container)).toBe('negativo, ↓ R$ 150,00')
+    expect(container.firstChild).toHaveClass('text-expense')
+  })
+
+  it('a seta não vai para o leitor de tela e o número fica num span próprio', () => {
+    render(<Amount cents={5000} tone="income" />)
+    expect(screen.getByText('↑')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText('R$ 50,00').tagName).toBe('SPAN')
+  })
+
+  it('destaque e poupança saem sem seta; sem tom, herda a cor', () => {
+    const accent = render(<Amount cents={1000} tone="accent" />)
+    expect(text(accent.container)).toBe('R$ 10,00')
+    expect(accent.container.firstChild).toHaveClass('text-primary')
+    const savings = render(<Amount cents={2000} tone="savings" />)
+    expect(text(savings.container)).toBe('R$ 20,00')
+    expect(savings.container.firstChild).toHaveClass('text-savings')
+    const plain = render(<Amount cents={3000} />)
+    expect(text(plain.container)).toBe('R$ 30,00')
+    expect(plain.container.firstChild).not.toHaveClass('text-income', 'text-expense', 'text-primary', 'text-savings')
+  })
+})
+
+describe('StatCard', () => {
+  it('resultado negativo sai em vermelho, com ↓ e sem "-"', () => {
+    const { container } = render(<StatCard title="Resultado do mês" cents={-15000} tone="result" />)
+    expect(text(statValue(container))).toBe('saída, ↓ R$ 150,00')
+    expect(statValue(container)?.firstElementChild).toHaveClass('text-expense')
+  })
+
+  it('resultado positivo sai em verde com ↑', () => {
+    const { container } = render(<StatCard title="Resultado do mês" cents={15000} tone="result" />)
+    expect(text(statValue(container))).toBe('entrada, ↑ R$ 150,00')
+    expect(statValue(container)?.firstElementChild).toHaveClass('text-income')
+  })
+
+  it('resultado zero fica sem seta e sem cor', () => {
+    const { container } = render(<StatCard title="Resultado do mês" cents={0} tone="result" />)
+    expect(text(statValue(container))).toBe('R$ 0,00')
+  })
+
+  it('Receitas com ↑ verde e Gastos com ↓ vermelho', () => {
+    const income = render(<StatCard title="Receitas" cents={500000} tone="income" />)
+    expect(text(statValue(income.container))).toBe('entrada, ↑ R$ 5.000,00')
+    const expense = render(<StatCard title="Gastos" cents={320000} tone="expense" />)
+    expect(text(statValue(expense.container))).toBe('saída, ↓ R$ 3.200,00')
+    expect(statValue(expense.container)?.firstElementChild).toHaveClass('text-expense')
+  })
+
+  it('Poupança fica em petróleo, sem seta', () => {
+    const { container } = render(<StatCard title="Poupança" cents={80000} tone="savings" />)
+    expect(text(statValue(container))).toBe('R$ 800,00')
+    expect(statValue(container)?.firstElementChild).toHaveClass('text-savings')
+  })
+
+  it('"Vai faltar" (danger) sai como saída', () => {
+    const { container } = render(<StatCard title="Vai faltar até 24/12" cents={15000} tone="danger" />)
+    expect(text(statValue(container))).toBe('saída, ↓ R$ 150,00')
+  })
+})
+
+describe('ProgressBar', () => {
+  const fill = (container: HTMLElement) => container.querySelector('[role="progressbar"] > div')
+
+  it.each([
+    ['brand', 'bg-brand'],
+    ['warning', 'bg-warning-fill'],
+  ] as const)('o tom %s pinta a barra com %s', (tone, className) => {
+    const { container } = render(<ProgressBar label="Progresso" value={50} max={100} tone={tone} />)
+    expect(fill(container)).toHaveClass(className)
+  })
+
+  it('passar do máximo, quando é ruim, pinta de vermelho do dinheiro', () => {
+    const { container } = render(<ProgressBar label="Desejos" value={150} max={100} tone="wants" />)
+    expect(fill(container)).toHaveClass('bg-expense')
+    expect(screen.getByText('150%')).toHaveClass('text-expense')
+  })
+})

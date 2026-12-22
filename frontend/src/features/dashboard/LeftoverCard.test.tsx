@@ -87,11 +87,11 @@ describe('LeftoverCard', () => {
     expect(screen.getByText('Até o próximo salário')).toBeInTheDocument()
     const rows = screen.getAllByRole('listitem')
     expect(rows.map(lineText)).toEqual([
-      '07/12 · Fatura do PicPay · -R$ 300,00 · fica R$ 300,00',
-      '10/12 · Aluguel · -R$ 450,00 · fica -R$ 150,00',
-      '14/12 · Fatura do Inter · R$ 0,00 · fica -R$ 150,00',
+      '07/12 · Fatura do PicPay · saída, ↓ R$ 300,00 · fica R$ 300,00',
+      '10/12 · Aluguel · saída, ↓ R$ 450,00 · fica negativo, ↓ R$ 150,00',
+      '14/12 · Fatura do Inter · R$ 0,00 · fica negativo, ↓ R$ 150,00',
     ])
-    expect(within(rows[1]).getByText(/^fica/)).toHaveClass('text-destructive')
+    expect(within(rows[1]).getByText('R$ 150,00').parentElement).toHaveClass('text-expense')
     expect(within(rows[2]).getByText('fecha 05/12 · já antecipado')).toBeInTheDocument()
     expect(plain(screen.getByText(/^Vai faltar/).textContent)).toBe('Vai faltar R$ 150,00 até 24/12')
     expect(screen.getByText('Fica negativo em 10/12')).toBeInTheDocument()
@@ -110,8 +110,8 @@ describe('LeftoverCard', () => {
       'Até 24/12 ainda saem R$ 750,00 em faturas, fixas e lançamentos.',
     )
     expect(screen.getAllByRole('listitem').map(lineText)).toEqual([
-      '07/12 · Fatura do PicPay · -R$ 300,00',
-      '10/12 · Aluguel · -R$ 450,00',
+      '07/12 · Fatura do PicPay · saída, ↓ R$ 300,00',
+      '10/12 · Aluguel · saída, ↓ R$ 450,00',
       '14/12 · Fatura do Inter · R$ 0,00',
     ])
     expect(screen.queryByText(/^Saldo de hoje/)).not.toBeInTheDocument()

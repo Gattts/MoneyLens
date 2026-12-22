@@ -63,7 +63,7 @@ function StandbyRow({
       <div className="min-w-0">
         <p className="truncate font-medium">{label}</p>
         <p className="text-sm text-muted-foreground">
-          <span>{group.lines.length}×</span> · <Amount cents={group.totalCents} kind={group.kind} />
+          <span>{group.lines.length}×</span> · <Amount cents={group.totalCents} tone={group.kind} />
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">

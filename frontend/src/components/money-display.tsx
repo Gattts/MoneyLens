@@ -1,16 +1,38 @@
 import type { ReactNode } from 'react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { formatCents } from '@/lib/money'
+import { directionOf, formatCents } from '@/lib/money'
 import { cn } from '@/lib/utils'
 
 /** Exibição de valores: quantias, cartões de total e barras de progresso que mostram estouro. */
 
-export function Amount({ cents, kind, className }: { cents: number; kind?: 'income' | 'expense'; className?: string }) {
+/**
+ * O tom de uma quantia. Entrada e saída levam seta (a seta substitui o sinal e o valor sai sem "-"); `negative` é
+ * o saldo da conta abaixo de zero, em vermelho com ↓, que o leitor de tela ouve como "negativo". Destaque e
+ * poupança só pintam. Sem tom, a quantia herda a cor de quem a contém.
+ */
+export type MoneyTone = 'income' | 'expense' | 'negative' | 'accent' | 'savings'
+
+const TONES: Record<MoneyTone, { className: string; arrow?: '↑' | '↓'; spoken?: string }> = {
+  income: { className: 'text-income', arrow: '↑', spoken: 'entrada' },
+  expense: { className: 'text-expense', arrow: '↓', spoken: 'saída' },
+  negative: { className: 'text-expense', arrow: '↓', spoken: 'negativo' },
+  accent: { className: 'text-primary' },
+  savings: { className: 'text-savings' },
+}
+
+export function Amount({ cents, tone, className }: { cents: number; tone?: MoneyTone; className?: string }) {
+  const style = tone ? TONES[tone] : undefined
+  const arrow = style?.arrow
   return (
-    <span className={cn('tabular-nums', kind === 'income' && 'text-income', className)}>
-      {kind === 'income' ? '+ ' : ''}
-      {formatCents(cents)}
+    <span className={cn('tabular-nums', style?.className, className)}>
+      {arrow && (
+        <>
+          <span className="sr-only">{style.spoken}, </span>
+          <span aria-hidden="true">{arrow}</span>{' '}
+        </>
+      )}
+      <span>{formatCents(arrow ? Math.abs(cents) : cents)}</span>
     </span>
   )
 }
@@ -19,23 +41,23 @@ interface StatCardProps {
   title: string
   cents: number
   hint?: ReactNode
-  /** `danger`: o valor sai em vermelho mesmo sem sinal (ex.: "Vai faltar R$ 150,00"). */
-  tone?: 'income' | 'expense' | 'savings' | 'neutral' | 'danger'
+  /**
+   * `result` segue o sinal (positivo entra, negativo sai, zero fica neutro) e mostra o valor sem sinal; `danger`
+   * é uma falta já sem sinal (ex.: "Vai faltar R$ 150,00") e sai como saída.
+   */
+  tone: 'income' | 'expense' | 'savings' | 'result' | 'danger'
 }
 
-export function StatCard({ title, cents, hint, tone = 'neutral' }: StatCardProps) {
-  const toneClass = {
-    income: 'text-income',
-    expense: 'text-foreground',
-    savings: 'text-savings',
-    neutral: cents < 0 ? 'text-destructive' : 'text-foreground',
-    danger: 'text-destructive',
-  }[tone]
+export function StatCard({ title, cents, hint, tone }: StatCardProps) {
+  const amountTone: MoneyTone | undefined =
+    tone === 'result' ? directionOf(cents) : tone === 'danger' ? 'expense' : tone
   return (
     <Card>
       <CardHeader>
         <CardDescription>{title}</CardDescription>
-        <CardTitle className={cn('text-2xl tabular-nums', toneClass)}>{formatCents(cents)}</CardTitle>
+        <CardTitle className="text-2xl">
+          <Amount cents={cents} tone={amountTone} />
+        </CardTitle>
       </CardHeader>
       {hint && <CardContent className="text-xs text-muted-foreground">{hint}</CardContent>}
     </Card>
@@ -46,7 +68,7 @@ interface ProgressBarProps {
   label: string
   value: number
   max: number
-  tone: 'needs' | 'wants' | 'savings' | 'income' | 'neutral'
+  tone: 'needs' | 'wants' | 'savings' | 'income' | 'neutral' | 'brand' | 'warning'
   /** Passar do máximo é ruim (gasto) ou bom (poupança)? */
   overflowIsBad?: boolean
   detail?: ReactNode
@@ -62,6 +84,8 @@ export function ProgressBar({ label, value, max, tone, overflowIsBad = true, det
     savings: 'bg-savings',
     income: 'bg-income',
     neutral: 'bg-primary',
+    brand: 'bg-brand',
+    warning: 'bg-warning-fill',
   }[tone]
   const pctText = Number.isFinite(pct) ? `${pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : 'sem limite'
   return (
@@ -71,7 +95,7 @@ export function ProgressBar({ label, value, max, tone, overflowIsBad = true, det
         <span
           className={cn(
             'tabular-nums text-xs',
-            over && overflowIsBad ? 'font-semibold text-destructive' : 'text-muted-foreground',
+            over && overflowIsBad ? 'font-semibold text-expense' : 'text-muted-foreground',
           )}
         >
           {pctText}
@@ -87,7 +111,7 @@ export function ProgressBar({ label, value, max, tone, overflowIsBad = true, det
         aria-valuetext={pctText}
       >
         <div
-          className={cn('h-full rounded-full transition-all', over && overflowIsBad ? 'bg-destructive' : fill)}
+          className={cn('h-full rounded-full transition-all', over && overflowIsBad ? 'bg-expense' : fill)}
           style={{ width: `${Math.min(Number.isFinite(pct) ? pct : 100, 100)}%` }}
         />
       </div>

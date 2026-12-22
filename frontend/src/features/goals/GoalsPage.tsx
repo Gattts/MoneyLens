@@ -12,12 +12,13 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { useEditor, useQuickAction, useRemove } from '@/hooks/useCrud'
 import { api } from '@/lib/api'
-import { formatMonthShort } from '@/lib/dates'
+import { formatMonthShort, todayIso } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
 import { useGoals, useRefreshData } from '@/lib/queries'
 import type { Goal, GoalInput } from '@/lib/types'
 
 import { GoalForm } from './GoalForm'
+import { isGoalLate } from './goal-status'
 
 function toInput(goal: Goal): GoalInput {
   return {
@@ -39,6 +40,7 @@ function pace(goal: Goal): string | null {
 
 export function GoalsPage() {
   const goals = useGoals()
+  const today = todayIso()
   const refresh = useRefreshData()
   const editor = useEditor<Goal>()
   const removal = useRemove<Goal>(api.goals.remove, 'Meta excluída.')
@@ -87,38 +89,44 @@ export function GoalsPage() {
         </Empty>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {goals.data.map((goal) => (
-            <Card key={goal.id} className={goal.archived ? 'opacity-70' : undefined}>
-              <CardHeader className="flex flex-row items-center justify-between gap-2">
-                <CardTitle>{`${goal.icon} ${goal.name}`.trim()}</CardTitle>
-                {goal.archived && <Badge variant="secondary">Arquivada</Badge>}
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                <ProgressBar
-                  label="Progresso"
-                  value={goal.saved_cents}
-                  max={goal.target_cents}
-                  tone="savings"
-                  overflowIsBad={false}
-                  detail={`${formatCents(goal.saved_cents)} de ${formatCents(goal.target_cents)}`}
-                />
-                {goal.remaining_cents > 0 && <p className="text-sm">Faltam {formatCents(goal.remaining_cents)}.</p>}
-                {pace(goal) && <p className="text-sm text-muted-foreground">{pace(goal)}</p>}
-              </CardContent>
-              <CardFooter className="flex flex-wrap gap-2">
-                <Button variant="ghost" size="sm" onClick={() => editor.edit(goal)}>
-                  <PencilIcon /> Editar
-                </Button>
-                <Button variant="ghost" size="sm" disabled={archive.isPending} onClick={() => archive.mutate(goal)}>
-                  {goal.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}{' '}
-                  {goal.archived ? 'Desarquivar' : 'Arquivar'}
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => removal.ask(goal)}>
-                  <Trash2Icon /> Excluir
-                </Button>
-              </CardFooter>
-            </Card>
-          ))}
+          {goals.data.map((goal) => {
+            const late = isGoalLate(goal, today)
+            return (
+              <Card key={goal.id} className={goal.archived ? 'opacity-70' : undefined}>
+                <CardHeader className="flex flex-row items-center justify-between gap-2">
+                  <CardTitle>{`${goal.icon} ${goal.name}`.trim()}</CardTitle>
+                  <div className="flex gap-1.5">
+                    {late && <Badge className="bg-warning-fill/15 text-warning">atrasada</Badge>}
+                    {goal.archived && <Badge variant="secondary">Arquivada</Badge>}
+                  </div>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3">
+                  <ProgressBar
+                    label="Progresso"
+                    value={goal.saved_cents}
+                    max={goal.target_cents}
+                    tone={late ? 'warning' : 'brand'}
+                    overflowIsBad={false}
+                    detail={`${formatCents(goal.saved_cents)} de ${formatCents(goal.target_cents)}`}
+                  />
+                  {goal.remaining_cents > 0 && <p className="text-sm">Faltam {formatCents(goal.remaining_cents)}.</p>}
+                  {pace(goal) && <p className="text-sm text-muted-foreground">{pace(goal)}</p>}
+                </CardContent>
+                <CardFooter className="flex flex-wrap gap-2">
+                  <Button variant="ghost" size="sm" onClick={() => editor.edit(goal)}>
+                    <PencilIcon /> Editar
+                  </Button>
+                  <Button variant="ghost" size="sm" disabled={archive.isPending} onClick={() => archive.mutate(goal)}>
+                    {goal.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}{' '}
+                    {goal.archived ? 'Desarquivar' : 'Arquivar'}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => removal.ask(goal)}>
+                    <Trash2Icon /> Excluir
+                  </Button>
+                </CardFooter>
+              </Card>
+            )
+          })}
         </div>
       )}
 
