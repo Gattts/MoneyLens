@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { useEditor, useQuickAction, useRemove } from '@/hooks/useCrud'
+import { useCreateOnArrival } from '@/hooks/useCreateOnArrival'
 import { api } from '@/lib/api'
 import { formatMonthShort, todayIso } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
@@ -43,6 +44,7 @@ export function GoalsPage() {
   const today = todayIso()
   const refresh = useRefreshData()
   const editor = useEditor<Goal>()
+  useCreateOnArrival(editor.create)
   const removal = useRemove<Goal>(api.goals.remove, 'Meta excluída.')
   const archive = useQuickAction(
     (goal: Goal) => api.goals.update(goal.id, { ...toInput(goal), archived: !goal.archived }),

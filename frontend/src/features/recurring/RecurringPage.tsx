@@ -13,6 +13,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { paymentLabel } from '@/features/entries/entry-rules'
 import { useEditor, useRemove } from '@/hooks/useCrud'
+import { useCreateOnArrival } from '@/hooks/useCreateOnArrival'
 import { api } from '@/lib/api'
 import { currentMonth, formatMonthShort } from '@/lib/dates'
 import { useCards, useCategories, useRecurring, useRefreshData } from '@/lib/queries'
@@ -30,6 +31,7 @@ export function RecurringPage() {
   const cards = useCards()
   const refresh = useRefreshData()
   const editor = useEditor<RecurringRule>()
+  useCreateOnArrival(editor.create)
   const removal = useRemove<RecurringRule>(api.recurring.remove, 'Fixa excluída.')
   const categoryById = new Map(categories.data?.map((category) => [category.id, category]))
 

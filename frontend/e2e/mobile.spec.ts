@@ -39,6 +39,24 @@ test('no celular, o fim de uma página longa fica acima da barra', async ({ page
   expect(last!.y + last!.height).toBeLessThanOrEqual(dock!.y)
 })
 
+test('no celular, a lente abre os atalhos dentro da tela', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await login(page)
+  const lens = page.getByRole('button', { name: 'Criar' })
+  await lens.click()
+  await expect(page.getByRole('menuitem')).toHaveCount(4)
+  // Espera os atalhos chegarem ao lugar (a transição de cada um termina em uns 320 ms).
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'))
+  for (const target of [lens, ...(await page.getByRole('menuitem').all())]) {
+    const box = (await target.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.height).toBeGreaterThanOrEqual(44)
+  }
+})
+
 for (const path of [
   '/',
   '/lancamentos',

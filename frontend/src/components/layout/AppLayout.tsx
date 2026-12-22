@@ -4,9 +4,14 @@ import { Outlet, useLocation } from 'react-router'
 import { LoadingBlock } from '@/components/query-state'
 import { AlertsProvider } from '@/features/limits/AlertsPanel'
 import { useAlertToast } from '@/features/limits/useAlertToast'
+import { TransactionDialog } from '@/features/transactions/TransactionDialog'
+import { useMonthParam } from '@/hooks/usePeriodParams'
+import { currentMonth } from '@/lib/dates'
 
 import { Dock } from './Dock'
+import { LensFan } from './LensFan'
 import { MoreSheet } from './MoreSheet'
+import { PAGES_WITH_MONTH } from './nav-items'
 import { TopBar } from './TopBar'
 
 export function AppLayout() {
@@ -19,9 +24,13 @@ export function AppLayout() {
 
 function Shell() {
   const [moreOpen, setMoreOpen] = useState(false)
+  const [newTransaction, setNewTransaction] = useState(false)
   // A URL muda na hora, mas a página antiga fica na tela até o código da nova chegar: `data-route` diz qual está
   // de fato aparecendo (os testes de ponta a ponta esperam por ela antes de clicar).
   const { pathname } = useLocation()
+  // O lançamento da lente usa o mês da página, quando ela tem mês (como o "Novo lançamento" de Lançamentos).
+  const [pageMonth] = useMonthParam()
+  const month = PAGES_WITH_MONTH.has(pathname) ? pageMonth : currentMonth()
   useAlertToast()
   return (
     <div className="flex min-h-svh flex-col">
@@ -35,8 +44,11 @@ function Shell() {
           <Outlet />
         </Suspense>
       </main>
-      <Dock moreOpen={moreOpen} onOpenMore={() => setMoreOpen(true)} />
+      <Dock moreOpen={moreOpen} onOpenMore={() => setMoreOpen(true)}>
+        <LensFan onNewTransaction={() => setNewTransaction(true)} />
+      </Dock>
       <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} />
+      <TransactionDialog open={newTransaction} onOpenChange={setNewTransaction} month={month} />
     </div>
   )
 }

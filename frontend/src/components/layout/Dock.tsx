@@ -10,8 +10,9 @@ const ITEM =
   'flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1 text-[0.7rem] font-semibold leading-none transition-colors outline-none hover:text-dock-active focus-visible:ring-2 focus-visible:ring-dock-active'
 
 /**
- * A barra flutuante, presa embaixo e centralizada. `children` fica no fim dela (o lugar da lente). O Mais fica ativo
- * quando a página aberta mora nele, e no celular também quando ela mora na barra só no computador (Metas).
+ * A barra flutuante, presa embaixo e centralizada. `children` é o lugar da lente: no computador fica dentro da pílula,
+ * no fim; no celular, num botão redondo ao lado dela. O Mais fica ativo quando a página aberta mora nele, e no celular
+ * também quando ela mora na barra só no computador (Metas).
  */
 export function Dock({
   moreOpen,
@@ -26,10 +27,10 @@ export function Dock({
   const placement = placementOf(pathname)
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-3">
-      <div className="pointer-events-auto flex items-center gap-2">
+      <div className="pointer-events-auto flex items-center gap-2 md:gap-1 md:rounded-full md:border md:border-dock-border md:bg-dock md:p-1.5 md:pr-2 md:shadow-lg md:shadow-black/20">
         <nav
           aria-label="Principal"
-          className="flex items-center gap-1 rounded-full border border-dock-border bg-dock p-1.5 text-dock-foreground shadow-lg shadow-black/20"
+          className="flex items-center gap-1 text-dock-foreground max-md:rounded-full max-md:border max-md:border-dock-border max-md:bg-dock max-md:p-1.5 max-md:shadow-lg max-md:shadow-black/20"
         >
           {NAV_ITEMS.filter((item) => item.placement !== 'more').map(({ to, label, icon: Icon, placement: where }) => (
             <NavLink

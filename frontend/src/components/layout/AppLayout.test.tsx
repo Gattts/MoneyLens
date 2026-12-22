@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { AuthContext } from '@/features/auth/auth-context'
 import { api } from '@/lib/api'
+import { todayIso } from '@/lib/dates'
 
 import { AppLayout } from './AppLayout'
 
@@ -17,11 +18,17 @@ vi.mock('@/lib/api', async (importOriginal) => {
       ...original.api,
       alerts: { list: vi.fn(), read: vi.fn() },
       notices: { list: vi.fn(), read: vi.fn(), close: vi.fn() },
+      categories: { ...original.api.categories, list: vi.fn() },
+      cards: { ...original.api.cards, list: vi.fn() },
+      goals: { ...original.api.goals, list: vi.fn() },
     },
   }
 })
 vi.mocked(api.alerts.list).mockResolvedValue({ unread: 0, items: [] })
 vi.mocked(api.notices.list).mockResolvedValue({ unread: 0, items: [] })
+vi.mocked(api.categories.list).mockResolvedValue([])
+vi.mocked(api.cards.list).mockResolvedValue([])
+vi.mocked(api.goals.list).mockResolvedValue([])
 
 function renderLayout(isAdmin: boolean, path = '/') {
   render(
@@ -116,6 +123,30 @@ describe('AppLayout', () => {
     const top = screen.getByRole('banner')
     for (const name of ['Ocultar valores', 'Avisos', 'Usar tema escuro', 'Menu da conta'])
       expect(within(top).getByRole('button', { name })).toBeInTheDocument()
+  })
+
+  it('a lente fica junto da barra flutuante', () => {
+    renderLayout(false)
+    expect(screen.getByRole('button', { name: 'Criar' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('o Lançamento da lente abre a janela ali mesmo, com o mês da página', async () => {
+    renderLayout(false, '/lancamentos?mes=2026-10')
+    await userEvent.click(screen.getByRole('button', { name: 'Criar' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Lançamento' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Novo lançamento' })
+    expect(await within(dialog).findByLabelText('Data')).toHaveValue('2026-10-01')
+    // A janela é modal: o resto da tela, inclusive a lente, sai do alcance (por isso o hidden aqui).
+    expect(screen.queryByRole('button', { name: 'Criar' })).not.toBeInTheDocument()
+    expect(screen.getByRole('main', { hidden: true })).toHaveAttribute('data-route', '/lancamentos')
+  })
+
+  it('numa página sem mês, o Lançamento da lente usa o mês atual', async () => {
+    renderLayout(false, '/fixas?mes=2020-01')
+    await userEvent.click(screen.getByRole('button', { name: 'Criar' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Lançamento' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Novo lançamento' })
+    expect(await within(dialog).findByLabelText('Data')).toHaveValue(todayIso())
   })
 
   it('o conteúdo informa a rota que está na tela (os testes de ponta a ponta esperam por ela)', () => {

@@ -42,3 +42,50 @@ test('o Mais abre acima da barra, leva o mês para Tetos e fecha com Esc', async
   await page.keyboard.press('Escape')
   await expect(more).toBeHidden()
 })
+
+test('a lente leva cada atalho ao lugar certo', async ({ page }) => {
+  await login(page)
+  const lens = page.getByRole('button', { name: 'Criar' })
+  const path = () => new URL(page.url()).pathname
+
+  await lens.click()
+  await expect(page.getByRole('menuitem')).toHaveCount(4)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menuitem')).toHaveCount(0)
+  await expect(lens).toBeFocused()
+
+  await lens.click()
+  await page.getByRole('menuitem', { name: 'Meta' }).click()
+  await expect.poll(path).toBe('/metas')
+  await expect(page.getByRole('dialog', { name: 'Nova meta' })).toBeVisible()
+  expect(page.url()).not.toContain('nova')
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Metas' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await lens.click()
+  await page.getByRole('menuitem', { name: 'Lançamento' }).click()
+  await expect(page.getByRole('dialog', { name: 'Novo lançamento' })).toBeVisible()
+  expect(path()).toBe('/metas')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await lens.click()
+  await page.getByRole('menuitem', { name: 'Fixa' }).click()
+  await expect.poll(path).toBe('/fixas')
+  await expect(page.getByRole('dialog', { name: 'Nova fixa' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await lens.click()
+  await page.getByRole('menuitem', { name: 'Fatura' }).click()
+  await expect.poll(path).toBe('/faturas')
+})
+
+test('com a janela aberta, a lente fica fora do alcance', async ({ page }) => {
+  await login(page)
+  await page.getByRole('button', { name: 'Novo lançamento' }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Novo lançamento' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Criar' })).toHaveCount(0)
+})

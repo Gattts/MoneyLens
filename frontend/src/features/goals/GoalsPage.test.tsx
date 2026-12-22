@@ -30,9 +30,9 @@ function goal(overrides: Partial<Goal>): Goal {
   }
 }
 
-function renderPage() {
+function renderPage(path = '/metas') {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <QueryClientProvider client={new QueryClient()}>
         <GoalsPage />
       </QueryClientProvider>
@@ -53,5 +53,10 @@ describe('GoalsPage', () => {
     expect(within(late).getByRole('progressbar').firstElementChild).toHaveClass('bg-warning-fill')
     expect(within(onTime).queryByText('atrasada')).not.toBeInTheDocument()
     expect(within(onTime).getByRole('progressbar').firstElementChild).toHaveClass('bg-brand')
+  })
+
+  it('chegando pelo atalho da lente (?nova=1), a janela Nova meta já abre', async () => {
+    renderPage('/metas?nova=1')
+    expect(await screen.findByRole('dialog', { name: 'Nova meta' })).toBeInTheDocument()
   })
 })

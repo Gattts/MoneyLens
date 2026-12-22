@@ -346,3 +346,40 @@
     backdrop-filter: blur(14px);
   }
 }
+
+/*
+ * O leque da lente (LensFan): cada atalho sai do centro da lente até o seu ponto (--fan-x/--fan-y no computador,
+ * --fan-x-m/--fan-y-m no celular), com o atraso escrito em cada um. O centro do círculo do atalho (44px) fica no ponto.
+ * Fechando, voltam para dentro da lente em ordem inversa. Com menos movimento, aparecem e somem no lugar.
+ */
+.fan-item {
+  --x: var(--fan-x-m);
+  --y: var(--fan-y-m);
+  translate: calc(var(--x) - 50%) calc(var(--y) - 1.375rem);
+  transition-property: translate, scale, opacity;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (width >= 48rem) {
+  .fan-item {
+    --x: var(--fan-x);
+    --y: var(--fan-y);
+  }
+}
+@starting-style {
+  .fan-item {
+    translate: -50% -1.375rem;
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+.fan-item[data-state='closing'] {
+  translate: -50% -1.375rem;
+  scale: 0.4;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fan-item {
+    transition: none;
+  }
+}
