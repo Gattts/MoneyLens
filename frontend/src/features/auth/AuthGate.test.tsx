@@ -25,7 +25,7 @@ function LogoutButton() {
 
 describe('AuthGate', () => {
   it('sair volta para a tela de login sem recarregar a página', async () => {
-    vi.mocked(api.auth.me).mockResolvedValue({ username: 'ana', is_admin: false })
+    vi.mocked(api.auth.me).mockResolvedValue({ username: 'ana', is_admin: false, palette: 'cobre', theme_mode: 'auto' })
     vi.mocked(api.auth.logout).mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(

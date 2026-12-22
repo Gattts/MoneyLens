@@ -26,7 +26,12 @@ function renderLayout(isAdmin: boolean, path = '/') {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={[path]}>
-        <AuthContext.Provider value={{ user: { username: 'ana', is_admin: isAdmin }, logout: vi.fn() }}>
+        <AuthContext.Provider
+          value={{
+            user: { username: 'ana', is_admin: isAdmin, palette: 'cobre', theme_mode: 'auto' },
+            logout: vi.fn(),
+          }}
+        >
           <AppLayout />
         </AuthContext.Provider>
       </MemoryRouter>

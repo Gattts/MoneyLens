@@ -2,6 +2,7 @@ import type {
   AccountBalanceInput,
   ActivateInput,
   AdminUser,
+  AppearanceInput,
   BudgetSettings,
   Card,
   CardInput,
@@ -130,6 +131,7 @@ export const api = {
     logout: () => post<void>('/auth/logout'),
     me: () => get<Me>('/auth/me'),
     activate: (body: ActivateInput) => post<Me>('/auth/activate', body),
+    saveAppearance: (body: AppearanceInput) => put<Me>('/auth/me/aparencia', body),
   },
   admin: {
     users: {

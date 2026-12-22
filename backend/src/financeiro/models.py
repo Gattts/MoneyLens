@@ -35,10 +35,12 @@ from financeiro.domain.enums import (
     MatchType,
     NoticeClosing,
     NoticeKind,
+    Palette,
     PaymentMethod,
     PaymentSource,
     RuleSource,
     SkipReason,
+    ThemeMode,
 )
 
 NAMING_CONVENTION = {
@@ -92,6 +94,15 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     # Incrementado ao trocar a senha: invalida todos os cookies de sessão emitidos antes.
     session_version: Mapped[int] = mapped_column(default=1)
+    # Aparência da pessoa, igual em todos os aparelhos; o padrão também no banco, para as contas antigas.
+    palette: Mapped[Palette] = mapped_column(
+        str_enum(Palette, "palette"), default=Palette.COBRE, server_default=Palette.COBRE.value
+    )
+    theme_mode: Mapped[ThemeMode] = mapped_column(
+        str_enum(ThemeMode, "theme_mode", length=8),
+        default=ThemeMode.AUTO,
+        server_default=ThemeMode.AUTO.value,
+    )
 
 
 class Category(CreatedAtMixin, Base):

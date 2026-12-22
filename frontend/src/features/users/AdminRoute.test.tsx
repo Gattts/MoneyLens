@@ -9,7 +9,9 @@ import { AdminRoute } from './AdminRoute'
 function renderRoute(isAdmin: boolean) {
   render(
     <MemoryRouter>
-      <AuthContext.Provider value={{ user: { username: 'bia', is_admin: isAdmin }, logout: vi.fn() }}>
+      <AuthContext.Provider
+        value={{ user: { username: 'bia', is_admin: isAdmin, palette: 'cobre', theme_mode: 'auto' }, logout: vi.fn() }}
+      >
         <AdminRoute>
           <p>Conteúdo de administração</p>
         </AdminRoute>

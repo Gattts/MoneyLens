@@ -7,8 +7,10 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from financeiro.db import DbSession
+from financeiro.domain.enums import Palette, ThemeMode
 from financeiro.errors import AppError
 from financeiro.models import User
+from financeiro.schemas.common import InputModel
 from financeiro.schemas.users import ActivateIn
 from financeiro.security import (
     SESSION_USER_KEY,
@@ -38,6 +40,19 @@ class LoginIn(BaseModel):
 class MeOut(BaseModel):
     username: str
     is_admin: bool
+    palette: Palette
+    theme_mode: ThemeMode
+
+
+class AppearanceIn(InputModel):
+    palette: Palette
+    theme_mode: ThemeMode
+
+
+def _me_out(user: User) -> MeOut:
+    return MeOut(
+        username=user.username, is_admin=user.is_admin, palette=user.palette, theme_mode=user.theme_mode
+    )
 
 
 @router.post("/login")
@@ -71,7 +86,16 @@ def logout(request: Request, session: DbSession) -> None:
 
 @router.get("/me")
 def me(user: CurrentUser) -> MeOut:
-    return MeOut(username=user.username, is_admin=user.is_admin)
+    return _me_out(user)
+
+
+@router.put("/me/aparencia")
+def save_appearance(body: AppearanceIn, user: CurrentUser, session: DbSession) -> MeOut:
+    """Grava a paleta e o modo de quem está logado; vale em todos os aparelhos."""
+    user.palette = body.palette
+    user.theme_mode = body.theme_mode
+    session.commit()
+    return _me_out(user)
 
 
 @router.post("/activate")
@@ -95,7 +119,7 @@ def _open_session(request: Request, user: User) -> MeOut:
     request.session.clear()
     request.session[SESSION_USER_KEY] = user.id
     request.session[SESSION_VERSION_KEY] = user.session_version
-    return MeOut(username=user.username, is_admin=user.is_admin)
+    return _me_out(user)
 
 
 def _ensure_not_throttled(limiter: LoginRateLimiter, client: str) -> None:

@@ -13,8 +13,9 @@ def login(client, password=PASSWORD, username=USERNAME):
 def test_login_with_valid_credentials_opens_a_session(anon_client, user):
     response = login(anon_client)
     assert response.status_code == 200
-    assert response.json() == {"username": USERNAME, "is_admin": True}
-    assert anon_client.get("/api/auth/me").json() == {"username": USERNAME, "is_admin": True}
+    me = {"username": USERNAME, "is_admin": True, "palette": "cobre", "theme_mode": "auto"}
+    assert response.json() == me
+    assert anon_client.get("/api/auth/me").json() == me
 
 
 def test_wrong_password_and_unknown_user_get_the_same_generic_message(anon_client, user):

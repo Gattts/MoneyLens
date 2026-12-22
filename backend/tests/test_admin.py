@@ -74,7 +74,12 @@ def test_activation_opens_session_and_consumes_code(client, guest):
     code = invite(client)["code"]
     response = activate(guest, "maria", code)
     assert response.status_code == 200, response.text
-    assert response.json() == {"username": "maria", "is_admin": False}
+    assert response.json() == {
+        "username": "maria",
+        "is_admin": False,
+        "palette": "cobre",
+        "theme_mode": "auto",
+    }
     assert guest.get("/api/auth/me").json()["username"] == "maria"
     again = activate(guest, "maria", code, "outra-senha-123")
     assert (again.status_code, again.json()["detail"]) == (401, REFUSED)
@@ -167,7 +172,8 @@ def test_new_user_starts_with_default_package(client, guest):
 
 
 def test_me_reports_admin_flag(client):
-    assert client.get("/api/auth/me").json() == {"username": "ana", "is_admin": True}
+    me = {"username": "ana", "is_admin": True, "palette": "cobre", "theme_mode": "auto"}
+    assert client.get("/api/auth/me").json() == me
 
 
 def test_logs_never_contain_codes_or_passwords(client, guest, caplog):
