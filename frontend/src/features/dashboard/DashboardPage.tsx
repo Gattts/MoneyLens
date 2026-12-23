@@ -433,7 +433,8 @@ export function DashboardPage() {
   const late = isCurrent ? (previous.data?.pending ?? []) : []
   const [creating, setCreating] = useState(false)
   // No mês atual, com saldo informado, o 4º número diz quanto vai sobrar até a véspera do salário; a frase do título
-  // repete esse número. Enquanto o resumo do mês novo não chega (o da tela ainda é o do mês anterior), fica o esqueleto.
+  // repete esse número. Enquanto o resumo do mês novo não chega (o da tela ainda é o do mês anterior), fica o esqueleto;
+  // se ele falha, o título fica simples.
   const leftover = useLeftover(isCurrent)
   const statOf = (data: MonthSummary) =>
     leftoverStat(isCurrent ? leftover.data : undefined, data.balance_cents, data.realized_balance_cents, month)
@@ -445,7 +446,7 @@ export function DashboardPage() {
         title="Início"
         month={month}
         sentence={
-          stat ? (
+          summary.isError ? undefined : stat ? (
             <>
               {stat.sentence.before}
               <Amount cents={stat.cents} tone={stat.tone === 'danger' ? 'expense' : directionOf(stat.cents)} />

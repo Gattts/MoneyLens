@@ -2,7 +2,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 
 import { Amount, StatCard } from '@/components/money-display'
-import { PageHeader, SectionCard } from '@/components/page'
+import { Chip, PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
 import {
@@ -54,12 +54,45 @@ function MonthRow({ month }: { month: YearMonth }) {
 export function AnnualPage() {
   const [year, setYear] = useYearParam()
   const summary = useYearSummary(year)
+  // Ao trocar de ano, a consulta mostra o ano anterior até o novo chegar; a frase e os chips esperam o novo.
+  const settled = summary.data && !summary.isPlaceholderData ? summary.data : null
+  const spent = settled ? settled.needs.total_cents + settled.wants.total_cents + settled.savings.total_cents : 0
 
   return (
     <>
       <PageHeader
         title="Balanço anual"
-        description="O ano mês a mês. Linhas com * ainda têm fixas a confirmar."
+        description="O ano mês a mês."
+        sentence={
+          summary.isError ? undefined : !settled ? (
+            <SentenceSkeleton />
+          ) : settled.balance_cents >= 0 ? (
+            <>
+              Em {settled.year}, sobraram{' '}
+              <Amount cents={settled.balance_cents} tone={directionOf(settled.balance_cents)} />.
+            </>
+          ) : (
+            <>
+              Em {settled.year}, faltaram <Amount cents={settled.balance_cents} tone="expense" />.
+            </>
+          )
+        }
+        chips={
+          settled && (
+            <>
+              <Chip>
+                Entrou{' '}
+                <Amount
+                  cents={settled.income.total_cents}
+                  tone={settled.income.total_cents > 0 ? 'income' : undefined}
+                />
+              </Chip>
+              <Chip>
+                Saiu <Amount cents={spent} tone={spent > 0 ? 'expense' : undefined} />
+              </Chip>
+            </>
+          )
+        }
         actions={
           <div className="flex items-center gap-1" role="group" aria-label="Escolher ano">
             <Button
@@ -147,7 +180,7 @@ export function AnnualPage() {
             </ChartContainer>
           </SectionCard>
 
-          <SectionCard title="Mês a mês">
+          <SectionCard title="Mês a mês" description="Linhas com * ainda têm fixas a confirmar.">
             <Table>
               <TableHeader>
                 <TableRow>

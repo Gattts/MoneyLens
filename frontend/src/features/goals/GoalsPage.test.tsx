@@ -59,4 +59,35 @@ describe('GoalsPage', () => {
     renderPage('/metas?nova=1')
     expect(await screen.findByRole('dialog', { name: 'Nova meta' })).toBeInTheDocument()
   })
+
+  it('a frase soma o guardado nas metas, na cor de destaque; os chips contam as metas e as atrasadas', async () => {
+    vi.mocked(api.goals.list).mockResolvedValue([
+      goal({ id: 1, name: 'Viagem', saved_cents: 20_000, target_date: '2020-01-31' }),
+      goal({ id: 2, name: 'Reserva', saved_cents: 23_000 }),
+      goal({ id: 3, name: 'Carro', saved_cents: 90_000, archived: true }),
+    ])
+    renderPage()
+    expect(screen.getByRole('heading', { level: 1, name: 'Metas' })).toBeInTheDocument()
+    const sentence = await screen.findByText(/^Você já guardou/)
+    expect(sentence).toHaveTextContent('Você já guardou R$ 430,00 nas metas.')
+    expect(sentence.querySelector('.text-primary')).not.toBeNull()
+    expect(screen.getByText('2 metas')).toHaveAttribute('data-slot', 'chip')
+    expect(screen.getByText('2 metas')).not.toHaveClass('text-warning')
+    expect(screen.getByText('1 atrasada')).toHaveClass('text-warning')
+    expect(screen.queryByText('Objetivos de poupança e quanto falta para chegar lá.')).not.toBeInTheDocument()
+  })
+
+  it('uma meta só, em dia: o chip diz "1 meta" e não há chip de atrasada', async () => {
+    vi.mocked(api.goals.list).mockResolvedValue([goal({ id: 2, name: 'Reserva' })])
+    renderPage()
+    expect(await screen.findByText('1 meta')).toHaveAttribute('data-slot', 'chip')
+    expect(screen.queryByText(/atrasada/)).not.toBeInTheDocument()
+  })
+
+  it('sem meta aberta (só arquivadas), o título fica simples, com a descrição', async () => {
+    vi.mocked(api.goals.list).mockResolvedValue([goal({ id: 3, name: 'Carro', archived: true })])
+    renderPage()
+    expect(await screen.findByText('Objetivos de poupança e quanto falta para chegar lá.')).toBeInTheDocument()
+    expect(screen.queryByText(/^Você já guardou/)).not.toBeInTheDocument()
+  })
 })

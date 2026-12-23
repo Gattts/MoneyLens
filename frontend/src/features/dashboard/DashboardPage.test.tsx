@@ -451,6 +451,14 @@ describe('DashboardPage, quanto vai sobrar', () => {
     }
   })
 
+  it('se o resumo falha, o título fica simples, sem o esqueleto da frase pulsando ao lado do erro', async () => {
+    vi.mocked(api.summary.month).mockRejectedValue(new Error('Sem conexão com o servidor.'))
+    renderAt('/?mes=2026-11')
+    expect(await screen.findByText('Sem conexão com o servidor.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(document.querySelector('header .animate-pulse')).toBeNull()
+  })
+
   it('com saldo mostra Vai sobrar até 24/12 e o resultado do mês', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ end_cents: 5_000, first_negative: null }))
     renderAt(`/?mes=${currentMonth()}`)

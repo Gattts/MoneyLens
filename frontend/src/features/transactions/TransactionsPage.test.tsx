@@ -121,6 +121,15 @@ describe('TransactionsPage, título em frase', () => {
     expect(screen.queryByText(/^Fixas a confirmar/)).not.toBeInTheDocument()
   })
 
+  it('se a lista do mês falha, o título fica simples, sem o esqueleto da frase pulsando ao lado do erro', async () => {
+    vi.mocked(api.transactions.list).mockRejectedValue(new Error('Sem conexão com o servidor.'))
+    renderPage()
+    expect(await screen.findByText('Sem conexão com o servidor.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Lançamentos' })).toBeInTheDocument()
+    expect(document.querySelector('header .animate-pulse')).toBeNull()
+    expect(document.querySelector('[data-slot="chip"]')).toBeNull()
+  })
+
   it('mês sem saídas diz "Nenhuma saída em dezembro."', async () => {
     vi.mocked(api.transactions.list).mockResolvedValue([row(3, 'income', 720000, 'Salário')])
     renderPage()

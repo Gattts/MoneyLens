@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
 
@@ -94,5 +94,35 @@ describe('ForecastPage, fonte da previsão', () => {
       .mockResolvedValue(forecast({ source: 'model' }))
     renderPage()
     expect(await screen.findByText(/pelo seu modelo/)).toBeInTheDocument()
+  })
+})
+
+describe('ForecastPage, frase do título', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-27T12:00:00'))
+    vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
+    vi.mocked(api.forecast.models).mockReset().mockResolvedValue(MODELS)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('com histórico suficiente: "Previsão de R$ 360,00 em gastos para outubro.", na cor de destaque', async () => {
+    renderPage()
+    expect(screen.getByRole('heading', { level: 1, name: 'Previsão' })).toBeInTheDocument()
+    const sentence = await screen.findByText(/^Previsão de/)
+    expect(sentence).toHaveTextContent('Previsão de R$ 360,00 em gastos para outubro.')
+    expect(sentence.querySelector('.text-primary')).not.toBeNull()
+    expect(screen.queryByText(/como o modelo está aprendendo/)).not.toBeInTheDocument()
+  })
+
+  it('com menos meses de histórico que o mínimo, o título fica simples, com a descrição', async () => {
+    vi.mocked(api.forecast.month).mockResolvedValue(forecast({ history_months: 2 }))
+    renderPage()
+    expect(
+      await screen.findByText(
+        'Quanto você deve gastar até o fim do mês, por categoria, e como o modelo está aprendendo.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/^Previsão de/)).not.toBeInTheDocument()
   })
 })

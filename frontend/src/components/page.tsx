@@ -1,3 +1,4 @@
+import { InfoIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -78,6 +79,16 @@ export function Chip({ children, tone }: { children: ReactNode; tone?: 'income' 
     >
       {children}
     </span>
+  )
+}
+
+/** Um aviso que explica a página, logo abaixo do cabeçalho; continua lá com ou sem a frase. */
+export function InfoNote({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex items-start gap-2 rounded-lg border bg-background p-3 text-sm text-muted-foreground">
+      <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+      {children}
+    </p>
   )
 }
 

@@ -1,8 +1,8 @@
-import { ArchiveIcon, ArchiveRestoreIcon, InfoIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { ArchiveIcon, ArchiveRestoreIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { ProgressBar } from '@/components/money-display'
-import { PageHeader } from '@/components/page'
+import { Amount, ProgressBar } from '@/components/money-display'
+import { Chip, InfoNote, PageHeader, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormDialog } from '@/components/FormDialog'
@@ -19,7 +19,7 @@ import { useGoals, useRefreshData } from '@/lib/queries'
 import type { Goal, GoalInput } from '@/lib/types'
 
 import { GoalForm } from './GoalForm'
-import { isGoalLate } from './goal-status'
+import { goalsSummary, isGoalLate } from './goal-status'
 
 function toInput(goal: Goal): GoalInput {
   return {
@@ -42,6 +42,8 @@ function pace(goal: Goal): string | null {
 export function GoalsPage() {
   const goals = useGoals()
   const today = todayIso()
+  const summary = goals.data && goalsSummary(goals.data, today)
+  const open = summary && summary.count > 0 ? summary : null
   const refresh = useRefreshData()
   const editor = useEditor<Goal>()
   useCreateOnArrival(editor.create)
@@ -64,17 +66,37 @@ export function GoalsPage() {
       <PageHeader
         title="Metas"
         description="Objetivos de poupança e quanto falta para chegar lá."
+        sentence={
+          goals.isPending ? (
+            <SentenceSkeleton />
+          ) : (
+            open && (
+              <>
+                Você já guardou <Amount cents={open.savedCents} tone="accent" /> nas metas.
+              </>
+            )
+          )
+        }
+        chips={
+          open && (
+            <>
+              <Chip>{open.count === 1 ? '1 meta' : `${open.count} metas`}</Chip>
+              {open.lateCount > 0 && (
+                <Chip tone="warning">{open.lateCount === 1 ? '1 atrasada' : `${open.lateCount} atrasadas`}</Chip>
+              )}
+            </>
+          )
+        }
         actions={
           <Button onClick={editor.create}>
             <PlusIcon /> Nova meta
           </Button>
         }
       />
-      <p className="flex items-start gap-2 rounded-lg border bg-background p-3 text-sm text-muted-foreground">
-        <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <InfoNote>
         Para guardar dinheiro numa meta, lance uma despesa do grupo Poupança (por exemplo, na categoria Investimentos) e
         escolha a meta.
-      </p>
+      </InfoNote>
       {goals.isError ? (
         <QueryError error={goals.error} onRetry={() => void goals.refetch()} />
       ) : goals.isPending ? (

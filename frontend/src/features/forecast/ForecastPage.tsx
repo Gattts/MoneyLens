@@ -1,12 +1,13 @@
-import { PageHeader, SectionCard } from '@/components/page'
+import { Amount } from '@/components/money-display'
+import { PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
-import { formatDate, formatMonthLabel } from '@/lib/dates'
+import { formatDate, formatMonthLabel, formatMonthName } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
 import { useForecast, useForecastModels } from '@/lib/queries'
 import type { ForecastModelInfo } from '@/lib/types'
 
-import { SOURCE_LABELS, byAttention } from './forecast-labels'
+import { MIN_HISTORY_MONTHS, SOURCE_LABELS, byAttention } from './forecast-labels'
 
 const NO_MODEL = 'Usando o modelo base. Rode `financeiro treinar` com pelo menos 2 meses fechados.'
 
@@ -89,11 +90,27 @@ function ModelHistory() {
 
 /** Previsão do mês por categoria e o histórico de treinos do modelo (a vitrine do ML). */
 export function ForecastPage() {
+  // A frase só aparece com histórico bastante, o mesmo mínimo do resumo da previsão no Início.
+  const forecast = useForecast()
+  const data = forecast.data
   return (
     <>
       <PageHeader
         title="Previsão"
         description="Quanto você deve gastar até o fim do mês, por categoria, e como o modelo está aprendendo."
+        sentence={
+          forecast.isPending ? (
+            <SentenceSkeleton />
+          ) : (
+            data &&
+            data.history_months >= MIN_HISTORY_MONTHS && (
+              <>
+                Previsão de <Amount cents={data.total.p50_cents} tone="accent" /> em gastos para{' '}
+                {formatMonthName(data.month)}.
+              </>
+            )
+          )
+        }
       />
       <SectionCard title="Este mês">
         <MonthTable />

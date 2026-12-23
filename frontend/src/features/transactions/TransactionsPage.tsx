@@ -91,7 +91,7 @@ export function TransactionsPage() {
         title="Lançamentos"
         month={month}
         sentence={
-          !totals ? (
+          monthList.isError ? undefined : !totals ? (
             <SentenceSkeleton />
           ) : totals.expenseCents === 0 ? (
             `Nenhuma saída em ${formatMonthName(month)}.`
