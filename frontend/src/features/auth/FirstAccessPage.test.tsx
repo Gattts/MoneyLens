@@ -66,4 +66,19 @@ describe('FirstAccessPage', () => {
     renderPage()
     expect(screen.getByRole('link', { name: 'Voltar ao login' })).toHaveAttribute('href', '/')
   })
+
+  it('fica na moldura das telas de entrar, com o título e o texto de hoje', () => {
+    renderPage()
+    const title = screen.getByRole('heading', { level: 1, name: 'Primeiro acesso' })
+    expect(screen.getByRole('main')).toContainElement(title)
+    expect(
+      screen.getByText('Use o usuário e o código de convite que você recebeu e escolha a sua senha.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Cada real, visto de perto.')).toBeInTheDocument()
+  })
+
+  it('o botão Ativar conta é uma pílula de largura inteira, como o Entrar', () => {
+    renderPage()
+    expect(screen.getByRole('button', { name: 'Ativar conta' })).toHaveClass('w-full', 'rounded-full')
+  })
 })

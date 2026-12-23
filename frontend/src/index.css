@@ -489,6 +489,36 @@
 }
 
 /*
+ * Telas de entrar e de primeiro acesso (spec 13.3). As palavras da frase do painel acendem uma a uma (o atraso vem
+ * escrito em cada palavra, 300 ms entre elas). O lado do formulário tem um fundo de pontos, que some atrás do
+ * formulário para não passar por dentro dos campos.
+ */
+@keyframes auth-light {
+  from {
+    opacity: 0.2;
+  }
+}
+@layer components {
+  .auth-word {
+    animation: auth-light 400ms var(--ease-out-soft) backwards;
+  }
+  .auth-dots {
+    position: relative;
+    isolation: isolate;
+  }
+  .auth-dots::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: radial-gradient(circle, var(--border) 1px, transparent 1.5px);
+    background-size: 22px 22px;
+    mask-image: radial-gradient(ellipse at center, transparent 25%, black 75%);
+  }
+}
+
+/*
  * Menos movimento pedido no aparelho: tudo vai direto ao estado final, sem atraso (vale também para as janelas do
  * shadcn e para o leque). 1ms, e não "none", para os eventos de fim de animação ainda chegarem (o Radix espera por
  * eles para tirar uma janela que fecha).

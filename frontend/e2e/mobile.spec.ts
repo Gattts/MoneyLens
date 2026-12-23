@@ -83,6 +83,16 @@ for (const path of [
   })
 }
 
+test('a tela de entrar cabe em 390px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+  // A faixa do painel não empurra o formulário para baixo da dobra.
+  await expect(page.getByLabel('Usuário')).toBeInViewport({ ratio: 1 })
+})
+
 test('no celular, a janela da fatura corta a descrição longa e mostra o Mover', async ({ page }) => {
   await login(page)
   const name = unique('Longa')

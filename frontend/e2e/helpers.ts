@@ -9,7 +9,8 @@ export const PASSWORD = 'senha-de-teste-123'
 export async function login(page: Page) {
   await page.goto('/')
   await page.getByLabel('Usuário').fill(USERNAME)
-  await page.getByLabel('Senha').fill(PASSWORD)
+  // exact: o botão do olho, "Mostrar senha", também tem "senha" no nome.
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Entrar' }).click()
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
 }

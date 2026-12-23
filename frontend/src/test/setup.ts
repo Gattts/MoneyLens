@@ -22,6 +22,12 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
   })
 }
 
+// O jsdom não desenha em canvas: sem o pacote canvas, o getContext dele só reclama no console. Aqui ele responde null,
+// como um navegador sem canvas; os testes que precisam de um contexto 2D trocam por um de mentira.
+if (typeof HTMLCanvasElement !== 'undefined') {
+  HTMLCanvasElement.prototype.getContext = () => null
+}
+
 afterEach(() => {
   cleanup()
 })

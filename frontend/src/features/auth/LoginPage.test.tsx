@@ -54,4 +54,31 @@ describe('LoginPage', () => {
     renderLogin(vi.fn())
     expect(screen.getByRole('link', { name: 'Primeiro acesso' })).toHaveAttribute('href', '/primeiro-acesso')
   })
+
+  it('tem o título Entrar e a linha do mês, na moldura das telas de entrar', () => {
+    renderLogin(vi.fn())
+    expect(screen.getByRole('heading', { level: 1, name: 'Entrar' })).toBeInTheDocument()
+    expect(screen.getByText('Entre para ver como está o seu mês.')).toBeInTheDocument()
+    expect(screen.getByText('Cada real, visto de perto.')).toBeInTheDocument()
+  })
+
+  it('o olho mostra e esconde a senha', async () => {
+    renderLogin(vi.fn())
+    const password = screen.getByLabelText('Senha')
+    expect(password).toHaveAttribute('type', 'password')
+    await userEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
+    expect(password).toHaveAttribute('type', 'text')
+    await userEvent.click(screen.getByRole('button', { name: 'Esconder senha' }))
+    expect(password).toHaveAttribute('type', 'password')
+  })
+
+  it('o olho não envia o formulário', () => {
+    renderLogin(vi.fn())
+    expect(screen.getByRole('button', { name: 'Mostrar senha' })).toHaveAttribute('type', 'button')
+  })
+
+  it('o botão Entrar é uma pílula de largura inteira', () => {
+    renderLogin(vi.fn())
+    expect(screen.getByRole('button', { name: 'Entrar' })).toHaveClass('w-full', 'rounded-full')
+  })
 })

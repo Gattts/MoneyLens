@@ -23,11 +23,20 @@ export function LensMark({ className }: { className?: string }) {
   )
 }
 
-/** A lupa e "MoneyLens". No celular, a palavra pode sumir da tela (os leitores de tela continuam lendo). */
-export function Brand({ hideWordOnMobile = false }: { hideWordOnMobile?: boolean }) {
+/**
+ * A lupa e "MoneyLens". No celular, a palavra pode sumir da tela (os leitores de tela continuam lendo).
+ * `markClassName` troca a cor da lupa: no painel das telas de entrar, a cor da marca pode ser a do próprio painel.
+ */
+export function Brand({
+  hideWordOnMobile = false,
+  markClassName,
+}: {
+  hideWordOnMobile?: boolean
+  markClassName?: string
+}) {
   return (
     <span className="flex items-center gap-1.5">
-      <LensMark className="size-6 shrink-0 text-brand" />
+      <LensMark className={cn('size-6 shrink-0 text-brand', markClassName)} />
       <span className={cn('text-lg font-extrabold tracking-tight', hideWordOnMobile && 'max-md:sr-only')}>
         MoneyLens
       </span>

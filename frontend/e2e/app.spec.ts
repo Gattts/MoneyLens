@@ -5,10 +5,10 @@ import { PASSWORD, USERNAME, createTransaction, login, logout, monthParam, navig
 test('login: senha errada mostra o motivo e a certa abre o painel', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Usuário').fill(USERNAME)
-  await page.getByLabel('Senha').fill('senha-errada')
+  await page.getByLabel('Senha', { exact: true }).fill('senha-errada')
   await page.getByRole('button', { name: 'Entrar' }).click()
   await expect(page.getByRole('alert')).toHaveText('Usuário ou senha incorretos.')
-  await page.getByLabel('Senha').fill(PASSWORD)
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Entrar' }).click()
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
 })
