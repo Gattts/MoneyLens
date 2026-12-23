@@ -41,7 +41,7 @@ export function Amount({
   const style = tone ? TONES[tone] : undefined
   const arrow = style?.arrow
   return (
-    <span className={cn('tabular-nums', style?.className, className)}>
+    <span className={cn('whitespace-nowrap tabular-nums', style?.className, className)}>
       {arrow && (
         <>
           <span className="sr-only">{style.spoken}, </span>

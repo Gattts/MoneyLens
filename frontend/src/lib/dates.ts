@@ -6,6 +6,7 @@
 const pad = (value: number) => String(value).padStart(2, '0')
 
 const monthLabel = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const monthName = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' })
 
 export function todayIso(now = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
@@ -46,6 +47,13 @@ export function formatDayMonth(iso: string): string {
 export function formatMonthLabel(month: string): string {
   const [year, monthNumber] = month.split('-').map(Number)
   return monthLabel.format(new Date(Date.UTC(year, monthNumber - 1, 1)))
+}
+
+/** "dezembro" no ano de `today`; "dezembro de 2025" em outro ano (os títulos em frase e o rótulo das páginas). */
+export function formatMonthName(month: string, today: string = currentMonth()): string {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const name = monthName.format(new Date(Date.UTC(year, monthNumber - 1, 1)))
+  return month.slice(0, 4) === today.slice(0, 4) ? name : `${name} de ${year}`
 }
 
 const MONTH_ABBREVIATIONS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']

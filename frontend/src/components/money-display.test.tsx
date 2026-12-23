@@ -9,6 +9,11 @@ const text = (element: Element | null | undefined) => (element?.textContent ?? '
 const statValue = (container: HTMLElement) => container.querySelector('[data-slot="card-title"]')
 
 describe('Amount', () => {
+  it('a seta não se separa do valor numa quebra de linha', () => {
+    render(<Amount cents={678_560} tone="income" />)
+    expect(screen.getByText('↑').parentElement).toHaveClass('whitespace-nowrap')
+  })
+
   it('entrada: verde, ↑, e o leitor de tela ouve "entrada"', () => {
     const { container } = render(<Amount cents={720000} tone="income" />)
     expect(text(container)).toBe('entrada, ↑ R$ 7.200,00')

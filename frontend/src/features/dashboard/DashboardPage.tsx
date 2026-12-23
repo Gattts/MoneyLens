@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { Amount, ProgressBar, StatCard } from '@/components/money-display'
-import { PageHeader, SectionCard } from '@/components/page'
+import { PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -35,7 +35,7 @@ import { cn } from '@/lib/utils'
 
 import { InvoiceDatesForm } from './InvoiceDatesForm'
 import { LeftoverCard } from './LeftoverCard'
-import { leftoverStat } from './leftover-labels'
+import { type LeftoverStat, leftoverStat } from './leftover-labels'
 
 const THERMOMETER_STYLES: Record<Thermometer['status'], string> = {
   no_data: 'bg-muted text-muted-foreground',
@@ -55,16 +55,9 @@ function pendingHint(pendingCents: number, reason: string) {
   return pendingCents > 0 ? `${formatCents(pendingCents)} ainda previsto (${reason})` : 'Tudo confirmado'
 }
 
-function Overview({ summary, month }: { summary: MonthSummary; month: string }) {
+function Overview({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat }) {
   const spending = summary.needs.total_cents + summary.wants.total_cents
   const spendingPending = summary.needs.pending_cents + summary.wants.pending_cents
-  // No mês atual, com saldo informado, o 4º número diz quanto vai sobrar até a véspera do salário.
-  const leftover = useLeftover(month === currentMonth())
-  const stat = leftoverStat(
-    month === currentMonth() ? leftover.data : undefined,
-    summary.balance_cents,
-    summary.realized_balance_cents,
-  )
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
@@ -439,12 +432,29 @@ export function DashboardPage() {
   const previous = useMonthSummary(addMonths(month, -1), isCurrent)
   const late = isCurrent ? (previous.data?.pending ?? []) : []
   const [creating, setCreating] = useState(false)
+  // No mês atual, com saldo informado, o 4º número diz quanto vai sobrar até a véspera do salário; a frase do título
+  // repete esse número. Enquanto o resumo do mês novo não chega (o da tela ainda é o do mês anterior), fica o esqueleto.
+  const leftover = useLeftover(isCurrent)
+  const statOf = (data: MonthSummary) =>
+    leftoverStat(isCurrent ? leftover.data : undefined, data.balance_cents, data.realized_balance_cents, month)
+  const stat = summary.data && !summary.isPlaceholderData ? statOf(summary.data) : null
 
   return (
     <>
       <PageHeader
         title="Início"
-        description="Como está o mês, com o que já aconteceu e o que ainda está previsto."
+        month={month}
+        sentence={
+          stat ? (
+            <>
+              {stat.sentence.before}
+              <Amount cents={stat.cents} tone={stat.tone === 'danger' ? 'expense' : directionOf(stat.cents)} />
+              {stat.sentence.after}
+            </>
+          ) : (
+            <SentenceSkeleton />
+          )
+        }
         actions={
           <Button onClick={() => setCreating(true)}>
             <PlusIcon /> Novo lançamento
@@ -458,7 +468,7 @@ export function DashboardPage() {
         <LoadingBlock rows={6} />
       ) : (
         <>
-          <Overview summary={summary.data} month={month} />
+          <Overview summary={summary.data} stat={statOf(summary.data)} />
           <StandbyNotice />
           {/* Duas colunas independentes: cada card cola no de cima, sem buraco quando as alturas diferem. */}
           <div className="grid gap-4 lg:grid-cols-2 lg:items-start">

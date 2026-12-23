@@ -6,6 +6,7 @@ import {
   formatDate,
   formatMonthInput,
   formatMonthLabel,
+  formatMonthName,
   formatMonthShort,
   monthOf,
   parseMonthInput,
@@ -65,5 +66,14 @@ describe('formatação', () => {
   it('abrevia o mês sem ponto final, aceitando mês ou data', () => {
     expect(formatMonthShort('2026-10')).toBe('out/2026')
     expect(formatMonthShort('2027-06-30')).toBe('jun/2027')
+  })
+})
+
+describe('formatMonthName', () => {
+  it('só o nome no mesmo ano, com o ano em outro', () => {
+    expect(formatMonthName('2026-12', '2026-12')).toBe('dezembro')
+    expect(formatMonthName('2026-03', '2026-12')).toBe('março')
+    expect(formatMonthName('2025-12', '2026-12')).toBe('dezembro de 2025')
+    expect(formatMonthName('2027-01', '2026-12')).toBe('janeiro de 2027')
   })
 })

@@ -438,6 +438,19 @@ describe('DashboardPage, quanto vai sobrar', () => {
     return label.closest<HTMLElement>('[data-slot="card"]')!
   }
 
+  it('a frase do título repete o 4º número do resumo', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-22T12:00:00'))
+    try {
+      vi.mocked(api.summary.month).mockResolvedValue({ ...SUMMARY, month: '2026-11', balance_cents: 184_000 })
+      renderAt('/?mes=2026-11')
+      expect(screen.getByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+      expect(await screen.findByText(/^Sobraram/)).toHaveTextContent('Sobraram entrada, ↑ R$ 1.840,00 em novembro.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('com saldo mostra Vai sobrar até 24/12 e o resultado do mês', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ end_cents: 5_000, first_negative: null }))
     renderAt(`/?mes=${currentMonth()}`)

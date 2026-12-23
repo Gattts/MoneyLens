@@ -103,7 +103,7 @@ describe('textos do quanto vai sobrar', () => {
 
 describe('o 4º número do Início', () => {
   it('com o fim negativo: Vai faltar, sem sinal e em vermelho, com o resultado do mês na dica', () => {
-    const stat = leftoverStat(leftover(), 123_400, 50_000)
+    const stat = leftoverStat(leftover(), 123_400, 50_000, '2026-12', '2026-12')
     expect(stat).toEqual({
       title: 'Vai faltar até 24/12',
       cents: 15_000,
@@ -111,11 +111,18 @@ describe('o 4º número do Início', () => {
       hint: 'Resultado do mês',
       hintCents: 123_400,
       hintDanger: false,
+      sentence: { before: 'Vai faltar ', after: ' até 24/12.' },
     })
   })
 
   it('com o fim positivo: Vai sobrar', () => {
-    const stat = leftoverStat(leftover({ end_cents: 5_000, first_negative: null }), 123_400, 50_000)
+    const stat = leftoverStat(
+      leftover({ end_cents: 5_000, first_negative: null }),
+      123_400,
+      50_000,
+      '2026-12',
+      '2026-12',
+    )
     expect([stat.title, stat.cents, stat.tone, stat.hint, stat.hintCents, stat.hintDanger]).toEqual([
       'Vai sobrar até 24/12',
       5_000,
@@ -127,9 +134,9 @@ describe('o 4º número do Início', () => {
   })
 
   it('negativo no meio do caminho e saldo de hoje negativo', () => {
-    const dip = leftoverStat(leftover({ end_cents: 5_000 }), 0, 0)
+    const dip = leftoverStat(leftover({ end_cents: 5_000 }), 0, 0, '2026-12', '2026-12')
     expect([dip.hint, dip.hintCents, dip.hintDanger]).toEqual(['Fica negativo em 10/12', null, true])
-    const today = leftoverStat(leftover({ today_cents: -2_000, end_cents: -2_000 }), 0, 0)
+    const today = leftoverStat(leftover({ today_cents: -2_000, end_cents: -2_000 }), 0, 0, '2026-12', '2026-12')
     expect([today.title, today.hint, today.hintCents, today.hintDanger]).toEqual([
       'Vai faltar até 24/12',
       'Já está negativo',
@@ -140,7 +147,7 @@ describe('o 4º número do Início', () => {
 
   it('sem projeção ou sem saldo: Resultado do mês, como antes', () => {
     for (const value of [undefined, withoutBalance()]) {
-      const stat = leftoverStat(value, -1_000, 2_500)
+      const stat = leftoverStat(value, -1_000, 2_500, '2026-12', '2026-12')
       expect([stat.title, stat.cents, stat.tone, stat.hint, stat.hintCents, stat.hintDanger]).toEqual([
         'Resultado do mês',
         -1_000,
@@ -150,5 +157,40 @@ describe('o 4º número do Início', () => {
         false,
       ])
     }
+  })
+
+  it.each([
+    {
+      name: 'com saldo e o fim positivo',
+      stat: () => leftoverStat(leftover({ end_cents: 5_000, first_negative: null }), 0, 0, '2026-12', '2026-12'),
+      sentence: { before: 'Vai sobrar ', after: ' até 24/12.' },
+    },
+    {
+      name: 'com saldo e o fim negativo',
+      stat: () => leftoverStat(leftover(), 0, 0, '2026-12', '2026-12'),
+      sentence: { before: 'Vai faltar ', after: ' até 24/12.' },
+    },
+    {
+      name: 'mês passado que fechou positivo',
+      stat: () => leftoverStat(undefined, 184_000, 0, '2026-11', '2026-12'),
+      sentence: { before: 'Sobraram ', after: ' em novembro.' },
+    },
+    {
+      name: 'mês passado que fechou negativo, de outro ano',
+      stat: () => leftoverStat(withoutBalance(), -9_000, 0, '2025-11', '2026-12'),
+      sentence: { before: 'Faltaram ', after: ' em novembro de 2025.' },
+    },
+    {
+      name: 'mês atual sem saldo informado',
+      stat: () => leftoverStat(undefined, 184_000, 0, '2026-12', '2026-12'),
+      sentence: { before: 'Resultado do mês: ', after: '.' },
+    },
+    {
+      name: 'mês futuro',
+      stat: () => leftoverStat(undefined, -500, 0, '2027-01', '2026-12'),
+      sentence: { before: 'Resultado do mês: ', after: '.' },
+    },
+  ])('a frase do título: $name', ({ stat, sentence }) => {
+    expect(stat().sentence).toEqual(sentence)
   })
 })

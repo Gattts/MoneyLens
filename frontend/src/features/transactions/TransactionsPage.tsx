@@ -3,7 +3,8 @@ import { PlusIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-import { PageHeader } from '@/components/page'
+import { Amount } from '@/components/money-display'
+import { Chip, PageHeader, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { ConfirmDialog, type ConfirmAction } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
@@ -11,14 +12,15 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useMonthParam } from '@/hooks/usePeriodParams'
 import { api } from '@/lib/api'
-import { formatDate, formatMonthLabel } from '@/lib/dates'
+import { formatDate, formatMonthLabel, formatMonthName } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
-import { useCards, useCategories, useGoals, useRefreshData, useTransactions } from '@/lib/queries'
+import { useCards, useCategories, useGoals, useMonthSummary, useRefreshData, useTransactions } from '@/lib/queries'
 import type { Transaction } from '@/lib/types'
 
 import { TransactionDialog } from './TransactionDialog'
 import { type FilterValues, TransactionFilters } from './TransactionFilters'
 import { TransactionsTable } from './TransactionsTable'
+import { transactionTotals } from './totals'
 
 type DeleteScope = 'one' | 'installments'
 
@@ -41,6 +43,11 @@ export function TransactionsPage() {
     kind: filters.kind || undefined,
     category_id: filters.categoryId ? Number(filters.categoryId) : undefined,
   })
+  // A frase e os chips contam o mês inteiro, pela data, sem os filtros (é a mesma consulta da lista sem filtro). O
+  // resumo do mês conta pelo pagamento e não serve aqui; dele só sai quantas fixas faltam confirmar.
+  const monthList = useTransactions({ month })
+  const totals = monthList.data && !monthList.isPlaceholderData ? transactionTotals(monthList.data) : null
+  const pendingFixas = useMonthSummary(month).data?.pending.length ?? 0
   const categories = useCategories()
   const cards = useCards()
   const goals = useGoals()
@@ -82,7 +89,31 @@ export function TransactionsPage() {
     <>
       <PageHeader
         title="Lançamentos"
-        description="Tudo o que entrou e saiu no mês."
+        month={month}
+        sentence={
+          !totals ? (
+            <SentenceSkeleton />
+          ) : totals.expenseCents === 0 ? (
+            `Nenhuma saída em ${formatMonthName(month)}.`
+          ) : (
+            <>
+              Saíram <Amount cents={totals.expenseCents} tone="expense" /> em {formatMonthName(month)}.
+            </>
+          )
+        }
+        chips={
+          totals && (
+            <>
+              <Chip>
+                Entrou <Amount cents={totals.incomeCents} tone={totals.incomeCents > 0 ? 'income' : undefined} />
+              </Chip>
+              <Chip>
+                Saiu <Amount cents={totals.expenseCents} tone={totals.expenseCents > 0 ? 'expense' : undefined} />
+              </Chip>
+              {pendingFixas > 0 && <Chip>Fixas a confirmar {pendingFixas}</Chip>}
+            </>
+          )
+        }
         actions={
           <Button onClick={() => openDialog()}>
             <PlusIcon /> Novo lançamento
