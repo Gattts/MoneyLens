@@ -37,7 +37,7 @@ export function LimitBar({ limit }: { limit: SpendingLimit }) {
         </span>
       </div>
       <div className="relative h-2.5 w-full rounded-full bg-muted">
-        <div className={cn('h-full rounded-full transition-all', fill)} style={{ width: `${width}%` }} />
+        <div className={cn('h-full rounded-full transition-all motion-grow', fill)} style={{ width: `${width}%` }} />
         {MARKS.map((mark) => (
           <span
             key={mark}

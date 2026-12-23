@@ -41,7 +41,11 @@ function Shell() {
         className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-4 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8"
       >
         <Suspense fallback={<LoadingBlock rows={6} />}>
-          <Outlet />
+          {/* Um bloco por página: trocar de página o refaz e os blocos de dentro entram em sequência (index.css);
+              trocar o mês (só o ?mes=) não. */}
+          <div data-page key={pathname} className="flex flex-1 flex-col gap-6">
+            <Outlet />
+          </div>
         </Suspense>
       </main>
       <Dock moreOpen={moreOpen} onOpenMore={() => setMoreOpen(true)}>

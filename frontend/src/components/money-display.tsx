@@ -134,7 +134,7 @@ export function ProgressBar({ label, value, max, tone, overflowIsBad = true, det
         aria-valuetext={pctText}
       >
         <div
-          className={cn('h-full rounded-full transition-all', over && overflowIsBad ? 'bg-expense' : fill)}
+          className={cn('h-full rounded-full transition-all motion-grow', over && overflowIsBad ? 'bg-expense' : fill)}
           style={{ width: `${Math.min(Number.isFinite(pct) ? pct : 100, 100)}%` }}
         />
       </div>

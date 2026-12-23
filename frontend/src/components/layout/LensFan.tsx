@@ -162,7 +162,7 @@ export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) 
                 onClick={() => choose(shortcut)}
                 className="fan-item group pointer-events-auto absolute top-0 left-0 flex min-w-12 flex-col items-center gap-1 outline-none"
               >
-                <span className="flex size-11 items-center justify-center rounded-full border bg-card text-brand shadow-md transition-colors group-hover:bg-muted group-focus-visible:ring-2 group-focus-visible:ring-ring">
+                <span className="flex size-11 items-center justify-center rounded-full border bg-card text-brand shadow-md group-hover:bg-muted group-focus-visible:ring-2 group-focus-visible:ring-ring">
                   <Icon aria-hidden className="size-5" />
                 </span>
                 <span className="rounded-full bg-card/90 px-1.5 text-[0.7rem] leading-4 font-semibold text-foreground shadow-xs">

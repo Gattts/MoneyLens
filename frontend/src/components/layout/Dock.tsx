@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { NAV_ITEMS, navLinkTarget, placementOf } from './nav-items'
 
 const ITEM =
-  'flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1 text-[0.7rem] font-semibold leading-none transition-colors outline-none hover:text-dock-active focus-visible:ring-2 focus-visible:ring-dock-active'
+  'flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1 text-[0.7rem] font-semibold leading-none motion-press outline-none hover:text-dock-active focus-visible:ring-2 focus-visible:ring-dock-active'
 
 /**
  * A barra flutuante, presa embaixo e centralizada. `children` é o lugar da lente: no computador fica dentro da pílula,

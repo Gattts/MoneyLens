@@ -90,6 +90,11 @@ describe('StatCard', () => {
 })
 
 describe('ProgressBar', () => {
+  it('o preenchimento cresce do zero na chegada (motion-grow)', () => {
+    render(<ProgressBar label="Mercado" value={50} max={100} tone="needs" />)
+    expect(screen.getByRole('progressbar').firstElementChild).toHaveClass('motion-grow')
+  })
+
   const fill = (container: HTMLElement) => container.querySelector('[role="progressbar"] > div')
 
   it.each([

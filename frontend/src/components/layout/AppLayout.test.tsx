@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import { AuthContext } from '@/features/auth/auth-context'
@@ -158,5 +158,45 @@ describe('AppLayout', () => {
     renderLayout(false)
     expect(screen.getAllByText('MoneyLens').length).toBeGreaterThan(0)
     expect(screen.queryByText('Financeiro')).not.toBeInTheDocument()
+  })
+
+  it('os itens da barra e do Mais afundam ao pressionar', async () => {
+    renderLayout(false)
+    const dock = screen.getByRole('navigation', { name: 'Principal' })
+    for (const link of within(dock).getAllByRole('link')) expect(link).toHaveClass('motion-press')
+    expect(within(dock).getByRole('button', { name: 'Mais' })).toHaveClass('motion-press')
+    const sheet = await openMore()
+    for (const link of within(sheet).getAllByRole('link')) expect(link).toHaveClass('motion-press')
+  })
+
+  it('cada página entra num bloco novo (que anima na chegada); trocar o mês não refaz o bloco', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/lancamentos?mes=2026-10']}>
+          <AuthContext.Provider
+            value={{
+              user: { username: 'ana', is_admin: false, palette: 'cobre', theme_mode: 'auto' },
+              logout: vi.fn(),
+            }}
+          >
+            <Routes>
+              <Route element={<AppLayout />}>
+                <Route path="/" element={<p>Página Início</p>} />
+                <Route path="/lancamentos" element={<p>Página Lançamentos</p>} />
+              </Route>
+            </Routes>
+          </AuthContext.Provider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const block = (await screen.findByText('Página Lançamentos')).closest('[data-page]')
+    expect(block?.parentElement).toBe(screen.getByRole('main'))
+    await userEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
+    expect(screen.getByText('Página Lançamentos').closest('[data-page]')).toBe(block)
+    const dock = screen.getByRole('navigation', { name: 'Principal' })
+    await userEvent.click(within(dock).getByRole('link', { name: /Início/ }))
+    const next = (await screen.findByText('Página Início')).closest('[data-page]')
+    expect(next).not.toBeNull()
+    expect(next).not.toBe(block)
   })
 })

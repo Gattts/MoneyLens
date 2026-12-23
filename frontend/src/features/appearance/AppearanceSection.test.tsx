@@ -83,6 +83,13 @@ describe('AppearanceSection', () => {
     expect(document.documentElement.dataset.palette).toBe('pb')
   })
 
+  it('as opções de paleta e de modo afundam ao pressionar', () => {
+    renderSection()
+    const radios = screen.getAllByRole('radio')
+    expect(radios.length).toBeGreaterThanOrEqual(6)
+    for (const radio of radios) expect(radio.closest('label')).toHaveClass('motion-press')
+  })
+
   it('cada miniatura desenha a própria paleta, no claro e no escuro', () => {
     const { container } = render(
       <QueryClientProvider client={new QueryClient()}>

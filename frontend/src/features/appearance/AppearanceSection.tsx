@@ -64,7 +64,7 @@ export function AppearanceSection() {
                 <label
                   key={option.value}
                   className={cn(
-                    'flex cursor-pointer flex-col gap-2 rounded-xl border p-2.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+                    'flex cursor-pointer flex-col gap-2 rounded-xl border p-2.5 motion-press has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
                     checked ? 'border-brand ring-1 ring-brand' : 'hover:bg-muted/60',
                   )}
                 >

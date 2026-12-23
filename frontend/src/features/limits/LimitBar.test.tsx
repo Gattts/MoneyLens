@@ -36,6 +36,11 @@ describe('LimitBar', () => {
     expect(container.querySelector('.rounded-full.bg-muted > div')).toHaveClass(fill)
   })
 
+  it('o preenchimento cresce do zero na chegada (motion-grow)', () => {
+    const { container } = render(<LimitBar limit={limit(5000, 10000, 50)} />)
+    expect(container.querySelector('.rounded-full.bg-muted > div')).toHaveClass('motion-grow')
+  })
+
   it('o percentual fica âmbar a partir de 90% e vermelho a partir de 100%', () => {
     const { rerender } = render(<LimitBar limit={limit(9500, 10000, 95)} />)
     expect(screen.getByText('95%')).toHaveClass('text-warning')

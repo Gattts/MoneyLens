@@ -73,4 +73,15 @@ describe('ThemeToggle', () => {
     await user.click(screen.getByRole('button', { name: 'Usar tema escuro' }))
     expect(api.auth.saveAppearance).toHaveBeenCalledWith({ palette: 'lente', theme_mode: 'escuro' })
   })
+
+  it('a lua e o sol ficam no botão e só um aparece, para cruzarem na troca', () => {
+    device(false)
+    startAppearance()
+    setAppearance({ palette: 'cobre', theme_mode: 'claro' })
+    renderToggle()
+    const button = screen.getByRole('button', { name: 'Usar tema escuro' })
+    expect(button.querySelectorAll('svg')).toHaveLength(2)
+    expect(button.querySelector('[data-shown="true"]')).toHaveClass('lucide-moon')
+    expect(button.querySelector('[data-shown="false"]')).toHaveClass('lucide-sun')
+  })
 })

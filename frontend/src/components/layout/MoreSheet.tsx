@@ -32,7 +32,7 @@ export function MoreSheet({ open, onOpenChange }: { open: boolean; onOpenChange:
               onClick={() => onOpenChange(false)}
               className={({ isActive }) =>
                 cn(
-                  'flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl p-2 text-center text-xs font-semibold transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
+                  'flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl p-2 text-center text-xs font-semibold motion-press outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
                   placement === 'dock-desktop' && 'md:hidden',
                   isActive && 'bg-primary/10 text-primary',
                 )

@@ -16,7 +16,11 @@ export function HideValuesButton() {
       title={label}
       onClick={() => setValuesHidden(!hidden)}
     >
-      {hidden ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />}
+      {/* Os dois ícones ficam no botão e cruzam girando na troca (.icon-swap, no index.css). */}
+      <span className="icon-swap" aria-hidden>
+        <EyeIcon data-shown={!hidden} />
+        <EyeOffIcon data-shown={hidden} />
+      </span>
     </Button>
   )
 }

@@ -31,4 +31,15 @@ describe('HideValuesButton', () => {
     await user.click(screen.getByRole('button', { name: 'Mostrar valores' }))
     expect(screen.getByText('R$ 50,00')).toBeInTheDocument()
   })
+
+  it('os dois ícones ficam no botão e só um aparece, para cruzarem na troca', async () => {
+    const user = userEvent.setup()
+    render(<HideValuesButton />)
+    const button = screen.getByRole('button', { name: 'Ocultar valores' })
+    expect(button.querySelectorAll('svg')).toHaveLength(2)
+    expect(button.querySelector('[data-shown="true"]')).toHaveClass('lucide-eye')
+    expect(button.querySelector('[data-shown="false"]')).toHaveClass('lucide-eye-off')
+    await user.click(button)
+    expect(button.querySelector('[data-shown="true"]')).toHaveClass('lucide-eye-off')
+  })
 })
