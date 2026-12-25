@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, useLocation } from 'react-router'
+import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import { LensFan } from './LensFan'
@@ -136,6 +136,74 @@ describe('LensFan', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Lançamento' }))
     expect(onNewTransaction).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('status', { name: 'Endereço' })).toHaveTextContent('/lancamentos?mes=2026-10')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+})
+
+function HistoryButtons() {
+  const navigate = useNavigate()
+  return (
+    <>
+      <button type="button" onClick={() => void navigate(-1)}>
+        Voltar
+      </button>
+      <button type="button" onClick={() => void navigate(1)}>
+        Avançar
+      </button>
+    </>
+  )
+}
+
+function renderFanWithLink() {
+  render(
+    <MemoryRouter initialEntries={['/lancamentos']}>
+      <Link to="/cartoes">Ir para Cartões</Link>
+      <LensFan onNewTransaction={vi.fn()} />
+    </MemoryRouter>,
+  )
+  return screen.getByRole('button', { name: 'Criar' })
+}
+
+describe('LensFan: fechar sem foco nem atalho', () => {
+  it('voltar e avançar no navegador não reabre o leque na página em que ele abriu', async () => {
+    render(
+      <MemoryRouter initialEntries={['/', '/lancamentos']} initialIndex={1}>
+        <HistoryButtons />
+        <LensFan onNewTransaction={vi.fn()} />
+      </MemoryRouter>,
+    )
+    const lens = screen.getByRole('button', { name: 'Criar' })
+    await userEvent.click(lens)
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    // O botão do navegador não toca a página: o fireEvent não dispara o pointerdown que fecharia o leque.
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Avançar' }))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(lens).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('fechando, os atalhos ficam inert (sem Tab e sem clique) até voltarem para dentro da lente', async () => {
+    const lens = renderFanWithLink()
+    await userEvent.click(lens)
+    await userEvent.keyboard('{Escape}')
+    const items = document.querySelectorAll('.fan-item')
+    expect(items).toHaveLength(4) // ainda voltando
+    for (const item of items) expect(item.closest('[inert]')).not.toBeNull()
+  })
+
+  it('clicar no fundo da página, fora de qualquer botão, fecha', async () => {
+    const lens = renderFanWithLink()
+    await userEvent.click(lens)
+    await userEvent.click(document.body)
+    expect(lens).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('mudar de página fecha, mesmo sem toque fora (ex.: voltar no navegador)', async () => {
+    const lens = renderFanWithLink()
+    await userEvent.click(lens)
+    fireEvent.click(screen.getByRole('link', { name: 'Ir para Cartões' }))
+    expect(lens).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 })

@@ -28,7 +28,13 @@ export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) 
   const [stored, setFan] = useState<FanState>(null)
   // No celular, o leque desliza para a esquerda se a ponta dele fosse passar da borda (medido ao abrir).
   const [shift, setShift] = useState(0)
-  // O leque é da página em que abriu: mudar de página o fecha (e voltar no navegador não o reabre).
+  // O leque é da página em que abriu: mudar de página o fecha e o esquece, para que voltar e avançar no navegador
+  // não o reabram (a página de volta tem a mesma chave de antes).
+  const [page, setPage] = useState(location.key)
+  if (page !== location.key) {
+    setPage(location.key)
+    setFan(null)
+  }
   const fan = stored?.key === location.key ? stored : null
   const open = fan?.phase === 'open'
   const closing = fan?.phase === 'closing'
