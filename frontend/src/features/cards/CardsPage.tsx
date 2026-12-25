@@ -31,6 +31,7 @@ import { CardForm } from './CardForm'
 import { cardsInvoiceTotal } from './cards-summary'
 import { invoiceStatusText } from './invoice-status'
 import { InvoiceDialog } from './InvoiceDialog'
+import { limitDetail } from './limit-text'
 
 /** A fatura é saída: com compras, ↓ vermelho; com mais crédito que compras, ↑ verde; zerada, neutra. */
 const invoiceTone = (cents: number) => directionOf(-cents)
@@ -146,7 +147,7 @@ export function CardsPage() {
                   value={card.used_cents}
                   max={card.limit_cents}
                   tone="neutral"
-                  detail={`${formatCents(card.used_cents)} de ${formatCents(card.limit_cents)} · disponível ${formatCents(card.available_cents)}`}
+                  detail={limitDetail(card)}
                 />
                 <div className="rounded-lg bg-muted/60 p-3 text-sm">
                   <div className="flex items-center justify-between gap-2">

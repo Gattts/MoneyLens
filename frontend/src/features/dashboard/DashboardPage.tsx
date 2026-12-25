@@ -10,6 +10,7 @@ import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { invoiceStatusText } from '@/features/cards/invoice-status'
+import { availableText } from '@/features/cards/limit-text'
 import { ruleText } from '@/features/cards/rule-text'
 import { ForecastCard } from '@/features/forecast/ForecastCard'
 import { AlertBanner } from '@/features/limits/AlertBanner'
@@ -313,7 +314,7 @@ function hitsText(hits: number): string {
 function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
   // O backend sabe qual fatura vence no mês: a regra do cartão pode ter mudado no caminho.
   const invoice = useInvoice(card.id, { paidIn: month })
-  const available = `disponível ${formatCents(card.available_cents)}`
+  const available = availableText(card)
   const noneDue = invoice.error instanceof ApiError && invoice.error.status === 404
   // No mês atual, a fatura aberta agora (a da tela Cartões) aparece embaixo quando não é a que vence no mês.
   const isCurrent = month === currentMonth()

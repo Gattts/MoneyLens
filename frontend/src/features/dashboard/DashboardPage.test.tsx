@@ -336,6 +336,24 @@ describe('DashboardPage, card de cartões', () => {
     expect(await within(section).findByText(/disponível R\$ 3\.800,00/)).toBeInTheDocument()
   })
 
+  it('com a fatura acima do limite, diz quanto passou, sem "disponível -R$"', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, used_cents: 550_000, available_cents: -50_000 }])
+    renderAt('/?mes=2026-08')
+    const section = await cardsSection()
+    expect(await within(section).findByText(/passou R\$ 500,00 do limite/)).toBeInTheDocument()
+    expect(section.textContent).not.toMatch(/disponível|-\s?R\$/)
+  })
+
+  it('sem limite cadastrado, só o usado: nada de "passou" nem "disponível"', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([
+      { ...CARD, limit_cents: 0, used_cents: 12_000, available_cents: -12_000 },
+    ])
+    renderAt('/?mes=2026-08')
+    const section = await cardsSection()
+    expect(await within(section).findByText(/R\$ 120,00 usados/)).toBeInTheDocument()
+    expect(section.textContent).not.toMatch(/passou|disponível|-\s?R\$/)
+  })
+
   it('ao trocar de mês, a fatura do mês anterior (ainda na tela) não oferece Conferir datas', async () => {
     vi.mocked(api.cards.invoice)
       .mockResolvedValueOnce({ ...AUGUST_DUE, can_edit_due: true, also_due: ['2026-07'] })

@@ -94,6 +94,19 @@ describe('CardsPage', () => {
     expect(chipTexts()).toEqual(['Inter R$ 0,00'])
   })
 
+  it('a linha do limite diz quanto sobra, quanto passou ou, sem limite, só o usado; nunca "-R$"', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([
+      card(1, 'Inter', 100_000),
+      card(2, 'Nubank', 550_000),
+      card(3, 'Sem limite', 12_000, { limit_cents: 0, available_cents: -12_000 }),
+    ])
+    renderPage()
+    expect(await screen.findByText('R$ 1.000,00 de R$ 5.000,00 · disponível R$ 4.000,00')).toBeInTheDocument()
+    expect(screen.getByText('R$ 5.500,00 de R$ 5.000,00 · passou R$ 500,00 do limite')).toBeInTheDocument()
+    expect(screen.getByText('R$ 120,00 usados')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/-\s?R\$/)
+  })
+
   it('sem cartão ativo (só arquivados), o título fica simples, com a descrição', async () => {
     vi.mocked(api.cards.list).mockResolvedValue([card(2, 'Antigo', 5_000, { archived: true })])
     renderPage()
