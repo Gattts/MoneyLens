@@ -90,6 +90,7 @@ function contrast(a: RGB, b: RGB): number {
 
 const hex = (rgb: RGB) => '#' + rgb.map((c) => Math.round(c).toString(16).padStart(2, '0')).join('')
 
+const BADGE_MIX = 0.15
 const LIGHT_MONEY = ':root, [data-palette]'
 const DARK_MONEY = '.dark, .dark[data-palette]'
 const BLOCKS = [
@@ -188,6 +189,23 @@ describe.each(BLOCKS)('paleta $name', ({ selector, money }) => {
     for (const surface of surfaces) {
       for (const name of [...texts, ...moneyTexts]) check(name, read(name), surface, 4.5)
       for (const name of ['--input', '--ring']) check(name, read(name), surface, 3)
+    }
+    // O --primary também é texto: links, botões de texto e destaques.
+    for (const surface of surfaces) check('--primary (texto)', read('--primary'), surface, 4.5)
+    // Os selos do termômetro no Início (THERMOMETER_STYLES em DashboardPage.tsx; mudar lá pede mudar aqui): no
+    // claro, a cor a 10% por cima do card; no escuro, a cor a 15% misturada ao fundo da página, um selo opaco que
+    // escurece o card em vez de clarear (a cor clara por cima do card escuro tira contraste do texto).
+    const badges = [
+      ['--income', '--income'],
+      ['--warning', '--warning-fill'],
+      ['--expense', '--expense'],
+    ] as const
+    const dark = money === DARK_MONEY
+    const cardSurfaces = base.map((surface) => over(card, surface))
+    for (const [text, fill] of badges) {
+      const tint = { rgb: read(fill).rgb, alpha: dark ? BADGE_MIX : 0.1 }
+      const seals = dark ? [over(tint, background.rgb)] : cardSurfaces.map((surface) => over(tint, surface))
+      for (const seal of seals) check(`selo ${text}`, read(text), seal, 4.5)
     }
     // As janelas usam o --popover, sempre opaco.
     for (const name of ['--popover-foreground', '--muted-foreground', '--destructive', ...moneyTexts]) {

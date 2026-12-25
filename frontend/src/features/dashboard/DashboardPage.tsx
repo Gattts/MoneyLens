@@ -38,11 +38,13 @@ import { InvoiceDatesForm } from './InvoiceDatesForm'
 import { LeftoverCard } from './LeftoverCard'
 import { type LeftoverStat, leftoverStat } from './leftover-labels'
 
+// O contraste destes selos é conferido em palette-contrast.test.ts: no claro, a cor a 10% por cima do card; no
+// escuro, um selo opaco com 15% da cor no fundo da página (a cor clara por cima do card escuro apagava o texto).
 const THERMOMETER_STYLES: Record<Thermometer['status'], string> = {
   no_data: 'bg-muted text-muted-foreground',
-  controlled: 'bg-income/15 text-income',
-  warning: 'bg-warning-fill/15 text-warning',
-  negative: 'bg-expense/15 text-expense',
+  controlled: 'bg-income/10 text-income dark:bg-[color-mix(in_srgb,var(--income)_15%,var(--background))]',
+  warning: 'bg-warning-fill/10 text-warning dark:bg-[color-mix(in_srgb,var(--warning-fill)_15%,var(--background))]',
+  negative: 'bg-expense/10 text-expense dark:bg-[color-mix(in_srgb,var(--expense)_15%,var(--background))]',
 }
 
 function thermometerText({ status, spending_pct, limit_pct }: Thermometer): string {
