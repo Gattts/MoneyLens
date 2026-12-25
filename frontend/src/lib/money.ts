@@ -1,4 +1,5 @@
 import { MASKED_AMOUNT, areValuesHidden } from './hidden-values'
+import type { Bucket, Kind } from './types'
 
 /** Valores trafegam em centavos inteiros: nunca usamos float para dinheiro. */
 
@@ -55,6 +56,14 @@ export function formatAxisValue(value: number): string {
  */
 export function directionOf(cents: number): 'income' | 'expense' | undefined {
   return cents > 0 ? 'income' : cents < 0 ? 'expense' : undefined
+}
+
+/**
+ * A cor de um lançamento ou de uma fixa: a entrada ↑, a saída ↓ e o que vai para a Poupança na cor do grupo, sem
+ * seta. Guardar não é gastar: o aporte fica fora do que saiu e aparece como investido.
+ */
+export function entryTone(entry: { kind: Kind; bucket: Bucket | null }): 'income' | 'expense' | 'savings' {
+  return entry.kind === 'expense' && entry.bucket === 'savings' ? 'savings' : entry.kind
 }
 
 /** Texto para preencher um campo de valor ao editar ("1.234,56"). */

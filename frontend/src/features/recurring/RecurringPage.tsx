@@ -16,6 +16,7 @@ import { useEditor, useRemove } from '@/hooks/useCrud'
 import { useCreateOnArrival } from '@/hooks/useCreateOnArrival'
 import { api } from '@/lib/api'
 import { currentMonth, formatMonthShort } from '@/lib/dates'
+import { entryTone } from '@/lib/money'
 import { useCards, useCategories, useMonthSummary, useRecurring, useRefreshData } from '@/lib/queries'
 import type { RecurringInput, RecurringRule } from '@/lib/types'
 
@@ -77,6 +78,11 @@ export function RecurringPage() {
               <Chip>
                 Saídas <Amount cents={totals.expenseCents} tone={totals.expenseCents > 0 ? 'expense' : undefined} />
               </Chip>
+              {totals.savingsCents > 0 && (
+                <Chip>
+                  Investimentos <Amount cents={totals.savingsCents} tone="savings" />
+                </Chip>
+              )}
               {pending > 0 && <Chip>A confirmar {pending}</Chip>}
             </>
           )
@@ -138,7 +144,7 @@ export function RecurringPage() {
                         {paymentLabel(rule.payment_method, rule.card_id, cards.data)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Amount cents={rule.amount_cents} tone={rule.kind} />
+                        <Amount cents={rule.amount_cents} tone={entryTone(rule)} />
                       </TableCell>
                       <TableCell>
                         <RowActions

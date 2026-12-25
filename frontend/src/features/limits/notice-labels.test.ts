@@ -82,14 +82,21 @@ describe('noticeMessage', () => {
       month: '2026-11',
     }
     expect(plain(noticeMessage(notice({ kind: 'price_increase', data })))).toBe(
-      'Streaming subiu: R$ 39,90 em out → R$ 44,90 em nov (R$ 5,00 a mais)',
+      'Streaming subiu: R$ 39,90 em out. → R$ 44,90 em nov. (R$ 5,00 a mais)',
     )
   })
 
   it('cobrança nova que se repete', () => {
     const data = { description: 'Spotify', amount_cents: 2_190, months: ['2026-09', '2026-10', '2026-11'] }
     expect(plain(noticeMessage(notice({ kind: 'new_recurring', data })))).toBe(
-      'Spotify aparece todo mês: R$ 21,90 em set, out e nov. Virar fixa?',
+      'Spotify aparece todo mês: R$ 21,90 em set., out. e nov. Virar fixa?',
+    )
+  })
+
+  it('cobrança nova até maio: o ponto da frase não some', () => {
+    const data = { description: 'Spotify', amount_cents: 2_190, months: ['2027-03', '2027-04', '2027-05'] }
+    expect(plain(noticeMessage(notice({ kind: 'new_recurring', data })))).toBe(
+      'Spotify aparece todo mês: R$ 21,90 em mar., abr. e maio. Virar fixa?',
     )
   })
 })

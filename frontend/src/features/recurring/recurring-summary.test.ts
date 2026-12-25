@@ -35,16 +35,21 @@ describe('isActiveIn', () => {
 
 describe('recurringTotals', () => {
   it('sem fixas, zero', () => {
-    expect(recurringTotals([], '2026-12')).toEqual({ incomeCents: 0, expenseCents: 0 })
+    expect(recurringTotals([], '2026-12')).toEqual({ incomeCents: 0, expenseCents: 0, savingsCents: 0 })
   })
 
-  it('soma entradas e saídas das fixas ativas no mês', () => {
+  it('soma entradas e saídas das fixas ativas no mês; o aporte na Poupança fica à parte', () => {
     const rules = [
       rule({ id: 1, description: 'Salário', kind: 'income', amount_cents: 500_000, bucket: null }),
       rule({ id: 2, description: 'Aluguel', amount_cents: 150_000, start_month: '2025-06' }),
       rule({ id: 3, description: 'Internet', amount_cents: 10_000, start_month: '2026-12', end_month: '2026-12' }),
+      rule({ id: 4, description: 'Aporte', amount_cents: 30_000, bucket: 'savings' }),
     ]
-    expect(recurringTotals(rules, '2026-12')).toEqual({ incomeCents: 500_000, expenseCents: 160_000 })
+    expect(recurringTotals(rules, '2026-12')).toEqual({
+      incomeCents: 500_000,
+      expenseCents: 160_000,
+      savingsCents: 30_000,
+    })
   })
 
   it('a fixa encerrada antes do mês e a que começa depois dele ficam fora', () => {
@@ -52,6 +57,6 @@ describe('recurringTotals', () => {
       rule({ id: 1, description: 'Academia', amount_cents: 9_000, end_month: '2026-11' }),
       rule({ id: 2, description: 'Curso', amount_cents: 40_000, start_month: '2027-01' }),
     ]
-    expect(recurringTotals(rules, '2026-12')).toEqual({ incomeCents: 0, expenseCents: 0 })
+    expect(recurringTotals(rules, '2026-12')).toEqual({ incomeCents: 0, expenseCents: 0, savingsCents: 0 })
   })
 })

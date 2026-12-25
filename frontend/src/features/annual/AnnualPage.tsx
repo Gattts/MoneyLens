@@ -56,7 +56,9 @@ export function AnnualPage() {
   const summary = useYearSummary(year)
   // Ao trocar de ano, a consulta mostra o ano anterior até o novo chegar; a frase e os chips esperam o novo.
   const settled = summary.data && !summary.isPlaceholderData ? summary.data : null
-  const spent = settled ? settled.needs.total_cents + settled.wants.total_cents + settled.savings.total_cents : 0
+  // Guardar não é gastar: o Saiu soma necessidades e desejos, e a poupança vai à parte, no Investido.
+  const spent = settled ? settled.needs.total_cents + settled.wants.total_cents : 0
+  const invested = settled?.savings.total_cents ?? 0
 
   return (
     <>
@@ -90,6 +92,11 @@ export function AnnualPage() {
               <Chip>
                 Saiu <Amount cents={spent} tone={spent > 0 ? 'expense' : undefined} />
               </Chip>
+              {invested > 0 && (
+                <Chip>
+                  Investido <Amount cents={invested} tone="savings" />
+                </Chip>
+              )}
             </>
           )
         }

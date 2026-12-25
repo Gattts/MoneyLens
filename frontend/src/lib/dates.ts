@@ -58,9 +58,10 @@ export function formatMonthName(month: string, today: string = currentMonth()): 
 
 const MONTH_ABBREVIATIONS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
-/** "out" a partir de "2026-10" ou "2026-10-27". */
+/** "out." a partir de "2026-10" ou "2026-10-27", com o ponto da abreviação; maio, que já é curto, vai inteiro. */
 export function formatMonthAbbr(value: string): string {
-  return MONTH_ABBREVIATIONS[Number(value.split('-')[1]) - 1]
+  const abbreviation = MONTH_ABBREVIATIONS[Number(value.split('-')[1]) - 1]
+  return abbreviation === 'mai' ? 'maio' : `${abbreviation}.`
 }
 
 /** Dias de `today` até `iso` (negativo se já passou), as duas datas "AAAA-MM-DD". */

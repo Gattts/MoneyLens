@@ -693,6 +693,14 @@ describe('DashboardPage, fixas a confirmar', () => {
     expect(api.recurring.confirm).toHaveBeenCalledWith(1, { month: '2026-08', date: '2026-08-10' })
   })
 
+  it('o aporte na Poupança a confirmar sai na cor do grupo, sem seta', async () => {
+    pendingIn('2026-08', { ...RENT, rule_id: 3, description: 'Aporte', amount_cents: 30_000, bucket: 'savings' })
+    renderAt('/?mes=2026-08')
+    const line = (await screen.findByRole('button', { name: 'Confirmar Aporte' })).closest('li')!
+    expect(within(line).getByText('R$ 300,00').closest('.text-savings')).not.toBeNull()
+    expect(line.textContent).not.toMatch(/[↑↓]/)
+  })
+
   it('a receita vencida pergunta o dia em que o dinheiro entrou', async () => {
     const user = userEvent.setup()
     pendingIn('2026-08', { ...RENT, rule_id: 2, description: 'Salário', kind: 'income', bucket: null })

@@ -80,7 +80,9 @@ export function noticeMessage(notice: Notice, today = todayIso()): string {
     }
     case 'new_recurring': {
       const [first, second, third] = (data.months ?? []).map(formatMonthAbbr)
-      return `${description} aparece todo mês: ${amount} em ${first}, ${second} e ${third}. Virar fixa?`
+      const months = `${first}, ${second} e ${third}`
+      // O ponto da abreviação ("nov.") já fecha a frase; sem ele (maio), a frase ganha o seu.
+      return `${description} aparece todo mês: ${amount} em ${months}${months.endsWith('.') ? '' : '.'} Virar fixa?`
     }
     case 'leftover_short':
       return shortMessage(data, today)

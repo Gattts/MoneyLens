@@ -102,6 +102,7 @@ describe('TransactionsPage, título em frase', () => {
     expect(screen.getByText('Entrou').closest('[data-slot="chip"]')).toHaveTextContent('Entrou entrada, ↑ R$ 7.200,00')
     expect(screen.getByText('Saiu').closest('[data-slot="chip"]')).toHaveTextContent('Saiu saída, ↓ R$ 86,50')
     expect(await screen.findByText(/^Fixas a confirmar/)).toHaveTextContent('Fixas a confirmar 2')
+    expect(screen.queryByText('Investido')).not.toBeInTheDocument()
   })
 
   it('a busca filtra a lista, mas não muda a frase', async () => {
@@ -128,6 +129,18 @@ describe('TransactionsPage, título em frase', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Lançamentos' })).toBeInTheDocument()
     expect(document.querySelector('header .animate-pulse')).toBeNull()
     expect(document.querySelector('[data-slot="chip"]')).toBeNull()
+  })
+
+  it('o que foi para a Poupança fica fora do "Saíram" e do "Saiu" e vai no chip "Investido", na cor do grupo', async () => {
+    const reserve = { ...row(4, 'expense', 50000, 'Reserva'), bucket: 'savings' as const }
+    vi.mocked(api.transactions.list).mockResolvedValue([...MONTH, reserve])
+    renderPage()
+    expect(await screen.findByText(/^Saíram/)).toHaveTextContent('Saíram saída, ↓ R$ 86,50 em dezembro.')
+    expect(screen.getByText('Saiu').closest('[data-slot="chip"]')).toHaveTextContent('Saiu saída, ↓ R$ 86,50')
+    const invested = screen.getByText('Investido').closest('[data-slot="chip"]')!
+    expect(invested).toHaveTextContent('Investido R$ 500,00')
+    expect(invested.querySelector('.text-savings')).not.toBeNull()
+    expect(invested.textContent).not.toMatch(/[↑↓]/)
   })
 
   it('mês sem saídas diz "Nenhuma saída em dezembro."', async () => {

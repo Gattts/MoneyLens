@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -102,6 +102,30 @@ describe('RecurringPage', () => {
       expect(chipTexts()).toEqual(['Entradas entrada, ↑ R$ 5.000,00', 'Saídas saída, ↓ R$ 1.600,00', 'A confirmar 2']),
     )
     expect(api.summary.month).toHaveBeenCalledWith('2026-12')
+  })
+
+  it('o aporte na Poupança fica fora da frase e das saídas: vai no chip "Investimentos" e na linha, na cor do grupo', async () => {
+    vi.mocked(api.recurring.list).mockResolvedValue([
+      SALARY,
+      rule({ id: 2, description: 'Aluguel', amount_cents: 150_000 }),
+      rule({ id: 5, description: 'Aporte', amount_cents: 30_000, bucket: 'savings' }),
+    ])
+    renderPage()
+    const sentence = await screen.findByText(/em fixas de saída por mês\.$/)
+    expect(sentence).toHaveTextContent('saída, ↓ R$ 1.500,00 em fixas de saída por mês.')
+    await vi.waitFor(() =>
+      expect(chipTexts()).toEqual([
+        'Entradas entrada, ↑ R$ 5.000,00',
+        'Saídas saída, ↓ R$ 1.500,00',
+        'Investimentos R$ 300,00',
+        'A confirmar 2',
+      ]),
+    )
+    const chip = screen.getByText('Investimentos').closest('[data-slot="chip"]')!
+    expect(chip.querySelector('.text-savings')).not.toBeNull()
+    const line = screen.getByText('Aporte').closest('tr')!
+    expect(within(line).getByText('R$ 300,00').closest('.text-savings')).not.toBeNull()
+    expect(line.textContent).not.toMatch(/[↑↓]/)
   })
 
   it('só com fixas de entrada: "Nenhuma fixa de saída neste mês.", e a saída zerada fica sem cor', async () => {

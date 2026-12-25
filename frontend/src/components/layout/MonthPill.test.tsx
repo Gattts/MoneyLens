@@ -21,6 +21,14 @@ function renderPill(path: string) {
 }
 
 describe('MonthPill', () => {
+  it.each([
+    ['2026-12', 'Dez. 2026'],
+    ['2027-05', 'Maio 2027'],
+  ])('no celular, %s aparece abreviado, com ponto: %s', (month, label) => {
+    renderPill(`/tetos?mes=${month}`)
+    expect(screen.getByText(label)).toHaveAttribute('aria-hidden', 'true')
+  })
+
   it('mostra o mês do endereço', () => {
     renderPill('/tetos?mes=2026-10')
     expect(screen.getByRole('group', { name: 'Escolher mês' })).toHaveTextContent('Outubro de 2026')

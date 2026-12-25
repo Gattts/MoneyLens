@@ -28,7 +28,7 @@ import {
   monthOf,
 } from '@/lib/dates'
 import { BUCKET_LABELS, DATE_SOURCE_LABELS, THERMOMETER_LABELS } from '@/lib/labels'
-import { directionOf, formatCents } from '@/lib/money'
+import { directionOf, entryTone, formatCents } from '@/lib/money'
 import { useCards, useInvoice, useInvoiceImports, useLeftover, useMonthSummary, useRefreshData } from '@/lib/queries'
 import type { Card, DateSource, InvoiceSummary, MonthSummary, PendingOccurrence, Thermometer } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -186,7 +186,8 @@ function PendingSection({ pending, late }: { pending: PendingOccurrence[]; late:
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{occurrence.description}</p>
                 <p className="text-xs text-muted-foreground">
-                  {formatDate(occurrence.date)} · <Amount cents={occurrence.amount_cents} tone={occurrence.kind} />
+                  {formatDate(occurrence.date)} ·{' '}
+                  <Amount cents={occurrence.amount_cents} tone={entryTone(occurrence)} />
                   {fromLastMonth && ` · de ${formatMonthLabel(monthOf(occurrence.date))}`}
                   {occurrence.payment_month !== monthOf(occurrence.date) &&
                     ` · entra em ${formatMonthShort(occurrence.payment_month)}`}

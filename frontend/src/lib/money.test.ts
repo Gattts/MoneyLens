@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { setValuesHidden } from './hidden-values'
-import { centsToInput, formatAxisValue, formatCents, formatCentsVisible, parseMoneyToCents } from './money'
+import { centsToInput, entryTone, formatAxisValue, formatCents, formatCentsVisible, parseMoneyToCents } from './money'
 
 describe('parseMoneyToCents', () => {
   it.each([
@@ -57,5 +57,15 @@ describe('com os valores escondidos', () => {
     expect(formatAxisValue(123456).replace(/\s/g, ' ')).toBe('123,5 mil')
     setValuesHidden(true)
     expect(formatAxisValue(123456)).toBe('•••')
+  })
+})
+
+describe('entryTone', () => {
+  it('a entrada sobe, a saída desce e o que vai para a Poupança fica na cor do grupo, sem seta', () => {
+    expect(entryTone({ kind: 'income', bucket: null })).toBe('income')
+    expect(entryTone({ kind: 'expense', bucket: 'needs' })).toBe('expense')
+    expect(entryTone({ kind: 'expense', bucket: 'wants' })).toBe('expense')
+    expect(entryTone({ kind: 'expense', bucket: null })).toBe('expense')
+    expect(entryTone({ kind: 'expense', bucket: 'savings' })).toBe('savings')
   })
 })

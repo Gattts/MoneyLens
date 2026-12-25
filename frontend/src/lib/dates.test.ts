@@ -4,6 +4,7 @@ import {
   addMonths,
   currentMonth,
   formatDate,
+  formatMonthAbbr,
   formatMonthInput,
   formatMonthLabel,
   formatMonthName,
@@ -63,7 +64,13 @@ describe('formatação', () => {
     expect(formatMonthInput('2027-07')).toBe('07/2027')
   })
 
-  it('abrevia o mês sem ponto final, aceitando mês ou data', () => {
+  it('abrevia o mês com ponto final, aceitando mês ou data; maio, que já é curto, vai inteiro', () => {
+    expect(formatMonthAbbr('2026-12')).toBe('dez.')
+    expect(formatMonthAbbr('2026-10-27')).toBe('out.')
+    expect(formatMonthAbbr('2026-05')).toBe('maio')
+  })
+
+  it('mês e ano curtos, com barra e sem ponto, aceitando mês ou data', () => {
     expect(formatMonthShort('2026-10')).toBe('out/2026')
     expect(formatMonthShort('2027-06-30')).toBe('jun/2027')
   })

@@ -44,7 +44,8 @@ export function TransactionsPage() {
     category_id: filters.categoryId ? Number(filters.categoryId) : undefined,
   })
   // A frase e os chips contam o mês inteiro, pela data, sem os filtros (é a mesma consulta da lista sem filtro). O
-  // resumo do mês conta pelo pagamento e não serve aqui; dele só sai quantas fixas faltam confirmar.
+  // resumo do mês conta pelo pagamento e não serve aqui; dele só sai quantas fixas faltam confirmar. O aporte na
+  // Poupança não é saída: fica no chip "Investido".
   const monthList = useTransactions({ month })
   const totals = monthList.data && !monthList.isPlaceholderData ? transactionTotals(monthList.data) : null
   const pendingFixas = useMonthSummary(month).data?.pending.length ?? 0
@@ -110,6 +111,11 @@ export function TransactionsPage() {
               <Chip>
                 Saiu <Amount cents={totals.expenseCents} tone={totals.expenseCents > 0 ? 'expense' : undefined} />
               </Chip>
+              {totals.savingsCents > 0 && (
+                <Chip>
+                  Investido <Amount cents={totals.savingsCents} tone="savings" />
+                </Chip>
+              )}
               {pendingFixas > 0 && <Chip>Fixas a confirmar {pendingFixas}</Chip>}
             </>
           )
