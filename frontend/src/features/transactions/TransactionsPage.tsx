@@ -48,7 +48,8 @@ export function TransactionsPage() {
   // Poupança não é saída: fica no chip "Investido".
   const monthList = useTransactions({ month })
   const totals = monthList.data && !monthList.isPlaceholderData ? transactionTotals(monthList.data) : null
-  // Num mês que ainda vem, o que está lançado (parcelas, fixas) é o que deve sair, e os chips falam do mês inteiro.
+  // Num mês que ainda vem, a frase diz só o que já está lançado para ele (as fixas entram depois de confirmadas;
+  // quanto vai sair fica com o resumo do mês), e os chips falam do mês inteiro.
   const future = month > currentMonth()
   const labels = future
     ? { income: 'Entradas', expense: 'Saídas', savings: 'Investimentos' }
@@ -102,11 +103,19 @@ export function TransactionsPage() {
           monthList.isError ? undefined : !totals ? (
             <SentenceSkeleton />
           ) : totals.expenseCents === 0 ? (
-            `Nenhuma saída em ${formatMonthName(month)}.`
+            future ? (
+              `Nenhuma saída lançada para ${formatMonthName(month)}.`
+            ) : (
+              `Nenhuma saída em ${formatMonthName(month)}.`
+            )
+          ) : future ? (
+            <>
+              Lançado para {formatMonthName(month)}:{' '}
+              <Amount cents={totals.expenseCents} tone="expense" spoken={false} />.
+            </>
           ) : (
             <>
-              {future ? 'Devem sair' : 'Saíram'} <Amount cents={totals.expenseCents} tone="expense" spoken={false} /> em{' '}
-              {formatMonthName(month)}.
+              Saíram <Amount cents={totals.expenseCents} tone="expense" spoken={false} /> em {formatMonthName(month)}.
             </>
           )
         }
