@@ -276,6 +276,11 @@ describe('public/tema.js', () => {
       stored: JSON.stringify({ palette: 'aurora', theme_mode: 'escuro' }),
       dark: false,
     },
+    {
+      name: 'modo de versão futura, aparelho escuro',
+      stored: JSON.stringify({ palette: 'pb', theme_mode: 'agendado' }),
+      dark: true,
+    },
     { name: 'localStorage que lança, aparelho claro', stored: null, throws: true, dark: false },
     { name: 'localStorage que lança, aparelho escuro', stored: null, throws: true, dark: true },
   ]
@@ -302,6 +307,15 @@ describe('public/tema.js', () => {
     }
     applyAppearance(expected, dark)
     expect(fromScript).toEqual(rootState())
+  })
+
+  it('com o localStorage indisponível (o próprio acesso lança), cai em Cobre + Automático sem quebrar', () => {
+    fakeDevice(true)
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('O acesso ao armazenamento foi negado.', 'SecurityError')
+    })
+    expect(runTema).not.toThrow()
+    expect(rootState()).toEqual({ palette: 'cobre', dark: true, scheme: 'dark' })
   })
 
   it('não quebra a página quando o aparelho não tem matchMedia', () => {
