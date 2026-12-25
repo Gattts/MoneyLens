@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
@@ -94,6 +94,15 @@ function renderPage(path = '/lancamentos?mes=2026-12') {
   )
 }
 
+function GoToJanuary() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => void navigate('/lancamentos?mes=2027-01')}>
+      Ir para janeiro
+    </button>
+  )
+}
+
 describe('TransactionsPage, título em frase', () => {
   it('a frase soma as saídas do mês, e os chips mostram o que entrou, o que saiu e as fixas a confirmar', async () => {
     renderPage()
@@ -119,6 +128,27 @@ describe('TransactionsPage, título em frase', () => {
     renderPage()
     await screen.findByText(/^Saíram/)
     await vi.waitFor(() => expect(api.summary.month).toHaveBeenCalled())
+    expect(screen.queryByText(/^Fixas a confirmar/)).not.toBeInTheDocument()
+  })
+
+  it('ao trocar de mês, o chip das fixas espera o resumo do mês novo: não mostra a contagem do anterior', async () => {
+    vi.mocked(api.summary.month).mockImplementation((month) =>
+      month === '2027-01' ? new Promise(() => {}) : Promise.resolve(summary(3)),
+    )
+    vi.mocked(api.transactions.list).mockImplementation(async (filters) =>
+      filters.month === '2027-01' ? [row(3, 'income', 720000, 'Salário')] : MONTH,
+    )
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/lancamentos?mes=2026-12']}>
+          <GoToJanuary />
+          <TransactionsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText(/^Fixas a confirmar/)).toHaveTextContent('Fixas a confirmar 3')
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para janeiro' }))
+    expect(await screen.findByText('Nenhuma saída em janeiro de 2027.')).toBeInTheDocument()
     expect(screen.queryByText(/^Fixas a confirmar/)).not.toBeInTheDocument()
   })
 

@@ -48,7 +48,9 @@ export function TransactionsPage() {
   // Poupança não é saída: fica no chip "Investido".
   const monthList = useTransactions({ month })
   const totals = monthList.data && !monthList.isPlaceholderData ? transactionTotals(monthList.data) : null
-  const pendingFixas = useMonthSummary(month).data?.pending.length ?? 0
+  // Trocando de mês, o resumo anterior fica na tela até o novo chegar: o chip das fixas espera por ele, como a frase.
+  const summary = useMonthSummary(month)
+  const pendingFixas = summary.isPlaceholderData ? 0 : (summary.data?.pending.length ?? 0)
   const categories = useCategories()
   const cards = useCards()
   const goals = useGoals()
