@@ -4,14 +4,22 @@ on:
   push:
   pull_request:
 
+# O token só lê: nenhum passo empurra nada, e o Render publica a partir da main. Os checkouts também não
+# guardam a credencial no disco (o git diff do frontend é local).
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v10
       - run: uv sync --locked
       - run: uv run ruff check src tests
@@ -22,6 +30,7 @@ jobs:
   backend-postgres:
     # Mesma suíte, num Postgres 17 (a versão do Supabase), incluindo migrações e RLS.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17-alpine
@@ -38,17 +47,22 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v10
       - run: uv sync --locked
       - run: uv run pytest
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v10
       - uses: actions/setup-node@v7
         with:
@@ -72,8 +86,11 @@ jobs:
   e2e:
     needs: [backend, backend-postgres, frontend]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v10
       - uses: actions/setup-node@v7
         with:
