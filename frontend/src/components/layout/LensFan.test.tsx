@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -100,6 +100,34 @@ describe('LensFan', () => {
     await userEvent.click(lens)
     await userEvent.click(screen.getByRole('menuitem', { name: 'Fatura' }))
     expect(screen.getByRole('status', { name: 'Endereço' })).toHaveTextContent(/^\/faturas$/)
+  })
+
+  it('no Safari e no iPhone, o clique num atalho tira o foco sem destino, e o leque não fecha antes do clique', async () => {
+    const { lens } = renderFan()
+    await userEvent.click(lens)
+    // O WebKit não foca o botão clicado: no mousedown, o atalho focado perde o foco para lugar nenhum.
+    fireEvent.focusOut(screen.getByRole('menuitem', { name: 'Lançamento' }), { relatedTarget: null })
+    expect(lens).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Meta' }))
+    expect(screen.getByRole('status', { name: 'Endereço' })).toHaveTextContent('/metas')
+  })
+
+  it('o Tab que sai do leque fecha, sem puxar o foco de volta', async () => {
+    const { lens } = renderFan()
+    await userEvent.click(lens)
+    const outside = screen.getByRole('button', { name: 'Fora' })
+    fireEvent.focusOut(screen.getByRole('menuitem', { name: 'Lançamento' }), { relatedTarget: outside })
+    expect(lens).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('os atalhos têm fundo opaco: na Lente, o cartão é translúcido e o texto de baixo apareceria', async () => {
+    const { lens } = renderFan()
+    await userEvent.click(lens)
+    for (const item of screen.getAllByRole('menuitem')) {
+      const [circle, label] = [...item.children]
+      expect(circle).toHaveClass('bg-popover')
+      expect(label).toHaveClass('bg-popover')
+    }
   })
 
   it('Lançamento abre a janela ali mesmo', async () => {

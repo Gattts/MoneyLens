@@ -98,9 +98,12 @@ export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) 
     items.current[(target[event.key] + FAN_SHORTCUTS.length) % FAN_SHORTCUTS.length]?.focus()
   }
 
-  // O Tab que sai do leque (ou o foco que vai para uma janela) também fecha, sem puxar o foco de volta.
+  // O Tab que sai do leque (ou o foco que vai para uma janela) também fecha, sem puxar o foco de volta. Foco que sai
+  // para lugar nenhum não conta: no Safari e no iPhone, o botão clicado não ganha foco e o atalho focado perde o foco
+  // já no mousedown, antes do clique; o clique fora já fecha pelo pointerdown.
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
-    if (open && !event.currentTarget.contains(event.relatedTarget as Node | null)) close(false)
+    const to = event.relatedTarget as Node | null
+    if (open && to && !event.currentTarget.contains(to)) close(false)
   }
 
   return (
@@ -162,10 +165,10 @@ export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) 
                 onClick={() => choose(shortcut)}
                 className="fan-item group pointer-events-auto absolute top-0 left-0 flex min-w-12 flex-col items-center gap-1 outline-none"
               >
-                <span className="flex size-11 items-center justify-center rounded-full border bg-card text-brand shadow-md group-hover:bg-muted group-focus-visible:ring-2 group-focus-visible:ring-ring">
+                <span className="flex size-11 items-center justify-center rounded-full border bg-popover text-brand shadow-md group-hover:bg-muted group-focus-visible:ring-2 group-focus-visible:ring-ring">
                   <Icon aria-hidden className="size-5" />
                 </span>
-                <span className="rounded-full bg-card/90 px-1.5 text-[0.7rem] leading-4 font-semibold text-foreground shadow-xs">
+                <span className="rounded-full bg-popover px-1.5 text-[0.7rem] leading-4 font-semibold text-popover-foreground shadow-xs">
                   {shortcut.label}
                 </span>
               </button>

@@ -187,6 +187,24 @@ describe('InvoiceDialog, fatura da compra', () => {
     )
   })
 
+  it('compra sai com ↓ vermelho e estorno com ↑ verde, pela regra do dinheiro', async () => {
+    const refund = {
+      ...PURCHASE,
+      id: 42,
+      description: 'Estorno do mercado',
+      kind: 'income',
+      amount_cents: 1_000,
+    } as const
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ transactions: [PURCHASE, refund] }))
+    renderDialog()
+    const purchaseRow = (await screen.findByText('Mercado')).closest('li')!
+    const refundRow = screen.getByText('Estorno do mercado').closest('li')!
+    expect(purchaseRow).toHaveTextContent(/↓.*R\$ 50,00/)
+    expect(purchaseRow.querySelector('.text-expense')).not.toBeNull()
+    expect(refundRow).toHaveTextContent(/↑.*R\$ 10,00/)
+    expect(refundRow.querySelector('.text-income')).not.toBeNull()
+  })
+
   it('numa parcela, avisa que as seguintes foram junto', async () => {
     const parcel = { ...PURCHASE, installment_group: 'g', installment_number: 1, installment_total: 2 }
     vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ transactions: [parcel] }))

@@ -125,6 +125,13 @@ describe('AppLayout', () => {
       expect(within(top).getByRole('button', { name })).toBeInTheDocument()
   })
 
+  it('a barra flutuante desfoca o que passa por baixo (na Lente ela é translúcida)', () => {
+    renderLayout(false)
+    const nav = screen.getByRole('navigation', { name: 'Principal' })
+    expect(nav).toHaveClass('max-md:backdrop-blur-md') // no celular, a pílula é o próprio nav
+    expect(nav.parentElement).toHaveClass('md:backdrop-blur-md') // no computador, a pílula leva a lente junto
+  })
+
   it('a lente fica junto da barra flutuante', () => {
     renderLayout(false)
     expect(screen.getByRole('button', { name: 'Criar' })).toHaveAttribute('aria-expanded', 'false')

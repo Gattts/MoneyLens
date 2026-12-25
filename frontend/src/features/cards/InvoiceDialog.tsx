@@ -123,7 +123,8 @@ function PurchaseRow({ purchase, month }: { purchase: Transaction; month: string
           <p className="text-xs text-muted-foreground">{formatDate(purchase.date)}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <Amount cents={purchase.amount_cents} />
+          {/* Compra sai com ↓ e estorno (crédito na fatura) com ↑: a regra do dinheiro. */}
+          <Amount cents={purchase.amount_cents} tone={purchase.kind} />
           {!purchase.invoice_month && (
             <Button
               size="sm"
