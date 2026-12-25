@@ -4,7 +4,7 @@ import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { formatDate, formatMonthLabel, formatMonthName } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
-import { useCategories, useForecast, useForecastModels } from '@/lib/queries'
+import { useForecast, useForecastModels } from '@/lib/queries'
 import type { ForecastModelInfo } from '@/lib/types'
 
 import { MIN_HISTORY_MONTHS, SOURCE_LABELS, byAttention } from './forecast-labels'
@@ -92,21 +92,16 @@ function ModelHistory() {
 export function ForecastPage() {
   // A frase só aparece com histórico bastante, o mesmo mínimo do resumo da previsão no Início.
   const forecast = useForecast()
-  const categories = useCategories()
   const data = forecast.data
-  // Guardar não é gastar: com alguma linha de categoria da Poupança, a frase fala em investimentos também.
-  // Sem a lista de categorias (erro ao buscar), fica "em gastos", como antes. O número é o mesmo nos dois casos.
-  const savingsIds = new Set(
-    (categories.data ?? []).filter((category) => category.default_bucket === 'savings').map((category) => category.id),
-  )
-  const withSavings = data?.categories.some((item) => savingsIds.has(item.category_id)) ?? false
+  // Guardar não é gastar: com investimento planejado no mês (fixa ou parcela), a frase fala nele também.
+  const withSavings = (data?.total.savings_cents ?? 0) > 0
   return (
     <>
       <PageHeader
         title="Previsão"
         description="Quanto você deve gastar até o fim do mês, por categoria, e como o modelo está aprendendo."
         sentence={
-          forecast.isPending || categories.isPending ? (
+          forecast.isPending ? (
             <SentenceSkeleton />
           ) : (
             data &&

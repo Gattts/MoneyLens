@@ -3,10 +3,16 @@ from datetime import date
 import numpy as np
 import pytest
 
-from financeiro.forecast import BASE_ONNX, predict
+from financeiro.forecast import BASE_ONNX, history, predict
 from financeiro.forecast.features import FEATURE_VERSION
 from financeiro.forecast.store import save_model
-from tests.factories import create_card, create_category, create_transaction
+from tests.factories import (
+    create_card,
+    create_category,
+    create_recurring,
+    create_transaction,
+    create_transactions,
+)
 
 METRICS = {"mae_model_cents": 1000, "mae_baseline_cents": 2000, "coverage_p90": 0.8, "months": 3}
 
@@ -181,3 +187,108 @@ def test_statistic_gives_the_likely_value_when_it_beat_the_model_in_the_test(
     assert (body["source"], line["source"]) == ("statistic", "statistic")
     assert line["p50_cents"] == max(line["baseline_cents"], line["committed_cents"])
     assert line["p90_cents"] == max(10_000 + 9_000, line["p50_cents"])  # o máximo provável continua do modelo
+
+
+@pytest.fixture
+def investments(client):
+    """Categoria do grupo Poupança: o lançamento nela é investimento."""
+    return create_category(client, name="Investimentos", icon="📈", default_bucket="savings")
+
+
+def _one_off_investments(client, category_id: int) -> None:
+    for day in ("2026-08-10", "2026-09-10", "2026-10-05"):
+        create_transaction(client, category_id, amount_cents=20_000, date=day)
+
+
+def test_planned_investment_enters_only_by_the_fixa(client, monkeypatch, investments):
+    _fixed_prediction(monkeypatch, 0.5, 0.9)
+    _one_off_investments(client, investments["id"])
+    create_recurring(
+        client,
+        investments["id"],
+        description="Aporte",
+        amount_cents=50_000,
+        day_of_month=30,
+        payment_method="pix",
+        start_month="2026-10",
+    )
+    body = client.get("/api/forecast").json()
+    line = _line(body, investments["id"])
+    assert (line["spent_cents"], line["committed_cents"], line["p50_cents"], line["p90_cents"]) == (
+        0,
+        50_000,
+        50_000,
+        50_000,
+    )
+    assert line["alert"] is False
+    assert body["total"]["savings_cents"] == 50_000
+
+
+def test_one_off_investments_stay_out_of_the_forecast(client, monkeypatch, investments):
+    _fixed_prediction(monkeypatch, 0.5, 0.9)
+    _one_off_investments(client, investments["id"])
+    body = client.get("/api/forecast").json()
+    assert [line for line in body["categories"] if line["category_id"] == investments["id"]] == []
+    assert (body["total"]["p50_cents"], body["total"]["savings_cents"]) == (0, 0)
+
+
+def test_investment_installment_counts_like_a_fixa(client, monkeypatch, investments):
+    _fixed_prediction(monkeypatch, 0.5, 0.9)
+    create_transactions(client, investments["id"], amount_cents=30_000, date="2026-09-20", installments=3)
+    line = _line(client.get("/api/forecast").json(), investments["id"])
+    assert (line["spent_cents"], line["committed_cents"], line["p50_cents"]) == (10_000, 10_000, 10_000)
+
+
+def test_investment_fixa_on_the_card_counts_in_the_month_the_invoice_is_due(client, monkeypatch, investments):
+    """A de 15/09, ainda a confirmar, vence em 05/10 e conta em outubro; a de 15/10 vence em novembro."""
+    _fixed_prediction(monkeypatch, 0.5, 0.9)
+    card = create_card(client, closing_day=29, due_day=5)
+    create_recurring(
+        client,
+        investments["id"],
+        description="Aporte no cartão",
+        amount_cents=50_000,
+        day_of_month=15,
+        payment_method="credit_card",
+        card_id=card["id"],
+        start_month="2026-09",
+    )
+    body = client.get("/api/forecast").json()
+    line = _line(body, investments["id"])
+    assert (line["spent_cents"], line["committed_cents"], line["p50_cents"]) == (0, 50_000, 50_000)
+    assert body["total"]["savings_cents"] == 50_000
+
+
+def test_spending_and_planned_investment_in_one_category_add_up(client, monkeypatch):
+    _fixed_prediction(monkeypatch, 0.0, 0.0)  # o modelo não espera mais nada dos gastos
+    market = create_category(client)
+    create_transaction(client, market["id"], amount_cents=10_000, date="2026-10-05")
+    create_recurring(
+        client,
+        market["id"],
+        description="Caixinha do mercado",
+        amount_cents=5_000,
+        day_of_month=30,
+        payment_method="pix",
+        start_month="2026-10",
+        bucket="savings",
+    )
+    body = client.get("/api/forecast").json()
+    assert len([line for line in body["categories"] if line["category_id"] == market["id"]]) == 1
+    line = _line(body, market["id"])
+    assert (line["committed_cents"], line["p50_cents"], line["p90_cents"]) == (15_000, 15_000, 15_000)
+    assert body["total"]["savings_cents"] == 5_000
+
+
+def test_history_skips_one_off_investments(client, db, user, investments):
+    market = create_category(client)
+    create_transaction(client, market["id"], amount_cents=10_000, date="2026-09-05")
+    create_transaction(client, investments["id"], amount_cents=20_000, date="2026-09-10")  # aporte avulso
+    create_transactions(client, investments["id"], amount_cents=30_000, date="2026-07-20", installments=3)
+    until = date(2026, 10, 1)
+    loaded = history.load_history(db, user.id, until)
+    assert sorted((e.category_id, e.amount_cents, e.scheduled, e.savings) for e in loaded) == sorted(
+        [(market["id"], 10_000, False, False)] + [(investments["id"], 10_000, True, True)] * 3
+    )
+    spending = history.spending_history(db, user.id, until)
+    assert [(e.category_id, e.amount_cents) for e in spending] == [(market["id"], 10_000)]

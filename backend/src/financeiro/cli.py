@@ -24,7 +24,7 @@ from financeiro.domain.usernames import username_key
 from financeiro.errors import AppError
 from financeiro.forecast import ML_MISSING, PACKAGE_DIR, ml_available
 from financeiro.forecast.features import history_months
-from financeiro.forecast.history import load_history
+from financeiro.forecast.history import spending_history
 from financeiro.forecast.store import prefers_baseline, save_model
 from financeiro.models import User
 from financeiro.security import hash_password
@@ -163,7 +163,7 @@ def train_command(settings: Settings, username: str | None, today: date | None =
                 print(f"Erro: usuário {username!r} não encontrado.")
                 return 1
             for user in users:
-                expenses = load_history(session, user.id, until)
+                expenses = spending_history(session, user.id, until)
                 months = history_months(expenses, until)
                 if len(months) < MIN_MONTHS:
                     print(

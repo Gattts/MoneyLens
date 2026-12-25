@@ -1380,6 +1380,8 @@ export interface components {
       p50_cents: number
       /** P90 Cents */
       p90_cents: number
+      /** Savings Cents */
+      savings_cents: number
     }
     /**
      * GapFrom

@@ -39,14 +39,18 @@ def run_model(model: ort.InferenceSession, features: np.ndarray) -> np.ndarray:
 
 
 def forecast_month(session: Session, user_id: int, today: date) -> ForecastOut:
-    """Previsão do mês atual pelo mês de pagamento: comprometido exato; o modelo prevê o que ainda entra."""
+    """Previsão do mês atual pelo mês de pagamento: comprometido exato; o modelo prevê o que ainda entra.
+
+    O investimento não passa pelo modelo: entra só o planejado do mês (fixa ou parcela), pelo valor certo.
+    """
     month = first_day(today)
     expenses = load_history(session, user_id, until=add_months(month, 1))
-    ahead = _ahead(session, user_id, expenses, month, today)
-    category_ids = categories_to_forecast(expenses, month, ahead)
+    spending = [expense for expense in expenses if not expense.savings]
+    ahead = _ahead(session, user_id, spending, month, today)
+    category_ids = categories_to_forecast(spending, month, ahead)
     model, source = _model_for(session, user_id)
     shots = [
-        snapshot(expenses, category_id, month, today.day, ahead.get(category_id, 0))
+        snapshot(spending, category_id, month, today.day, ahead.get(category_id, 0))
         for category_id in category_ids
     ]
     predicted = (
@@ -59,13 +63,13 @@ def forecast_month(session: Session, user_id: int, today: date) -> ForecastOut:
     for shot, (median, upper) in zip(shots, predicted, strict=True):
         spent = round(shot.values[0] * shot.scale_cents)
         committed = shot.committed_cents
-        baseline = baseline_cents(expenses, shot.category_id, month, today, ahead.get(shot.category_id, 0))
+        baseline = baseline_cents(spending, shot.category_id, month, today, ahead.get(shot.category_id, 0))
         # O modelo prevê só o restante (o que ainda entra); restante negativo vira zero.
         remainder = max(0, round(float(median) * shot.scale_cents))
         p50 = max(baseline, committed) if source == "statistic" else committed + remainder
         p90 = max(committed + max(0, round(float(upper) * shot.scale_cents)), p50)
         category = names[shot.category_id]
-        entered = _entered(expenses, shot.category_id, month, today)
+        entered = _entered(spending, shot.category_id, month, today)
         reason = alert_reason(committed, entered, p90, today)
         lines.append(
             CategoryForecast(
@@ -82,17 +86,20 @@ def forecast_month(session: Session, user_id: int, today: date) -> ForecastOut:
                 alert_reason=reason,
             )
         )
+    planned = _planned_savings(session, user_id, expenses, month, today)
+    lines = _add_savings(lines, planned, names, source)
     total = ForecastTotal(
         spent_cents=sum(line.spent_cents for line in lines),
         committed_cents=sum(line.committed_cents for line in lines),
         p50_cents=sum(line.p50_cents for line in lines),
         p90_cents=sum(line.p90_cents for line in lines),
+        savings_cents=sum(committed for _done, committed in planned.values()),
     )
     return ForecastOut(
         month=month,
         day=today.day,
         source=source,
-        history_months=len(history_months(expenses, before=month)),
+        history_months=len(history_months(spending, before=month)),
         total=total,
         categories=lines,
     )
@@ -116,11 +123,75 @@ def _ahead(
     session: Session, user_id: int, expenses: list[Expense], month: date, today: date
 ) -> dict[int, int]:
     """O que já se sabe que vem no mês, por categoria: fixas a confirmar e lançamentos com data futura."""
-    ahead: dict[int, int] = defaultdict(int, pending_fixed(session, user_id, month, after=today))
+    ahead: dict[int, int] = defaultdict(
+        int, pending_fixed(session, user_id, month, after=today, savings=False)
+    )
     for expense in expenses:
         if expense.month == month and expense.date > today:
             ahead[expense.category_id] += expense.amount_cents
     return dict(ahead)
+
+
+def _planned_savings(
+    session: Session, user_id: int, expenses: list[Expense], month: date, today: date
+) -> dict[int, tuple[int, int]]:
+    """Investimento planejado do mês, por categoria: (já feito, comprometido).
+
+    Entram as fixas e as parcelas de investimento pagas no mês: as confirmadas e as que faltam confirmar,
+    também as de data passada, como no "Vai sobrar". O aporte avulso o histórico já deixou de fora.
+    """
+    done: dict[int, int] = defaultdict(int)
+    committed: dict[int, int] = defaultdict(
+        int, pending_fixed(session, user_id, month, after=date.min, savings=True)
+    )
+    for expense in expenses:
+        if expense.savings and expense.month == month:
+            committed[expense.category_id] += expense.amount_cents
+            if expense.date <= today:
+                done[expense.category_id] += expense.amount_cents
+    return {category_id: (done[category_id], cents) for category_id, cents in committed.items() if cents > 0}
+
+
+def _add_savings(
+    lines: list[CategoryForecast],
+    planned: dict[int, tuple[int, int]],
+    names: dict[int, Category],
+    source: Source,
+) -> list[CategoryForecast]:
+    """Soma o investimento planejado à linha da categoria, ou abre uma com o provável igual ao comprometido.
+
+    O máximo provável também fica no comprometido, e o investimento não gera alerta: a linha que já existia
+    fica com o alerta dos gastos.
+    """
+    by_category = {line.category_id: line for line in lines}
+    for category_id, (done, committed) in sorted(planned.items()):
+        line = by_category.get(category_id)
+        if line is None:
+            category = names[category_id]
+            by_category[category_id] = CategoryForecast(
+                category_id=category_id,
+                name=category.name,
+                icon=category.icon,
+                spent_cents=done,
+                committed_cents=committed,
+                p50_cents=committed,
+                p90_cents=committed,
+                baseline_cents=committed,
+                source=source,
+                alert=False,
+                alert_reason=None,
+            )
+        else:
+            by_category[category_id] = line.model_copy(
+                update={
+                    "spent_cents": line.spent_cents + done,
+                    "committed_cents": line.committed_cents + committed,
+                    "p50_cents": line.p50_cents + committed,
+                    "p90_cents": line.p90_cents + committed,
+                    "baseline_cents": line.baseline_cents + committed,
+                }
+            )
+    return list(by_category.values())
 
 
 def _entered(expenses: list[Expense], category_id: int, month: date, today: date) -> int:
