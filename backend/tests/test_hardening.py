@@ -1,5 +1,6 @@
 """Proteções apontadas na revisão de segurança."""
 
+import logging
 import stat
 
 import pytest
@@ -11,6 +12,11 @@ from financeiro.cli import run_migrations
 from financeiro.config import Settings
 from financeiro.security import load_secret_key
 from tests.conftest import PASSWORD, USERNAME
+
+
+def test_the_app_keeps_only_pypdf_errors_in_the_log(anon_client):
+    """Um PDF montado faz o pypdf avisar a cada espaço cortado: dezenas de milhares de linhas num envio."""
+    assert logging.getLogger("pypdf").level == logging.ERROR
 
 
 def test_logout_invalidates_cookies_copied_before_it(anon_client, user):

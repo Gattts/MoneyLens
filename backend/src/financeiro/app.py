@@ -1,5 +1,6 @@
 """Criação da aplicação FastAPI."""
 
+import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -83,6 +84,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker(engine, expire_on_commit=False)
     app.state.login_limiter = LoginRateLimiter(settings.login_max_attempts, settings.login_window_seconds)
+    # um PDF montado faz o pypdf avisar a cada espaço que ele corta, dezenas de milhares de linhas por envio
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
 
     register_error_handlers(app)
     # A ordem importa: cada add_middleware envolve os anteriores. O limite de corpo fica por dentro dos
