@@ -23,6 +23,7 @@ from financeiro.models import (
     InvoiceLine,
     Transaction,
 )
+from financeiro.schemas.common import MAX_DATE, MIN_DATE
 from financeiro.services.card_payments import invoice_purchases, invoice_total, paid_by_month
 from financeiro.services.invoice_choice import MAX_MOVE
 from financeiro.services.invoice_dates import record_printed_dates
@@ -63,6 +64,8 @@ def import_invoice(
     O cartão que já recebeu faturas de outro banco recusa: o PDF foi mandado para o cartão errado, e os
     pagamentos lidos nele seriam registrados no outro cartão já na leitura.
     """
+    if not MIN_DATE <= parsed.due_date <= MAX_DATE:  # só um PDF montado traz um vencimento assim
+        raise invalid("file", "A fatura traz um vencimento fora de 2000 a 2100.")
     other = session.scalar(
         select(InvoiceImport.bank)
         .where(InvoiceImport.card_id == card.id, InvoiceImport.bank != parsed.bank)

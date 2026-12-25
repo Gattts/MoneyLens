@@ -24,6 +24,7 @@ MAX_AMOUNT_CENTS = 100_000_000_000  # R$ 1 bilhão
 MAX_ID = 2**63 - 1  # maior inteiro do SQLite
 MIN_DATE = date(2000, 1, 1)
 MAX_DATE = date(2100, 12, 31)
+DATE_TEXT = re.compile(r"\d{4}-\d{2}-\d{2}")
 MONTHS_IN_YEAR = 12
 
 
@@ -50,8 +51,9 @@ def _parse_month(value: Any) -> date:
 
 
 def _require_date_text(value: Any) -> Any:
-    # Sem isto, o Pydantic aceitaria números como timestamp Unix (ex.: 1767225600 viraria 2026-01-01).
-    if isinstance(value, str | date):
+    # Sem isto, o Pydantic aceitaria números como timestamp Unix (ex.: 1767225600 viraria 2026-01-01), também
+    # escritos como texto.
+    if isinstance(value, date) or (isinstance(value, str) and DATE_TEXT.fullmatch(value)):
         return value
     raise PydanticCustomError("date_type", "Data inválida. Use o formato AAAA-MM-DD.")
 

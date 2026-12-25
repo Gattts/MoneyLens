@@ -180,3 +180,12 @@ def test_upload_logs_only_counts(client, card, transport, caplog):
     assert "Fatura lida" in caplog.text
     for secret in ("UBER", "LOJA NOVA", "2390", "23,90"):
         assert secret not in caplog.text
+
+
+@pytest.mark.parametrize("due", ["12/12/9999", "12/03/2150"])
+def test_due_date_outside_2000_2100_is_refused(client, card, due):
+    response = upload(client, card["id"], invoice_pdf(UBER, LOJA, due=due))
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [
+        {"field": "file", "message": "A fatura traz um vencimento fora de 2000 a 2100."}
+    ]

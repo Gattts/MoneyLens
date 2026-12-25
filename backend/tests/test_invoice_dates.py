@@ -926,3 +926,33 @@ def test_editing_the_days_brings_the_reminder_back(db, client):
     body = {"name": card["name"], "limit_cents": card["limit_cents"], "closing_day": 27, "due_day": 5}
     assert client.put(f"/api/cards/{card['id']}", json=body).status_code == 200
     assert client.get("/api/cards").json()[0]["check_dates"] is True  # o aprendizado recomeçou
+
+
+def test_printed_dates_out_of_order_are_kept_without_applying_or_teaching(app, client, db):
+    """O período impresso acaba depois do vencimento (fechamento 31/03, vencimento 12/03).
+
+    Não dá para saber qual das duas datas está errada, então nenhuma vale para a fatura nem ensina a regra.
+    """
+    app.dependency_overrides[get_today] = lambda: date(2027, 3, 1)  # março ainda não fechou
+    card = create_card(client, name="Nubank", closing_day=3, due_day=12)
+    pdf = nubank_invoice_pdf(SAMPLE_PEOPLE, [PAGO], period="03 FEV A 30 MAR", emission="02 MAR 2027")
+    response = upload(client, card["id"], pdf)
+    assert response.status_code == 201, response.text
+    printed = db.scalars(select(InvoiceDate).where(InvoiceDate.import_id == response.json()["id"])).all()
+    assert sorted((date.field, date.applied, date.teaches) for date in printed) == [
+        (DateField.CLOSING, False, False),
+        (DateField.DUE, False, False),
+    ]
+    march = client.get(f"/api/cards/{card['id']}/invoice", params={"month": "2027-03"}).json()
+    assert (march["closing_date"], march["due_date"]) == ("2027-03-03", "2027-03-12")
+
+
+def test_date_written_as_digits_is_refused(client):
+    card = create_card(client)
+    typed = client.put(
+        f"/api/cards/{card['id']}/invoice-dates", json={"invoice_month": "2026-11", "due_date": "1795132800"}
+    )
+    month = client.get(f"/api/cards/{card['id']}/invoice-month", params={"day": "1795132800"})
+    for response in (typed, month):
+        assert response.status_code == 422, response.text
+        assert response.json()["errors"][0]["message"] == "Data inválida. Use o formato AAAA-MM-DD."
