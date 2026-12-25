@@ -1,18 +1,58 @@
-"""Leitura do PDF da fatura em memória. O arquivo e a senha nunca são gravados nem vão para o log."""
+"""Leitura do PDF da fatura num processo à parte (`pdf_child`), com teto de memória, de CPU e de relógio.
 
-import io
-from collections.abc import Iterator
+Um PDF montado para travar o pypdf esgota só o processo filho: o servidor recusa o arquivo e continua no ar. O
+arquivo e a senha vão pelo stdin do filho; nunca são gravados nem vão para a linha de comando ou para o log.
+"""
+
+import json
+import logging
+import subprocess
+import sys
+import threading
+import time
 from dataclasses import dataclass
 
-from pypdf import PasswordType, PdfReader
-
 from financeiro.errors import AppError, invalid
+from financeiro.services.invoices.pdf_child import MAX_LINE_CHARS, MAX_LINES, MAX_PAGES
 
-MAX_PAGES = 30
-# As faturas e os extratos reais ficam muito abaixo disto (a maior linha tem uns 170 caracteres, e o texto,
-# umas 500 linhas): mais que isso só vem de PDF montado para travar a leitura.
-MAX_LINE_CHARS = 1_000
-MAX_LINES = 5_000
+__all__ = ["LIMITS", "MAX_LINES", "MAX_LINE_CHARS", "MAX_PAGES", "Limits", "PdfText", "read_pdf_text"]
+
+logger = logging.getLogger(__name__)
+
+CHILD = "financeiro.services.invoices.pdf_child"
+UNREADABLE = "Não consegui ler este PDF."
+BUSY = "Outra leitura de PDF está em andamento. Tente de novo em instantes."
+# O código que o filho devolve → o campo e a mensagem de sempre. Código fora daqui (falta de memória, filho
+# morto, resposta estranha) vira UNREADABLE.
+MESSAGES: dict[str, tuple[str, str]] = {
+    "too_many_pages": ("file", f"A fatura tem mais de {MAX_PAGES} páginas."),
+    "too_many_lines": ("file", "O PDF tem linhas demais para uma fatura ou um extrato."),
+    "line_too_long": ("file", "O PDF tem linhas longas demais para uma fatura ou um extrato."),
+    "invalid_pdf": ("file", "O arquivo não é um PDF válido."),
+    "needs_password": ("password", "Esta fatura tem senha."),
+    "wrong_password": ("password", "Senha incorreta."),
+    "saved_password_failed": ("password", "A senha salva não abriu esta fatura. Digite a senha de novo."),
+}
+KNOWN_OUTCOMES = {*MESSAGES, "too_heavy"}
+OPENED = ("typed", "saved", None)
+
+
+@dataclass(frozen=True)
+class Limits:
+    """Os tetos de uma leitura.
+
+    As faturas reais somam ~1 MB e 0,03 s; abrir o filho custa ~0,08 s de CPU e 62 MB de memória virtual.
+    """
+
+    memory_bytes: int = 256 * 1024 * 1024
+    cpu_seconds: int = 2
+    # O relógio é mais folgado que a CPU: o Render free tem só uma fração de CPU.
+    wall_seconds: float = 30.0
+
+
+LIMITS = Limits()
+# Uma leitura por vez: dois filhos no teto, mais o servidor, passariam dos 512 MB do Render free.
+_slot = threading.BoundedSemaphore(1)
 
 
 @dataclass(frozen=True)
@@ -23,58 +63,54 @@ class PdfText:
 
 def read_pdf_text(data: bytes, *, password: str | None, saved_password: str | None) -> PdfText:
     """Abre o PDF (sem senha, com a digitada ou com a salva, nessa ordem) e extrai o texto em colunas."""
+    answer = run_child(data, password, saved_password, LIMITS)
+    text, opened = answer.get("text"), answer.get("opened")
+    if isinstance(text, str) and opened in OPENED:
+        opened_with = password if opened == "typed" else saved_password if opened == "saved" else None
+        return PdfText(text, opened_with)
+    field, message = MESSAGES.get(str(answer.get("refused")), ("file", UNREADABLE))
+    raise invalid(field, message)
+
+
+def run_child(
+    data: bytes, password: str | None, saved_password: str | None, limits: Limits
+) -> dict[str, object]:
+    """Lê o PDF no processo filho, esperando a vez até o teto do relógio; devolve a resposta dele."""
+    if not _slot.acquire(timeout=limits.wall_seconds):
+        raise AppError(BUSY, 429)
+    started = time.perf_counter()
     try:
-        reader = PdfReader(io.BytesIO(data))
-        opened_with = _unlock(reader, password, saved_password) if reader.is_encrypted else None
-        if len(reader.pages) > MAX_PAGES:
-            raise invalid("file", f"A fatura tem mais de {MAX_PAGES} páginas.")
-        text = "\n".join(_page_texts(reader))
-        lines = text.splitlines()
-        _check_size(lines, len(lines))
-    except AppError:
-        raise
-    except Exception as error:  # o pypdf lança erros variados (KeyError, TypeError…) em PDFs malformados
-        raise invalid("file", "O arquivo não é um PDF válido.") from error
-    return PdfText(text, opened_with)
+        answer = _ask_child(data, password, saved_password, limits)
+    finally:
+        _slot.release()
+    logger.info("Leitura do PDF: %s em %.2f s", _outcome(answer), time.perf_counter() - started)
+    return answer
 
 
-def _page_texts(reader: PdfReader) -> Iterator[str]:
-    """Extrai página por página e recusa na primeira que estoura: o resto do PDF nem chega a ser lido.
-
-    A soma das linhas das páginas nunca passa da contagem do texto junto, então a recusa aqui só vem quando a
-    do texto junto também viria; a conferência final continua sobre ele.
-    """
-    lines = 0
-    for page in reader.pages:
-        text = page.extract_text(extraction_mode="layout")
-        page_lines = text.splitlines()
-        lines += len(page_lines)
-        _check_size(page_lines, lines)
-        yield text
-
-
-def _check_size(lines: list[str], total: int) -> None:
-    """Recusa mais de MAX_LINES linhas (`total`, contando as páginas já lidas) ou uma linha longa demais."""
-    if total > MAX_LINES:
-        raise invalid("file", "O PDF tem linhas demais para uma fatura ou um extrato.")
-    if any(len(line) > MAX_LINE_CHARS for line in lines):
-        raise invalid("file", "O PDF tem linhas longas demais para uma fatura ou um extrato.")
+def _ask_child(
+    data: bytes, password: str | None, saved_password: str | None, limits: Limits
+) -> dict[str, object]:
+    header = json.dumps({"password": password, "saved_password": saved_password}).encode()
+    command = [sys.executable, "-I", "-m", CHILD, str(limits.memory_bytes), str(limits.cpu_seconds)]
+    try:
+        done = subprocess.run(  # noqa: S603 (o comando é fixo; o PDF e as senhas vão pelo stdin)
+            command,
+            input=header + b"\n" + data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,  # os avisos do pypdf podem citar trechos do PDF
+            env={},  # o filho não herda o banco nem os segredos do servidor
+            timeout=limits.wall_seconds,
+            check=False,
+        )
+        answer = json.loads(done.stdout) if done.returncode == 0 else None
+    except (subprocess.TimeoutExpired, ValueError):  # ValueError: JSON ou UTF-8 inválidos
+        answer = None
+    return answer if isinstance(answer, dict) else {"refused": "unreadable"}
 
 
-def _unlock(reader: PdfReader, password: str | None, saved_password: str | None) -> str | None:
-    # Alguns PDFs só têm senha de proprietário (trava de impressão) e abrem com a senha vazia.
-    if _opens(reader, ""):
-        return None
-    if password:
-        if _opens(reader, password):
-            return password
-        raise invalid("password", "Senha incorreta.")
-    if saved_password:
-        if _opens(reader, saved_password):
-            return saved_password
-        raise invalid("password", "A senha salva não abriu esta fatura. Digite a senha de novo.")
-    raise invalid("password", "Esta fatura tem senha.")
-
-
-def _opens(reader: PdfReader, candidate: str) -> bool:
-    return reader.decrypt(candidate) != PasswordType.NOT_DECRYPTED
+def _outcome(answer: dict[str, object]) -> str:
+    """O que vai para o log: "ok", um código conhecido ou "unreadable", nunca algo do texto."""
+    if isinstance(answer.get("text"), str) and answer.get("opened") in OPENED:
+        return "ok"
+    refused = answer.get("refused")
+    return refused if isinstance(refused, str) and refused in KNOWN_OUTCOMES else "unreadable"

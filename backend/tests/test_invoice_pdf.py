@@ -1,12 +1,18 @@
+import json
+import logging
+import re
 import signal
+import subprocess
+import sys
+import threading
 import time
 from contextlib import contextmanager
 
 import pytest
 
 from financeiro.errors import AppError
-from financeiro.services.invoices import inter, nubank, nubank_invoice, picpay
-from financeiro.services.invoices.pdf import MAX_LINE_CHARS, MAX_LINES, read_pdf_text
+from financeiro.services.invoices import inter, nubank, nubank_invoice, pdf, pdf_child, picpay
+from financeiro.services.invoices.pdf import LIMITS, MAX_LINE_CHARS, MAX_LINES, Limits, PdfText, read_pdf_text
 from tests.invoice_samples import inter_pdf, inter_text, row
 
 SAMPLE = inter_text([("1111****2222", [row("23 de ago. 2026", "LOJA X", "R$ 46,00")], "R$ 46,00")])
@@ -64,12 +70,180 @@ def test_too_many_pages():
     assert _error(inter_pdf(SAMPLE, extra_pages=30)) == ("file", "A fatura tem mais de 30 páginas.")
 
 
+def _in_process(monkeypatch) -> None:
+    """A leitura roda aqui, na função pura do filho: um leitor falso não atravessa para outro processo."""
+
+    def run_here(
+        data: bytes, password: str | None, saved_password: str | None, _limits: Limits
+    ) -> dict[str, object]:
+        return pdf_child.result(data, password, saved_password)
+
+    monkeypatch.setattr(pdf, "run_child", run_here)
+
+
 def test_unexpected_parser_errors_become_invalid_file(monkeypatch):
     def broken_reader(*_args, **_kwargs):
         raise KeyError("/Root")  # o pypdf lança erros variados em PDFs malformados
 
-    monkeypatch.setattr("financeiro.services.invoices.pdf.PdfReader", broken_reader)
+    _in_process(monkeypatch)
+    monkeypatch.setattr("financeiro.services.invoices.pdf_child.PdfReader", broken_reader)
     assert _error(inter_pdf(SAMPLE)) == ("file", "O arquivo não é um PDF válido.")
+
+
+def test_running_out_of_memory_is_not_an_invalid_pdf(monkeypatch):
+    def heavy_reader(*_args, **_kwargs):
+        raise MemoryError  # o teto de memória do filho, que o "except Exception" diria ser PDF inválido
+
+    _in_process(monkeypatch)
+    monkeypatch.setattr("financeiro.services.invoices.pdf_child.PdfReader", heavy_reader)
+    assert _error(inter_pdf(SAMPLE)) == ("file", "Não consegui ler este PDF.")
+
+
+class _Run:
+    """`subprocess.run` falso: guarda cada chamada e devolve a resposta dada."""
+
+    def __init__(
+        self,
+        answer: bytes = b'{"text": "ok", "opened": null}',
+        *,
+        returncode: int = 0,
+        error: Exception | None = None,
+        delay: float = 0.0,
+    ) -> None:
+        self.answer, self.returncode, self.error, self.delay = answer, returncode, error, delay
+        self.calls: list[tuple[list[str], dict]] = []
+
+    def __call__(self, command: list[str], **options) -> subprocess.CompletedProcess[bytes]:
+        self.calls.append((command, options))
+        time.sleep(self.delay)
+        if self.error is not None:
+            raise self.error
+        return subprocess.CompletedProcess(command, self.returncode, stdout=self.answer)
+
+
+def test_the_child_runs_isolated_with_the_passwords_on_stdin(monkeypatch):
+    run = _Run(b'{"text": "ok", "opened": "typed"}')
+    monkeypatch.setattr(pdf.subprocess, "run", run)
+    assert read_pdf_text(b"%PDF-1.7 bytes", password="4321", saved_password=None) == PdfText("ok", "4321")
+    [(command, options)] = run.calls
+    assert command == [
+        sys.executable,
+        "-I",
+        "-m",
+        "financeiro.services.invoices.pdf_child",
+        str(LIMITS.memory_bytes),
+        str(LIMITS.cpu_seconds),
+    ]
+    assert "4321" not in " ".join(command)
+    assert options["env"] == {}  # sem o banco e os segredos do servidor
+    assert options["stderr"] == subprocess.DEVNULL
+    assert options["timeout"] == LIMITS.wall_seconds
+    header, data = options["input"].split(b"\n", 1)
+    assert json.loads(header) == {"password": "4321", "saved_password": None}
+    assert data == b"%PDF-1.7 bytes"
+
+
+def test_the_production_limits_are_256_mib_2_s_of_cpu_and_30_s():
+    """Os números da spec, escritos à mão."""
+    assert Limits(memory_bytes=256 * 1024 * 1024, cpu_seconds=2, wall_seconds=30.0) == LIMITS
+
+
+def test_the_saved_password_that_opened_the_file_is_reported(monkeypatch):
+    monkeypatch.setattr(pdf.subprocess, "run", _Run(b'{"text": "ok", "opened": "saved"}'))
+    assert read_pdf_text(b"%PDF", password=None, saved_password="1234").opened_with == "1234"
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        _Run(b"", returncode=-24),
+        _Run(b"nao sou json"),
+        _Run(b'["uma", "lista"]'),
+        _Run(b'{"text": 5, "opened": null}'),
+        _Run(b'{"text": "ok", "opened": "outra"}'),
+        _Run(b'{"refused": "desconhecido"}'),
+        _Run(b'{"refused": "too_heavy"}'),
+        _Run(error=subprocess.TimeoutExpired(cmd="pdf_child", timeout=30)),
+    ],
+    ids=[
+        "morreu",
+        "nao-json",
+        "lista",
+        "texto-nao-str",
+        "opened-estranho",
+        "codigo-desconhecido",
+        "memoria",
+        "relogio",
+    ],
+)
+def test_child_answers_that_are_not_readings_are_refused(monkeypatch, run):
+    monkeypatch.setattr(pdf.subprocess, "run", run)
+    assert _error(b"%PDF") == ("file", "Não consegui ler este PDF.")
+
+
+def test_the_child_refusals_keep_the_messages(monkeypatch):
+    monkeypatch.setattr(pdf.subprocess, "run", _Run(b'{"refused": "wrong_password"}'))
+    assert _error(b"%PDF", password="0000") == ("password", "Senha incorreta.")
+
+
+def test_the_reading_logs_only_the_result_and_the_duration(monkeypatch, caplog):
+    monkeypatch.setattr(pdf.subprocess, "run", _Run(b'{"text": "SEGREDO DA FATURA", "opened": null}'))
+    with caplog.at_level(logging.INFO, logger="financeiro.services.invoices.pdf"):
+        read_pdf_text(b"%PDF", password="4321", saved_password=None)
+    monkeypatch.setattr(pdf.subprocess, "run", _Run(b'{"refused": "line_too_long"}'))
+    with caplog.at_level(logging.INFO, logger="financeiro.services.invoices.pdf"), pytest.raises(AppError):
+        read_pdf_text(b"%PDF", password="4321", saved_password=None)
+    messages = [record.getMessage() for record in caplog.records if record.name == pdf.__name__]
+    assert len(messages) == 2
+    assert re.fullmatch(r"Leitura do PDF: ok em \d+\.\d\d s", messages[0])
+    assert re.fullmatch(r"Leitura do PDF: line_too_long em \d+\.\d\d s", messages[1])
+
+
+def test_one_reading_at_a_time(monkeypatch):
+    running = peak = 0
+    lock = threading.Lock()
+
+    def slow_run(command: list[str], **_options) -> subprocess.CompletedProcess[bytes]:
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+        return subprocess.CompletedProcess(command, 0, stdout=b'{"text": "ok", "opened": null}')
+
+    monkeypatch.setattr(pdf.subprocess, "run", slow_run)
+    options = {"password": None, "saved_password": None}
+    readers = [threading.Thread(target=read_pdf_text, args=(b"%PDF",), kwargs=options) for _ in range(3)]
+    for reader in readers:
+        reader.start()
+    for reader in readers:
+        reader.join()
+    assert peak == 1
+
+
+def test_a_reading_that_waits_past_the_clock_answers_429(monkeypatch):
+    monkeypatch.setattr(pdf, "LIMITS", Limits(wall_seconds=0.05))
+    run = _Run()
+    monkeypatch.setattr(pdf.subprocess, "run", run)
+    assert pdf._slot.acquire(timeout=1)
+    try:
+        with pytest.raises(AppError) as error:
+            read_pdf_text(b"%PDF", password=None, saved_password=None)
+    finally:
+        pdf._slot.release()
+    assert (error.value.status_code, error.value.message) == (
+        429,
+        "Outra leitura de PDF está em andamento. Tente de novo em instantes.",
+    )
+    assert run.calls == []
+
+
+def test_a_password_with_quotes_and_a_line_break_reaches_the_child():
+    password = 'se"n\nha'
+    locked = inter_pdf(SAMPLE, password=password)
+    assert read_pdf_text(locked, password=password, saved_password=None).opened_with == password
 
 
 class _FakePage:
@@ -89,7 +263,8 @@ class _FakeReader:
 
 def _with_text(monkeypatch, text: str) -> None:
     """O leitor de PDF devolve este texto, sem montar um PDF de verdade."""
-    monkeypatch.setattr("financeiro.services.invoices.pdf.PdfReader", lambda _data: _FakeReader(text))
+    _in_process(monkeypatch)
+    monkeypatch.setattr("financeiro.services.invoices.pdf_child.PdfReader", lambda _data: _FakeReader(text))
 
 
 def _read(data: bytes = b"%PDF") -> str:
@@ -112,7 +287,8 @@ def _with_pages(monkeypatch, texts: list[str]) -> list[int]:
     extracted: list[int] = []
     reader = _FakeReader("")
     reader.pages = [_CountingPage(number, text, extracted) for number, text in enumerate(texts, start=1)]
-    monkeypatch.setattr("financeiro.services.invoices.pdf.PdfReader", lambda _data: reader)
+    _in_process(monkeypatch)
+    monkeypatch.setattr("financeiro.services.invoices.pdf_child.PdfReader", lambda _data: reader)
     return extracted
 
 
