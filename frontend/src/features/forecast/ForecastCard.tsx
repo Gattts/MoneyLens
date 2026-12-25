@@ -1,10 +1,10 @@
 import { Link } from 'react-router'
 
+import { Amount } from '@/components/money-display'
 import { SectionCard } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { formatCents } from '@/lib/money'
 import { useForecast } from '@/lib/queries'
 
 import { MIN_HISTORY_MONTHS } from './forecast-labels'
@@ -40,11 +40,13 @@ export function ForecastCard() {
         <div className="flex flex-col gap-2 text-sm">
           <p className="flex items-baseline gap-2">
             <span className="text-muted-foreground">Provável</span>
-            <span className="text-xl font-semibold tabular-nums">{formatCents(data.total.p50_cents)}</span>
+            <span className="text-xl font-semibold tabular-nums">
+              <Amount cents={data.total.p50_cents} />
+            </span>
           </p>
           <p className="tabular-nums text-muted-foreground">
-            Já comprometido {formatCents(data.total.committed_cents)} · máximo provável{' '}
-            {formatCents(data.total.p90_cents)}
+            Já comprometido <Amount cents={data.total.committed_cents} /> · máximo provável{' '}
+            <Amount cents={data.total.p90_cents} />
           </p>
           {alerts > 0 && (
             <Badge variant="destructive" className="w-fit">

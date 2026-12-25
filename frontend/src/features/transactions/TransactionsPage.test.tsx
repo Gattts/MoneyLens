@@ -5,7 +5,9 @@ import { MemoryRouter, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import type { MonthSummary, Transaction } from '@/lib/types'
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { TransactionsPage } from './TransactionsPage'
 
@@ -43,6 +45,7 @@ function row(id: number, kind: Transaction['kind'], amount_cents: number, descri
     recurring_rule_id: null,
     recurrence_month: null,
     payment_month: '2026-12',
+    payment_date: null,
     invoice_month: null,
   }
 }
@@ -107,9 +110,9 @@ describe('TransactionsPage, título em frase', () => {
   it('a frase soma as saídas do mês, e os chips mostram o que entrou, o que saiu e as fixas a confirmar', async () => {
     renderPage()
     expect(screen.getByRole('heading', { level: 1, name: 'Lançamentos' })).toBeInTheDocument()
-    expect(await screen.findByText(/^Saíram/)).toHaveTextContent('Saíram saída, ↓ R$ 86,50 em dezembro.')
-    expect(screen.getByText('Entrou').closest('[data-slot="chip"]')).toHaveTextContent('Entrou entrada, ↑ R$ 7.200,00')
-    expect(screen.getByText('Saiu').closest('[data-slot="chip"]')).toHaveTextContent('Saiu saída, ↓ R$ 86,50')
+    expect(await screen.findByText(/^Saíram/)).toHaveTextContent('Saíram ↓ R$ 86,50 em dezembro.')
+    expect(screen.getByText('Entrou').closest('[data-slot="chip"]')).toHaveTextContent('Entrou ↑ R$ 7.200,00')
+    expect(screen.getByText('Saiu').closest('[data-slot="chip"]')).toHaveTextContent('Saiu ↓ R$ 86,50')
     expect(await screen.findByText(/^Fixas a confirmar/)).toHaveTextContent('Fixas a confirmar 2')
     expect(screen.queryByText('Investido')).not.toBeInTheDocument()
   })
@@ -120,7 +123,7 @@ describe('TransactionsPage, título em frase', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Buscar pela descrição' }), 'Pada')
     await vi.waitFor(() => expect(api.transactions.list).toHaveBeenCalledWith(expect.objectContaining({ q: 'Pada' })))
     await vi.waitFor(() => expect(screen.queryByText('Farmácia')).not.toBeInTheDocument())
-    expect(screen.getByText(/^Saíram/)).toHaveTextContent('Saíram saída, ↓ R$ 86,50 em dezembro.')
+    expect(screen.getByText(/^Saíram/)).toHaveTextContent('Saíram ↓ R$ 86,50 em dezembro.')
   })
 
   it('sem fixas a confirmar, o chip não aparece', async () => {
@@ -165,17 +168,63 @@ describe('TransactionsPage, título em frase', () => {
     const reserve = { ...row(4, 'expense', 50000, 'Reserva'), bucket: 'savings' as const }
     vi.mocked(api.transactions.list).mockResolvedValue([...MONTH, reserve])
     renderPage()
-    expect(await screen.findByText(/^Saíram/)).toHaveTextContent('Saíram saída, ↓ R$ 86,50 em dezembro.')
-    expect(screen.getByText('Saiu').closest('[data-slot="chip"]')).toHaveTextContent('Saiu saída, ↓ R$ 86,50')
+    expect(await screen.findByText(/^Saíram/)).toHaveTextContent('Saíram ↓ R$ 86,50 em dezembro.')
+    expect(screen.getByText('Saiu').closest('[data-slot="chip"]')).toHaveTextContent('Saiu ↓ R$ 86,50')
     const invested = screen.getByText('Investido').closest('[data-slot="chip"]')!
     expect(invested).toHaveTextContent('Investido R$ 500,00')
     expect(invested.querySelector('.text-savings')).not.toBeNull()
     expect(invested.textContent).not.toMatch(/[↑↓]/)
   })
 
+  it('num mês futuro, a frase diz "Devem sair" e os chips usam substantivos', async () => {
+    const parcel = { ...row(5, 'expense', 30000, 'Parcela da TV'), date: '2027-03-10', payment_month: '2027-03' }
+    const reserve = { ...row(6, 'expense', 20000, 'Reserva'), date: '2027-03-05', payment_month: '2027-03' }
+    vi.mocked(api.transactions.list).mockResolvedValue([parcel, { ...reserve, bucket: 'savings' as const }])
+    renderPage('/lancamentos?mes=2027-03')
+    expect(await screen.findByText(/^Devem sair/)).toHaveTextContent('Devem sair ↓ R$ 300,00 em março de 2027.')
+    expect(screen.getByText('Entradas').closest('[data-slot="chip"]')).toHaveTextContent('Entradas R$ 0,00')
+    expect(screen.getByText('Saídas').closest('[data-slot="chip"]')).toHaveTextContent('Saídas ↓ R$ 300,00')
+    expect(screen.getByText('Investimentos').closest('[data-slot="chip"]')).toHaveTextContent('Investimentos R$ 200,00')
+    expect(screen.queryByText(/^Saíram/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Entrou')).not.toBeInTheDocument()
+  })
+
+  it('num mês que já passou, continua "Saíram" e os chips Entrou e Saiu', async () => {
+    renderPage('/lancamentos?mes=2026-11')
+    expect(await screen.findByText(/^Saíram/)).toHaveTextContent('Saíram ↓ R$ 86,50 em novembro.')
+    expect(screen.getByText('Entrou')).toBeInTheDocument()
+    expect(screen.getByText('Saiu')).toBeInTheDocument()
+  })
+
   it('mês sem saídas diz "Nenhuma saída em dezembro."', async () => {
     vi.mocked(api.transactions.list).mockResolvedValue([row(3, 'income', 720000, 'Salário')])
     renderPage()
     expect(await screen.findByText('Nenhuma saída em dezembro.')).toBeInTheDocument()
+  })
+})
+
+describe('olho fechado', () => {
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      renderPage()
+      await screen.findByText(/^Saíram/)
+      await screen.findByText('Farmácia')
+      expectNoMaskSpoken()
+    } finally {
+      setValuesHidden(false)
+    }
+  })
+
+  it('com o olho fechado, a janela de excluir não lê o valor como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      const user = userEvent.setup()
+      renderPage()
+      await user.click(await screen.findByRole('button', { name: 'Excluir Farmácia' }))
+      expectNoMaskSpoken(await screen.findByRole('alertdialog'))
+    } finally {
+      setValuesHidden(false)
+    }
   })
 })

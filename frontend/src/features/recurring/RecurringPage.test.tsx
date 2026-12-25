@@ -4,7 +4,9 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import type { MonthSummary, RecurringRule } from '@/lib/types'
+import { expectNoMaskSpoken, spokenText } from '@/test/spoken-text'
 
 import { RecurringPage } from './RecurringPage'
 
@@ -92,16 +94,35 @@ describe('RecurringPage', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      renderPage()
+      await screen.findByText(/em fixas de saída por mês\.$/)
+      await screen.findByText('Aluguel')
+      expectNoMaskSpoken()
+    } finally {
+      setValuesHidden(false)
+    }
+  })
   it('a frase soma as fixas de saída ativas no mês; os chips mostram entradas, saídas e quantas faltam confirmar', async () => {
     renderPage()
     expect(screen.getByRole('heading', { level: 1, name: 'Fixas' })).toBeInTheDocument()
     const sentence = await screen.findByText(/em fixas de saída por mês\.$/)
-    expect(sentence).toHaveTextContent('saída, ↓ R$ 1.600,00 em fixas de saída por mês.')
+    expect(sentence).toHaveTextContent('↓ R$ 1.600,00 em fixas de saída por mês.')
     expect(sentence.querySelector('.text-expense')).not.toBeNull()
     await vi.waitFor(() =>
-      expect(chipTexts()).toEqual(['Entradas entrada, ↑ R$ 5.000,00', 'Saídas saída, ↓ R$ 1.600,00', 'A confirmar 2']),
+      expect(chipTexts()).toEqual(['Entradas ↑ R$ 5.000,00', 'Saídas ↓ R$ 1.600,00', 'A confirmar 2']),
     )
     expect(api.summary.month).toHaveBeenCalledWith('2026-12')
+  })
+
+  it('o leitor de tela ouve a direção uma vez só, nos chips e na frase', async () => {
+    renderPage()
+    const sentence = await screen.findByText(/em fixas de saída por mês\.$/)
+    await vi.waitFor(() => expect(chipTexts()).toHaveLength(3))
+    expect(spokenText(document.body)).not.toMatch(/Saídas? saída|Entradas? entrada/)
+    expect(spokenText(sentence).trim()).toBe('R$ 1.600,00 em fixas de saída por mês.')
   })
 
   it('o aporte na Poupança fica fora da frase e das saídas: vai no chip "Investimentos" e na linha, na cor do grupo', async () => {
@@ -112,11 +133,11 @@ describe('RecurringPage', () => {
     ])
     renderPage()
     const sentence = await screen.findByText(/em fixas de saída por mês\.$/)
-    expect(sentence).toHaveTextContent('saída, ↓ R$ 1.500,00 em fixas de saída por mês.')
+    expect(sentence).toHaveTextContent('↓ R$ 1.500,00 em fixas de saída por mês.')
     await vi.waitFor(() =>
       expect(chipTexts()).toEqual([
-        'Entradas entrada, ↑ R$ 5.000,00',
-        'Saídas saída, ↓ R$ 1.500,00',
+        'Entradas ↑ R$ 5.000,00',
+        'Saídas ↓ R$ 1.500,00',
         'Investimentos R$ 300,00',
         'A confirmar 2',
       ]),
@@ -134,7 +155,7 @@ describe('RecurringPage', () => {
     renderPage()
     expect(await screen.findByText('Nenhuma fixa de saída neste mês.')).toBeInTheDocument()
     await vi.waitFor(() => expect(api.summary.month).toHaveBeenCalled())
-    expect(chipTexts()).toEqual(['Entradas entrada, ↑ R$ 5.000,00', 'Saídas R$ 0,00'])
+    expect(chipTexts()).toEqual(['Entradas ↑ R$ 5.000,00', 'Saídas R$ 0,00'])
   })
 
   it('sem fixa ativa no mês, o título fica simples, com a descrição (que fala do Início)', async () => {

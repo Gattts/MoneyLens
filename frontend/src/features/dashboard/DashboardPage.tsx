@@ -4,12 +4,12 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
-import { Amount, ProgressBar, StatCard } from '@/components/money-display'
+import { Amount, MaskedText, ProgressBar, StatCard, StatCardSkeleton } from '@/components/money-display'
 import { PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { invoiceStatusText } from '@/features/cards/invoice-status'
+import { invoiceStatusText, invoiceTotalText } from '@/features/cards/invoice-status'
 import { availableText } from '@/features/cards/limit-text'
 import { ruleText } from '@/features/cards/rule-text'
 import { ForecastCard } from '@/features/forecast/ForecastCard'
@@ -38,11 +38,13 @@ import { InvoiceDatesForm } from './InvoiceDatesForm'
 import { LeftoverCard } from './LeftoverCard'
 import { type LeftoverStat, leftoverStat } from './leftover-labels'
 
+// O contraste destes selos é conferido em palette-contrast.test.ts: no claro, a cor a 10% por cima do card; no
+// escuro, um selo opaco com 15% da cor no fundo da página (a cor clara por cima do card escuro apagava o texto).
 const THERMOMETER_STYLES: Record<Thermometer['status'], string> = {
   no_data: 'bg-muted text-muted-foreground',
-  controlled: 'bg-income/15 text-income',
-  warning: 'bg-warning-fill/15 text-warning',
-  negative: 'bg-expense/15 text-expense',
+  controlled: 'bg-income/10 text-income dark:bg-[color-mix(in_srgb,var(--income)_15%,var(--background))]',
+  warning: 'bg-warning-fill/10 text-warning dark:bg-[color-mix(in_srgb,var(--warning-fill)_15%,var(--background))]',
+  negative: 'bg-expense/10 text-expense dark:bg-[color-mix(in_srgb,var(--expense)_15%,var(--background))]',
 }
 
 function thermometerText({ status, spending_pct, limit_pct }: Thermometer): string {
@@ -56,7 +58,7 @@ function pendingHint(pendingCents: number, reason: string) {
   return pendingCents > 0 ? `${formatCents(pendingCents)} ainda previsto (${reason})` : 'Tudo confirmado'
 }
 
-function Overview({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat }) {
+function Overview({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat | null }) {
   const spending = summary.needs.total_cents + summary.wants.total_cents
   const spendingPending = summary.needs.pending_cents + summary.wants.pending_cents
   return (
@@ -79,21 +81,25 @@ function Overview({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat
         tone="savings"
         hint={pendingHint(summary.savings.pending_cents, 'fixas a confirmar')}
       />
-      <StatCard
-        title={stat.title}
-        cents={stat.cents}
-        tone={stat.tone}
-        hint={
-          <span className={cn(stat.hintDanger && 'text-expense')}>
-            {stat.hint}
-            {stat.hintCents !== null && (
-              <>
-                : <Amount cents={stat.hintCents} tone={directionOf(stat.hintCents)} />
-              </>
-            )}
-          </span>
-        }
-      />
+      {stat === null ? (
+        <StatCardSkeleton />
+      ) : (
+        <StatCard
+          title={stat.title}
+          cents={stat.cents}
+          tone={stat.tone}
+          hint={
+            <span className={cn(stat.hintDanger && 'text-expense')}>
+              {stat.hint}
+              {stat.hintCents !== null && (
+                <>
+                  : <Amount cents={stat.hintCents} tone={directionOf(stat.hintCents)} />
+                </>
+              )}
+            </span>
+          }
+        />
+      )}
     </div>
   )
 }
@@ -131,10 +137,15 @@ function BudgetSection({ summary }: { summary: MonthSummary }) {
               overflowIsBad={line.bucket !== 'savings'}
               detail={
                 <>
-                  {formatCents(line.used_cents)} de {formatCents(line.planned_cents)} ·{' '}
+                  <Amount cents={line.used_cents} /> de <Amount cents={line.planned_cents} /> ·{' '}
                   {line.remaining_cents >= 0
-                    ? `${line.bucket === 'savings' ? 'faltam' : 'sobram'} ${formatCents(line.remaining_cents)}`
-                    : `${line.bucket === 'savings' ? 'passou da meta em' : 'estourou em'} ${formatCents(-line.remaining_cents)}`}
+                    ? line.bucket === 'savings'
+                      ? 'faltam'
+                      : 'sobram'
+                    : line.bucket === 'savings'
+                      ? 'passou da meta em'
+                      : 'estourou em'}{' '}
+                  <Amount cents={Math.abs(line.remaining_cents)} />
                 </>
               }
             />
@@ -231,7 +242,7 @@ function CategoriesSection({ summary }: { summary: MonthSummary }) {
               max={largest}
               tone="neutral"
               overflowIsBad={false}
-              detail={formatCents(category.total_cents)}
+              detail={<Amount cents={category.total_cents} />}
             />
           ))}
         </div>
@@ -334,8 +345,12 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
           </Button>
         ) : invoice.data ? (
           <span className="flex items-center gap-2">
-            <span className="tabular-nums">{formatCents(invoice.data.total_cents)}</span>
-            <Badge variant="outline">{invoiceStatusText(invoice.data)}</Badge>
+            <span className="tabular-nums">
+              <MaskedText text={invoiceTotalText(invoice.data.total_cents)} />
+            </span>
+            <Badge variant="outline">
+              <MaskedText text={invoiceStatusText(invoice.data)} />
+            </Badge>
           </span>
         ) : (
           <span className="text-muted-foreground">Carregando…</span>
@@ -343,7 +358,7 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
       </div>
       <ProgressBar
         label="Limite usado"
-        value={card.used_cents}
+        value={Math.max(card.used_cents, 0)} // com crédito sobrando, nada do limite está usado
         max={card.limit_cents}
         tone="neutral"
         detail={invoice.data ? `${invoiceDates(invoice.data)} · ${available}` : available}
@@ -357,9 +372,14 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
       {showOpen && (
         <div className="flex flex-wrap items-baseline gap-x-2">
           <p className="text-xs text-muted-foreground">
-            Aberta agora: {formatCents(open.total_cents)}
-            {open.paid_cents > 0 && ` · antecipado ${formatCents(open.paid_cents)}`} · fecha{' '}
-            {sourced(formatDayMonth(open.closing_date), open.closing_source)} · vence{' '}
+            Aberta agora: <MaskedText text={invoiceTotalText(open.total_cents)} />
+            {open.paid_cents > 0 && (
+              <>
+                {' '}
+                · antecipado <Amount cents={open.paid_cents} />
+              </>
+            )}{' '}
+            · fecha {sourced(formatDayMonth(open.closing_date), open.closing_source)} · vence{' '}
             {sourced(formatDayMonth(open.due_date), open.due_source)}
           </p>
           {canCheck(open) && <CheckDatesButton invoice={open} onClick={() => setChecking(open)} />}
@@ -397,7 +417,7 @@ function DeferredSection({ deferred }: { deferred: MonthSummary['deferred'] }) {
           >
             <span className="font-medium">{item.card_name}</span>
             <span className="tabular-nums">
-              {formatCents(item.total_cents)} · entra em {formatMonthShort(item.payment_month)}
+              <Amount cents={item.total_cents} /> · entra em {formatMonthShort(item.payment_month)}
             </span>
           </li>
         ))}
@@ -415,7 +435,7 @@ function StandbyNotice() {
     <SectionCard title="Importações com itens em standby">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span>
-          {count} item(ns) em standby ({formatCents(cents)})
+          {count} item(ns) em standby (<Amount cents={cents} />)
         </span>
         <Button asChild size="sm" variant="outline">
           <Link to="/faturas">Resolver</Link>
@@ -436,10 +456,14 @@ export function DashboardPage() {
   const [creating, setCreating] = useState(false)
   // No mês atual, com saldo informado, o 4º número diz quanto vai sobrar até a véspera do salário; a frase do título
   // repete esse número. Enquanto o resumo do mês novo não chega (o da tela ainda é o do mês anterior), fica o esqueleto;
-  // se ele falha, o título fica simples.
+  // se ele falha, o título fica simples. No mês atual, a frase e o 4º número esperam também o "Vai sobrar", para não
+  // mostrar o "Resultado do mês" e trocar logo depois; se ele falha, fica o "Resultado do mês".
   const leftover = useLeftover(isCurrent)
+  const waiting = isCurrent && leftover.isPending
   const statOf = (data: MonthSummary) =>
-    leftoverStat(isCurrent ? leftover.data : undefined, data.balance_cents, data.realized_balance_cents, month)
+    waiting
+      ? null
+      : leftoverStat(isCurrent ? leftover.data : undefined, data.balance_cents, data.realized_balance_cents, month)
   const stat = summary.data && !summary.isPlaceholderData ? statOf(summary.data) : null
 
   return (
@@ -451,7 +475,11 @@ export function DashboardPage() {
           summary.isError ? undefined : stat ? (
             <>
               {stat.sentence.before}
-              <Amount cents={stat.cents} tone={stat.tone === 'danger' ? 'expense' : directionOf(stat.cents)} />
+              <Amount
+                cents={stat.cents}
+                tone={stat.tone === 'danger' ? 'expense' : directionOf(stat.cents)}
+                spoken={!stat.sentence.saysDirection}
+              />
               {stat.sentence.after}
             </>
           ) : (

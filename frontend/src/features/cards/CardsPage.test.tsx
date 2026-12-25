@@ -4,7 +4,10 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import type { Card } from '@/lib/types'
+
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { CardsPage } from './CardsPage'
 
@@ -62,6 +65,23 @@ const chipTexts = () =>
   Array.from(document.querySelectorAll('[data-slot="chip"]'), (chip) => (chip.textContent ?? '').replace(/\s/g, ' '))
 
 describe('CardsPage', () => {
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      const partial = card(1, 'Inter', 12_345)
+      vi.mocked(api.cards.list).mockResolvedValue([
+        { ...partial, current_invoice: { ...partial.current_invoice, status: 'partially_paid', paid_cents: 5_000 } },
+        card(2, 'Sem limite', 2_000, { limit_cents: 0 }),
+        card(3, 'Crédito', -5_000),
+      ])
+      renderPage()
+      await screen.findByText(/^As faturas atuais somam/)
+      expectNoMaskSpoken()
+    } finally {
+      setValuesHidden(false)
+    }
+  })
+
   it('avisa que a compra no cartão conta no mês em que a fatura vence', async () => {
     vi.mocked(api.cards.list).mockResolvedValue([])
     renderPage()
@@ -92,6 +112,20 @@ describe('CardsPage', () => {
     expect(sentence).toHaveTextContent('As faturas atuais somam R$ 0,00.')
     expect(sentence.querySelector('.text-expense, .text-income')).toBeNull()
     expect(chipTexts()).toEqual(['Inter R$ 0,00'])
+  })
+
+  it('fatura com crédito maior que as compras mostra o crédito, sem "-R$", também na linha do limite', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([
+      card(1, 'Inter', -5_000),
+      card(2, 'Sem limite', -2_000, { limit_cents: 0, available_cents: 2_000 }),
+    ])
+    renderPage()
+    expect(await screen.findByText('crédito de R$ 50,00')).toBeInTheDocument()
+    expect(screen.getByText('crédito de R$ 50,00 · disponível R$ 5.050,00')).toBeInTheDocument()
+    expect(screen.getAllByText('crédito de R$ 20,00')).toHaveLength(2)
+    expect(screen.queryByText(/-R\$/)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/-\s?R\$/)
+    expect(document.body.textContent).not.toMatch(/-\d+(,\d+)?%/)
   })
 
   it('a linha do limite diz quanto sobra, quanto passou ou, sem limite, só o usado; nunca "-R$"', async () => {

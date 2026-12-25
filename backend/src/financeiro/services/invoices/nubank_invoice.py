@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from financeiro.domain.invoices import CardSection, ParsedInvoice, ParsedLine
 from financeiro.domain.months import add_months, clamp_day
 from financeiro.errors import AppError, invalid
+from financeiro.schemas.common import MAX_DATE, MIN_DATE
 from financeiro.services.invoices.text import SHORT_MONTHS, VALUE, brl, cents
 
 BANK = "nubank"
@@ -24,11 +25,13 @@ TITLE_RE = re.compile(
     r"^\s*TRANSAÇÕES\s+DE (?P<day>\d{2}) (?P<month>[A-Z]{3}) A (?P<end_day>\d{2}) (?P<end_month>[A-Z]{3})\s*$"
 )
 DATED_RE = re.compile(r"^\s*\d{2} [A-Z]{3}\b")
+# a descrição começa e termina num caractere visível e os separadores não devolvem espaços (como no Inter):
+# sem isso, uma linha com um bloco de espaços que não casa faz a regex tentar cada repartição dele.
 LINE_RE = re.compile(
-    rf"^\s*(?P<day>\d{{2}}) (?P<month>[A-Z]{{3}})\s{{2,}}(?:•••• \d{{4}}\s{{2,}})?"
-    rf"(?P<desc>\S.*?)\s{{2,}}{MONEY}\s*$"
+    rf"^\s*(?P<day>\d{{2}}) (?P<month>[A-Z]{{3}})\s{{2,}}+(?:•••• \d{{4}}\s{{2,}}+)?"
+    rf"(?P<desc>\S(?:.*\S)?)\s{{2,}}+{MONEY}\s*$"
 )
-HEADER_RE = re.compile(rf"^\s*(?P<label>\S.*?)\s{{2,}}{MONEY}\s*$")
+HEADER_RE = re.compile(rf"^\s*(?P<label>\S(?:.*\S)?)\s{{2,}}+{MONEY}\s*$")
 SUMMARY_RE = re.compile(
     rf"^\s*(?P<label>Fatura anterior|Pagamento recebido|Total a pagar)\s{{2,}}{MONEY}\s*$"
 )
@@ -37,7 +40,10 @@ EMISSION_RE = re.compile(r"EMISSÃO E ENVIO (\d{2}) ([A-Z]{3}) (\d{4})")
 IGNORED_STARTS = ("USD ", "Conversão:")
 MIN_PARCELS = 2
 PARCEL_SLACK_MONTHS = 2  # a parcela k pode ter sido cobrada até 2 meses antes do período (lançada com atraso)
-INSTALLMENT_RE = re.compile(r"(?:\s+-)?\s+Parcela (?P<number>\d{1,2})/(?P<total>\d{1,2})\s*$", re.IGNORECASE)
+# o (?<!\s) faz a busca começar só no início de um bloco de espaços, e não de novo dentro dele
+INSTALLMENT_RE = re.compile(
+    r"(?<!\s)(?:\s+-)?\s+Parcela (?P<number>\d{1,2})/(?P<total>\d{1,2})\s*$", re.IGNORECASE
+)
 PAYMENTS = "Pagamentos"
 REFUND_PREFIX = "estorno de "
 PAYMENT_PREFIX = "pagamento"
@@ -59,6 +65,8 @@ def is_nubank_invoice(text: str) -> bool:
 def parse_nubank_invoice(text: str) -> ParsedInvoice:
     due = _full_date(DUE_RE, text, NO_DUE_DATE)
     emission = _full_date(EMISSION_RE, text, NO_EMISSION)
+    if not MIN_DATE <= emission <= MAX_DATE:  # o ano de cada linha sai da emissão
+        raise invalid("file", "A fatura traz uma data de emissão fora de 2000 a 2100.")
     reader: _Transactions | None = None
     closing: dt.date | None = None
     for number, line in enumerate(text.splitlines(), start=1):
@@ -101,9 +109,10 @@ def _period(number: int, title: re.Match[str], emission: dt.date) -> tuple[dt.da
         end = _dated(int(title["end_day"]), SHORT_MONTHS[title["end_month"]], emission)
         if end < start:
             end = end.replace(year=end.year + 1)
-    except (KeyError, ValueError) as error:
+        closing = end + dt.timedelta(days=1)
+    except (KeyError, ValueError, OverflowError) as error:
         raise _not_understood(number) from error
-    return start, end + dt.timedelta(days=1)
+    return start, closing
 
 
 def _shift(day: dt.date, months: int) -> dt.date:

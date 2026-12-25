@@ -4,7 +4,8 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
-import type { Bucket, Category } from '@/lib/types'
+import { setValuesHidden } from '@/lib/hidden-values'
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { ForecastPage } from './ForecastPage'
 import { MODELS, forecast } from './test-data'
@@ -16,16 +17,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
     api: {
       ...original.api,
       forecast: { month: vi.fn(), models: vi.fn() },
-      categories: { ...original.api.categories, list: vi.fn() },
     },
   }
 })
-
-const category = (id: number, default_bucket: Bucket | null): Category =>
-  ({ id, name: `Categoria ${id}`, icon: '•', kind: 'expense', default_bucket, archived: false }) as Category
-
-/** Comida fora (1) e Mercado (2), como no test-data, e Investimentos (3), do grupo Poupança. */
-const CATEGORIES = [category(1, 'wants'), category(2, 'needs'), category(3, 'savings')]
 
 function renderPage() {
   render(
@@ -41,9 +35,19 @@ describe('ForecastPage', () => {
   beforeEach(() => {
     vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
     vi.mocked(api.forecast.models).mockReset().mockResolvedValue(MODELS)
-    vi.mocked(api.categories.list).mockReset().mockResolvedValue(CATEGORIES)
   })
 
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      renderPage()
+      await screen.findByText(/Comida fora/)
+      await screen.findByText('Versão 2')
+      expectNoMaskSpoken()
+    } finally {
+      setValuesHidden(false)
+    }
+  })
   it('mostra cada categoria com gasto, provável, teto e estatística, e o selo de alerta', async () => {
     renderPage()
     const row = (await screen.findByText(/Comida fora/)).closest('tr')!
@@ -58,8 +62,9 @@ describe('ForecastPage', () => {
     renderPage()
     expect(await screen.findByText('Versão 2')).toBeInTheDocument()
     expect(screen.getByText('Em uso')).toBeInTheDocument()
-    expect(screen.getByText('Erro médio do modelo: R$ 12,34')).toBeInTheDocument()
-    expect(screen.getByText('Da estatística: R$ 20,00')).toBeInTheDocument()
+    const spoken = (start: RegExp) => screen.getByText(start).textContent?.replace(/\s/g, ' ')
+    expect(spoken(/^Erro médio do modelo/)).toBe('Erro médio do modelo: R$ 12,34')
+    expect(spoken(/^Da estatística/)).toBe('Da estatística: R$ 20,00')
     expect(screen.getByText('O máximo provável cobriu 88% dos casos')).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Máximo provável' })).toBeInTheDocument()
   })
@@ -77,7 +82,6 @@ describe('ForecastPage, mês de pagamento', () => {
   beforeEach(() => {
     vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
     vi.mocked(api.forecast.models).mockReset().mockResolvedValue(MODELS)
-    vi.mocked(api.categories.list).mockReset().mockResolvedValue(CATEGORIES)
   })
 
   it('mostra o comprometido (faturas, parcelas e fixas do mês) em vez do gasto até agora', async () => {
@@ -88,6 +92,14 @@ describe('ForecastPage, mês de pagamento', () => {
       within(row).getByText('R$ 80,00', { normalizer: (text) => text.replace(/\u00a0/g, ' ') }),
     ).toBeInTheDocument()
     expect(screen.getByText(/compras no cartão contam no mês em que a fatura vence/)).toBeInTheDocument()
+  })
+
+  it('o card "Este mês" diz que o investimento entra só pelas fixas e parcelas, e os aportes avulsos ficam de fora', async () => {
+    renderPage()
+    await screen.findByText(/Mercado/)
+    expect(
+      screen.getByText(/Investimento entra só pelas fixas e parcelas; aportes avulsos ficam de fora\.$/),
+    ).toBeInTheDocument()
   })
 })
 
@@ -119,7 +131,6 @@ describe('ForecastPage, frase do título', () => {
     vi.setSystemTime(new Date('2026-10-27T12:00:00'))
     vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
     vi.mocked(api.forecast.models).mockReset().mockResolvedValue(MODELS)
-    vi.mocked(api.categories.list).mockReset().mockResolvedValue(CATEGORIES)
   })
   afterEach(() => vi.useRealTimers())
 
@@ -132,46 +143,19 @@ describe('ForecastPage, frase do título', () => {
     expect(screen.queryByText(/como o modelo está aprendendo/)).not.toBeInTheDocument()
   })
 
-  it('com investimento na previsão, a frase diz "em gastos e investimentos": guardar não é gastar', async () => {
-    const [comida, mercado] = forecast().categories
-    const investimentos = { ...mercado, category_id: 3, name: 'Investimentos', icon: '📈' }
-    vi.mocked(api.forecast.month).mockResolvedValue(forecast({ categories: [comida, mercado, investimentos] }))
+  it('com investimento planejado, a frase diz "em gastos e investimentos": guardar não é gastar', async () => {
+    const planned = forecast()
+    vi.mocked(api.forecast.month).mockResolvedValue(forecast({ total: { ...planned.total, savings_cents: 8_000 } }))
     renderPage()
     expect(await screen.findByText(/^Previsão de/)).toHaveTextContent(
       'Previsão de R$ 360,00 em gastos e investimentos para outubro.',
     )
   })
 
-  it('com a categoria da Poupança cadastrada mas fora da previsão, fica "em gastos"', async () => {
-    renderPage()
-    expect(await screen.findByText(/^Previsão de/)).toHaveTextContent('Previsão de R$ 360,00 em gastos para outubro.')
-    await vi.waitFor(() => expect(api.categories.list).toHaveBeenCalled())
-  })
-
-  it('enquanto as categorias carregam, a frase espera: não mostra "em gastos" para trocar logo depois', async () => {
+  it('sem investimento planejado, fica "em gastos", mesmo com uma categoria chamada Investimentos na lista', async () => {
     const [comida, mercado] = forecast().categories
     const investimentos = { ...mercado, category_id: 3, name: 'Investimentos', icon: '📈' }
     vi.mocked(api.forecast.month).mockResolvedValue(forecast({ categories: [comida, mercado, investimentos] }))
-    let release: (categories: Category[]) => void = () => {}
-    vi.mocked(api.categories.list).mockReturnValue(
-      new Promise((resolve) => {
-        release = resolve
-      }),
-    )
-    renderPage()
-    expect(await screen.findByText(/Investimentos/)).toBeInTheDocument()
-    expect(screen.queryByText(/^Previsão de/)).not.toBeInTheDocument()
-    release(CATEGORIES)
-    expect(await screen.findByText(/^Previsão de/)).toHaveTextContent(
-      'Previsão de R$ 360,00 em gastos e investimentos para outubro.',
-    )
-  })
-
-  it('sem a lista de categorias (erro ao buscar), a frase aparece e fica "em gastos"', async () => {
-    const [comida, mercado] = forecast().categories
-    const investimentos = { ...mercado, category_id: 3, name: 'Investimentos', icon: '📈' }
-    vi.mocked(api.forecast.month).mockResolvedValue(forecast({ categories: [comida, mercado, investimentos] }))
-    vi.mocked(api.categories.list).mockRejectedValue(new Error('falhou'))
     renderPage()
     expect(await screen.findByText(/^Previsão de/)).toHaveTextContent('Previsão de R$ 360,00 em gastos para outubro.')
   })

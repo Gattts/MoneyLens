@@ -7,7 +7,7 @@ export function forecast(overrides: Partial<Forecast> = {}): Forecast {
     day: 27,
     source: 'base_model',
     history_months: 3,
-    total: { spent_cents: 30_000, committed_cents: 33_000, p50_cents: 36_000, p90_cents: 45_000 },
+    total: { spent_cents: 30_000, committed_cents: 33_000, p50_cents: 36_000, p90_cents: 45_000, savings_cents: 0 },
     categories: [
       {
         category_id: 1,

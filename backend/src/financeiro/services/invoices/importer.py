@@ -23,6 +23,7 @@ from financeiro.models import (
     InvoiceLine,
     Transaction,
 )
+from financeiro.schemas.common import MAX_DATE, MIN_DATE
 from financeiro.services.card_payments import invoice_purchases, invoice_total, paid_by_month
 from financeiro.services.invoice_choice import MAX_MOVE
 from financeiro.services.invoice_dates import record_printed_dates
@@ -63,6 +64,12 @@ def import_invoice(
     O cartão que já recebeu faturas de outro banco recusa: o PDF foi mandado para o cartão errado, e os
     pagamentos lidos nele seriam registrados no outro cartão já na leitura.
     """
+    if not MIN_DATE <= parsed.due_date <= MAX_DATE:  # só um PDF montado traz um vencimento assim
+        raise invalid("file", "A fatura traz um vencimento fora de 2000 a 2100.")
+    # Idem para as linhas, de todos os cartões, e antes das contas com a data (a tolerância das duplicadas
+    # estoura em 31/12/9999). No Nubank, a emissão de janeiro de 2000 leva a compra de dezembro para 1999.
+    if any(not MIN_DATE <= line.date <= MAX_DATE for line in parsed.lines):
+        raise invalid("file", "A fatura traz um lançamento com data fora de 2000 a 2100.")
     other = session.scalar(
         select(InvoiceImport.bank)
         .where(InvoiceImport.card_id == card.id, InvoiceImport.bank != parsed.bank)
@@ -254,26 +261,32 @@ def _line(
     existing = _existing_parcel(session, card_id, line, claimed)
     if existing is not None:
         # A linha aponta para a parcela existente: o "desfazer" de outra fatura não a apaga por baixo dela.
+        # A parcela longe da fatura importada é de outra série parecida com esta: não se liga nem se move.
+        near = bool(existing) and _near_imported(card, existing, imported, session)
         return InvoiceLine(
             **fields,
             status=LineStatus.SKIPPED,
             skip_reason=SkipReason.EXISTING_INSTALLMENT,
-            transaction_id=existing or None,
+            transaction_id=existing if near else None,
         )
     duplicate = possible_duplicate(session, card_id, line)
     if duplicate is not None:
-        by_date = card.calendar.invoice_month_for(session.get_one(Transaction, duplicate).date)
-        near = abs(months_between(by_date, imported)) <= MAX_MOVE
         return InvoiceLine(
             **fields,
             status=LineStatus.SKIPPED,
             skip_reason=SkipReason.DUPLICATE,
-            duplicate_of_id=duplicate if near else None,
+            duplicate_of_id=duplicate if _near_imported(card, duplicate, imported, session) else None,
         )
     rule = find_rule(key, rules, Kind.EXPENSE)  # compra no cartão é sempre despesa
     if rule is None:
         return InvoiceLine(**fields, status=LineStatus.PENDING)
     return InvoiceLine(**fields, status=LineStatus.IDENTIFIED, category_id=rule.category_id, rule_id=rule.id)
+
+
+def _near_imported(card: CreditCard, transaction_id: int, imported: date, session: Session) -> bool:
+    """A fatura da data do lançamento está a até `MAX_MOVE` da importada: a confirmação pode levá-lo."""
+    by_date = card.calendar.invoice_month_for(session.get_one(Transaction, transaction_id).date)
+    return abs(months_between(by_date, imported)) <= MAX_MOVE
 
 
 def _existing_parcel(session: Session, card_id: int, line: ParsedLine, claimed: set[int]) -> int | None:

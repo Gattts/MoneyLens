@@ -32,4 +32,8 @@ describe('nomes da importação', () => {
     expect(importHeading(invoice)).toBe('Vence 12/10/2026')
     expect(plain(importDescription(invoice))).toBe('Vence 12/10/2026 · total R$ 73,90')
   })
+
+  it('fatura com mais crédito que compras mostra o crédito, sem "-R$"', () => {
+    expect(plain(importDescription(detail({ total_cents: -4_000 })))).toBe('Vence 12/10/2026 · crédito de R$ 40,00')
+  })
 })

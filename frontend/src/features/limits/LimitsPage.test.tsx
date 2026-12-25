@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MonthPill } from '@/components/layout/MonthPill'
 import { api } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import { addMonths, currentMonth } from '@/lib/dates'
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { LimitsPage } from './LimitsPage'
 import { category, limit, suggestion } from './test-data'
@@ -80,10 +82,26 @@ describe('LimitsPage', () => {
     vi.mocked(api.limits.create).mockReset().mockResolvedValue(limit())
   })
 
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      renderPage()
+      await screen.findByText('Comida fora')
+      expectNoMaskSpoken()
+    } finally {
+      setValuesHidden(false)
+    }
+  })
   it('lista os tetos com gasto, percentual e selos', async () => {
     renderPage()
     const food = (await screen.findByText('Comida fora')).closest('[data-limit]') as HTMLElement
-    expect(plain(within(food).getByText(/de R\$/).textContent)).toBe('R$ 100,00 de R$ 300,00')
+    const spent = within(food).getByText(
+      (_, element) =>
+        /^R\$\S* [\d.,]+ de R\$/.test(plain(element?.textContent ?? '')) &&
+        element?.tagName === 'SPAN' &&
+        element.children.length > 0,
+    )
+    expect(plain(spent.textContent)).toBe('R$ 100,00 de R$ 300,00')
     expect(within(food).getByText('33%')).toBeInTheDocument()
     expect(within(food).getByText('Vai estourar')).toBeInTheDocument()
     expect(within(food).getByLabelText(/^Previsão:/)).toBeInTheDocument()

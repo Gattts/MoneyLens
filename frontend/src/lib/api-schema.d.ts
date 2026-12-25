@@ -1380,6 +1380,8 @@ export interface components {
       p50_cents: number
       /** P90 Cents */
       p90_cents: number
+      /** Savings Cents */
+      savings_cents: number
     }
     /**
      * GapFrom
@@ -1525,6 +1527,8 @@ export interface components {
        * @default false
        */
       already_imported?: boolean
+      /** App Total Cents */
+      app_total_cents?: number | null
     }
     /** InvoiceImportListOut */
     InvoiceImportListOut: {
@@ -1620,6 +1624,19 @@ export interface components {
       /** Month */
       month: string
     }
+    /**
+     * InvoiceNeighbor
+     * @description A fatura anterior ou a seguinte, para os textos de mover compra: "outubro (vence em 17/10)".
+     */
+    InvoiceNeighbor: {
+      /** Month */
+      month: string
+      /**
+       * Shown Due Date
+       * Format: date
+       */
+      shown_due_date: string
+    }
     /** InvoiceOut */
     InvoiceOut: {
       /** Month */
@@ -1658,6 +1675,8 @@ export interface components {
       card_id: number
       /** Also Due */
       also_due: string[]
+      /** Neighbors */
+      neighbors: components['schemas']['InvoiceNeighbor'][]
       /**
        * Period Start
        * Format: date
@@ -2326,6 +2345,8 @@ export interface components {
       recurrence_month: string | null
       /** Payment Month */
       payment_month: string
+      /** Payment Date */
+      payment_date: string | null
       /** Invoice Month */
       invoice_month: string | null
     }

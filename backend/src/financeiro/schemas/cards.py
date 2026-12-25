@@ -111,9 +111,17 @@ class CardOut(OutputModel):
     new_rule_hits: int | None  # acertos da regra recém-aprendida (que começa na fatura aberta ou depois)
 
 
+class InvoiceNeighbor(OutputModel):
+    """A fatura anterior ou a seguinte, para os textos de mover compra: "outubro (vence em 17/10)"."""
+
+    month: Month
+    shown_due_date: dt.date
+
+
 class InvoiceOut(InvoiceSummary):
     card_id: int
     also_due: list[Month]  # outras faturas que vencem no mesmo mês (só depois de uma troca de regra)
+    neighbors: list[InvoiceNeighbor]  # a anterior e a seguinte, nessa ordem
     period_start: dt.date
     period_end: dt.date
     transactions: list[TransactionOut]

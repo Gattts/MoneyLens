@@ -2,14 +2,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MonthPill } from '@/components/layout/MonthPill'
 import { api, ApiError } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import type { Card, Invoice, MonthSummary, Transaction } from '@/lib/types'
 
 import { forecast } from '../forecast/test-data'
 import { addMonths, currentMonth, formatMonthLabel } from '@/lib/dates'
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { DashboardPage } from './DashboardPage'
 import { leftover, withoutBalance } from './test-data'
@@ -100,6 +102,7 @@ const AUGUST_DUE: Invoice = {
   paid_on: '2026-08-10',
   transactions: [],
   payments: [],
+  neighbors: [],
 }
 
 // Por padrão, sem saldo informado: o 4º número fica como "Resultado do mês". A previsão responde em todos os testes:
@@ -230,6 +233,34 @@ describe('DashboardPage, card de cartões', () => {
     expect(plain(line.textContent)).toBe(
       `Aberta agora: R$ 999,00 · fecha 29/${month.slice(5)} (previsto) · vence 05/${addMonths(month, 1).slice(5)} (previsto)`,
     )
+  })
+
+  it('fatura com crédito maior que as compras mostra o crédito, sem "-R$", na que vence e na aberta', async () => {
+    const month = currentMonth()
+    const open = {
+      ...CARD.current_invoice,
+      month,
+      closing_date: `${month}-29`,
+      due_date: `${addMonths(month, 1)}-05`,
+      total_cents: -2_000,
+    }
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, closing_day: 29, due_day: 5, current_invoice: open }])
+    vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, month: addMonths(month, -1), total_cents: -5_000 })
+    renderAt(`/?mes=${month}`)
+    const section = await cardsSection()
+    expect(await within(section).findByText('crédito de R$ 50,00')).toBeInTheDocument()
+    const line = await within(section).findByText(/Aberta agora/)
+    expect(plain(line.textContent)).toMatch(/^Aberta agora: crédito de R\$ 20,00 · /)
+    expect(section.textContent).not.toMatch(/-\s?R\$/)
+  })
+
+  it('com crédito sobrando no cartão, a barra do limite fica em 0%, e não negativa', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, used_cents: -16_500, available_cents: 516_500 }])
+    renderAt('/?mes=2026-08')
+    const section = await cardsSection()
+    const bar = await within(section).findByRole('progressbar', { name: 'Limite usado' })
+    expect(bar).toHaveAttribute('aria-valuenow', '0')
+    expect(section.textContent).not.toMatch(/-\s?\d+(,\d+)?%/)
   })
 
   it('a fatura aberta antecipada mostra o antecipado', async () => {
@@ -465,7 +496,7 @@ describe('DashboardPage, quanto vai sobrar', () => {
       vi.mocked(api.summary.month).mockResolvedValue({ ...SUMMARY, month: '2026-11', balance_cents: 184_000 })
       renderAt('/?mes=2026-11')
       expect(screen.getByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
-      expect(await screen.findByText(/^Sobraram/)).toHaveTextContent('Sobraram entrada, ↑ R$ 1.840,00 em novembro.')
+      expect(await screen.findByText(/^Sobraram/)).toHaveTextContent('Sobraram ↑ R$ 1.840,00 em novembro.')
     } finally {
       vi.useRealTimers()
     }
@@ -512,7 +543,6 @@ describe('DashboardPage, quanto vai sobrar', () => {
 
   it.each([
     ['sem saldo', () => vi.mocked(api.leftover.get).mockResolvedValue(withoutBalance()), currentMonth()],
-    ['carregando', () => vi.mocked(api.leftover.get).mockReturnValue(new Promise(() => {})), currentMonth()],
     ['com erro', () => vi.mocked(api.leftover.get).mockRejectedValue(new Error('falhou')), currentMonth()],
     ['em outro mês', () => vi.mocked(api.leftover.get).mockResolvedValue(leftover()), '2026-08'],
   ])('%s mostra Resultado do mês', async (_, arrange, month) => {
@@ -522,6 +552,27 @@ describe('DashboardPage, quanto vai sobrar', () => {
     expect(plain(within(card).getByText(/^Realizado até agora/).textContent)).toBe(
       'Realizado até agora: entrada, ↑ R$ 500,00',
     )
+  })
+
+  it('no mês atual, a frase e o 4º número esperam o "Vai sobrar"', async () => {
+    let release!: (value: Awaited<ReturnType<typeof api.leftover.get>>) => void
+    vi.mocked(api.leftover.get).mockReturnValue(new Promise((done) => (release = done)))
+    renderAt(`/?mes=${currentMonth()}`)
+    await statCard('Receitas')
+    expect(screen.queryAllByText(/Resultado do mês/)).toHaveLength(0)
+    expect(screen.queryByText(/^(Sobram|Sobraram|Faltam|Faltaram)/)).not.toBeInTheDocument()
+    expect(document.querySelector('header .animate-pulse')).not.toBeNull()
+
+    release(leftover({ end_cents: 5_000, first_negative: null }))
+    expect(await statCard('Vai sobrar até 24/12')).toBeInTheDocument()
+    expect(document.querySelector('header .animate-pulse')).toBeNull()
+  })
+
+  it('se o "Vai sobrar" falha, fica o "Resultado do mês", também na frase', async () => {
+    vi.mocked(api.leftover.get).mockRejectedValue(new Error('falhou'))
+    renderAt(`/?mes=${currentMonth()}`)
+    expect(await statCard('Resultado do mês')).toBeInTheDocument()
+    expect(document.querySelector('header .animate-pulse')).toBeNull()
   })
 
   it('o card fica acima de Fixas a confirmar, só no mês atual', async () => {
@@ -546,7 +597,7 @@ describe('DashboardPage, aviso de standby', () => {
   it('fala de importações, não só de faturas', async () => {
     renderAt('/?mes=2026-08')
     expect(await screen.findByText('Importações com itens em standby')).toBeInTheDocument()
-    expect(screen.getByText('2 item(ns) em standby (R$ 50,00)')).toBeInTheDocument()
+    expect(plain(screen.getByText(/item\(ns\) em standby/).textContent)).toBe('2 item(ns) em standby (R$ 50,00)')
   })
 })
 
@@ -755,5 +806,35 @@ describe('DashboardPage, fixas a confirmar', () => {
     await user.click(await screen.findByRole('button', { name: 'Confirmar Netflix' }))
     expect(api.recurring.confirm).toHaveBeenCalledWith(9, { month: '2026-08' })
     expect(screen.queryByLabelText('Dia em que o dinheiro saiu')).not.toBeInTheDocument()
+  })
+})
+
+describe('DashboardPage, olho fechado', () => {
+  afterEach(() => setValuesHidden(false))
+
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    const month = currentMonth()
+    const flow = { realized_cents: 10_000, pending_cents: 30_000, total_cents: 40_000 }
+    vi.mocked(api.summary.month).mockResolvedValue({
+      ...SUMMARY,
+      month,
+      income: flow,
+      needs: flow,
+      savings: flow,
+      balance_cents: 12_000,
+      by_category: [{ category_id: 1, name: 'Mercado', icon: '', total_cents: 5_000 }],
+      deferred: [{ card_id: 7, card_name: 'PicPay', payment_month: addMonths(month, 1), total_cents: 31_905 }],
+    })
+    const open = { ...CARD.current_invoice, month, total_cents: 99_900, paid_cents: 10_000 }
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, current_invoice: open }])
+    vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, month: addMonths(month, -1) })
+    vi.mocked(api.invoices.list).mockResolvedValue({ imports: [], standby_count: 2, standby_cents: 5_000 })
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ end_cents: 5_000 }))
+    setValuesHidden(true)
+    renderAt(`/?mes=${month}`)
+    await screen.findByText('Mercado')
+    await within(await cardsSection()).findByText(/Aberta agora/)
+    await screen.findByText(/item\(ns\) em standby/)
+    expectNoMaskSpoken()
   })
 })

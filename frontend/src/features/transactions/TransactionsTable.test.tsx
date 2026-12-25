@@ -34,6 +34,7 @@ function row(overrides: Partial<Transaction>): Transaction {
     recurring_rule_id: null,
     recurrence_month: null,
     payment_month: '2026-11',
+    payment_date: null,
     invoice_month: null,
     ...overrides,
   }
@@ -53,15 +54,37 @@ function renderRows(rows: Transaction[]) {
 }
 
 describe('TransactionsTable, mês de pagamento', () => {
-  it('compra no cartão paga em outro mês ganha a etiqueta "paga em"', () => {
+  it('a compra paga noutro mês mostra o dia do vencimento: "paga em 05/01"', () => {
+    const onCard = { payment_method: 'credit_card', card_id: 7 } as const
     renderRows([
-      row({ id: 1, description: 'No cartão', payment_method: 'credit_card', card_id: 7, payment_month: '2026-12' }),
+      row({
+        id: 1,
+        description: 'No cartão',
+        date: '2026-12-20',
+        payment_month: '2027-01',
+        payment_date: '2027-01-05',
+        ...onCard,
+      }),
       row({ id: 2, description: 'No Pix' }),
     ])
-    const onCard = screen.getByText('No cartão').closest('tr')!
-    expect(within(onCard).getByText('paga em dez/2026')).toBeInTheDocument()
-    const onPix = screen.getByText('No Pix').closest('tr')!
-    expect(within(onPix).queryByText(/paga em/)).not.toBeInTheDocument()
+    const cardRow = screen.getByText('No cartão').closest('tr')!
+    expect(within(cardRow).getByText('paga em 05/01')).toBeInTheDocument()
+    const pixRow = screen.getByText('No Pix').closest('tr')!
+    expect(within(pixRow).queryByText(/paga em/)).not.toBeInTheDocument()
+  })
+
+  it('a compra paga no mesmo mês da compra fica sem etiqueta', () => {
+    const onCard = { payment_method: 'credit_card', card_id: 7 } as const
+    renderRows([
+      row({
+        description: 'No cartão',
+        date: '2026-12-02',
+        payment_month: '2026-12',
+        payment_date: '2026-12-10',
+        ...onCard,
+      }),
+    ])
+    expect(screen.queryByText(/paga em/)).not.toBeInTheDocument()
   })
 
   it('o rodapé soma as linhas listadas (pela data da compra), não o caixa do mês', () => {

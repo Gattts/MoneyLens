@@ -14,3 +14,12 @@ export function invoiceStatusText(invoice: StatusFields): string {
   if (invoice.status === 'partially_paid') return `Paga em parte (faltam ${formatCents(invoice.remaining_cents)})`
   return INVOICE_STATUS_LABELS[invoice.status]
 }
+
+/**
+ * O total da fatura sem "-R$": quando os créditos passam das compras, "crédito de R$ 50,00". Hoje só o total impresso
+ * de uma importação (a fatura do Nubank com mais crédito que compras) chega negativo. As faturas do app somam valores
+ * positivos, e esse ramo fica nelas como defesa.
+ */
+export function invoiceTotalText(cents: number): string {
+  return cents < 0 ? `crédito de ${formatCents(-cents)}` : formatCents(cents)
+}

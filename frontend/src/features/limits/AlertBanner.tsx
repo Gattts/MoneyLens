@@ -1,5 +1,6 @@
 import { BellRingIcon } from 'lucide-react'
 
+import { MaskedText } from '@/components/money-display'
 import { Button } from '@/components/ui/button'
 import { useAlertsPanel } from './alerts-context'
 import { bellMessage, useBellItems } from './bell-items'
@@ -17,7 +18,9 @@ export function AlertBanner() {
         <BellRingIcon className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
         <ul className="flex flex-col gap-1 text-sm">
           {unread.map((item) => (
-            <li key={item.key}>{bellMessage(item)}</li>
+            <li key={item.key}>
+              <MaskedText text={bellMessage(item)} />
+            </li>
           ))}
         </ul>
       </div>

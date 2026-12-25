@@ -111,7 +111,7 @@ describe('o 4º número do Início', () => {
       hint: 'Resultado do mês',
       hintCents: 123_400,
       hintDanger: false,
-      sentence: { before: 'Vai faltar ', after: ' até 24/12.' },
+      sentence: { before: 'Vai faltar ', after: ' até 24/12.', saysDirection: true },
     })
   })
 
@@ -163,32 +163,32 @@ describe('o 4º número do Início', () => {
     {
       name: 'com saldo e o fim positivo',
       stat: () => leftoverStat(leftover({ end_cents: 5_000, first_negative: null }), 0, 0, '2026-12', '2026-12'),
-      sentence: { before: 'Vai sobrar ', after: ' até 24/12.' },
+      sentence: { before: 'Vai sobrar ', after: ' até 24/12.', saysDirection: true },
     },
     {
       name: 'com saldo e o fim negativo',
       stat: () => leftoverStat(leftover(), 0, 0, '2026-12', '2026-12'),
-      sentence: { before: 'Vai faltar ', after: ' até 24/12.' },
+      sentence: { before: 'Vai faltar ', after: ' até 24/12.', saysDirection: true },
     },
     {
       name: 'mês passado que fechou positivo',
       stat: () => leftoverStat(undefined, 184_000, 0, '2026-11', '2026-12'),
-      sentence: { before: 'Sobraram ', after: ' em novembro.' },
+      sentence: { before: 'Sobraram ', after: ' em novembro.', saysDirection: true },
     },
     {
       name: 'mês passado que fechou negativo, de outro ano',
       stat: () => leftoverStat(withoutBalance(), -9_000, 0, '2025-11', '2026-12'),
-      sentence: { before: 'Faltaram ', after: ' em novembro de 2025.' },
+      sentence: { before: 'Faltaram ', after: ' em novembro de 2025.', saysDirection: true },
     },
     {
       name: 'mês atual sem saldo informado',
       stat: () => leftoverStat(undefined, 184_000, 0, '2026-12', '2026-12'),
-      sentence: { before: 'Resultado do mês: ', after: '.' },
+      sentence: { before: 'Resultado do mês: ', after: '.', saysDirection: false },
     },
     {
       name: 'mês futuro',
       stat: () => leftoverStat(undefined, -500, 0, '2027-01', '2026-12'),
-      sentence: { before: 'Resultado do mês: ', after: '.' },
+      sentence: { before: 'Resultado do mês: ', after: '.', saysDirection: false },
     },
   ])('a frase do título: $name', ({ stat, sentence }) => {
     expect(stat().sentence).toEqual(sentence)

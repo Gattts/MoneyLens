@@ -25,6 +25,7 @@ class ForecastTotal(OutputModel):
     committed_cents: int
     p50_cents: int
     p90_cents: int
+    savings_cents: int  # investimento planejado do mês (fixas e parcelas), já dentro do provável
 
 
 class ForecastOut(OutputModel):

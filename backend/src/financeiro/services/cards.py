@@ -6,8 +6,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from financeiro.domain.calendar import CardCalendar
+from financeiro.domain.months import add_months
 from financeiro.models import CreditCard, Transaction
-from financeiro.schemas.cards import CardOut, CardPaymentOut, CardRuleOut, InvoiceOut, InvoiceSummary
+from financeiro.schemas.cards import (
+    CardOut,
+    CardPaymentOut,
+    CardRuleOut,
+    InvoiceNeighbor,
+    InvoiceOut,
+    InvoiceSummary,
+)
 from financeiro.schemas.transactions import TransactionOut
 from financeiro.services.card_payments import (
     invoice_purchases,
@@ -62,6 +70,10 @@ def invoice_detail(session: Session, card: CreditCard, invoice_month: date, toda
             month
             for month in cal.due_invoice_months(cal.payment_month_of(invoice_month))
             if month != invoice_month
+        ],
+        neighbors=[
+            InvoiceNeighbor(month=month, shown_due_date=cal.shown_due(month))
+            for month in (add_months(invoice_month, -1), add_months(invoice_month, 1))
         ],
         period_start=start,
         period_end=end - timedelta(days=1),

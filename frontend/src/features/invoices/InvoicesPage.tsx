@@ -1,8 +1,10 @@
 import { Link } from 'react-router'
 
+import { MaskedText } from '@/components/money-display'
 import { PageHeader, SectionCard } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
+import { invoiceTotalText } from '@/features/cards/invoice-status'
 import { formatCents } from '@/lib/money'
 import { useCards, useInvoiceImports } from '@/lib/queries'
 import type { Card, InvoiceImport } from '@/lib/types'
@@ -14,7 +16,7 @@ import { RulesSection } from './RulesSection'
 function ImportRow({ item, cards }: { item: InvoiceImport; cards: Card[] }) {
   const card = cards.find((candidate) => candidate.id === item.card_id)
   const name = isStatement(item) ? importName(item) : (card?.name ?? 'Cartão')
-  const total = isStatement(item) ? `saídas ${formatCents(item.total_cents)}` : formatCents(item.total_cents)
+  const total = isStatement(item) ? `saídas ${formatCents(item.total_cents)}` : invoiceTotalText(item.total_cents)
   return (
     <li>
       <Link
@@ -24,7 +26,7 @@ function ImportRow({ item, cards }: { item: InvoiceImport; cards: Card[] }) {
         <span>
           <span className="font-medium">{importHeading(item)}</span>
           <span className="block text-sm text-muted-foreground">
-            {name} · {item.line_count} linhas · {total}
+            {name} · {item.line_count} linhas · <MaskedText text={total} />
           </span>
         </span>
         <span className="flex flex-wrap gap-2">

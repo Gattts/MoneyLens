@@ -3,8 +3,7 @@ import { PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { formatDate, formatMonthLabel, formatMonthName } from '@/lib/dates'
-import { formatCents } from '@/lib/money'
-import { useCategories, useForecast, useForecastModels } from '@/lib/queries'
+import { useForecast, useForecastModels } from '@/lib/queries'
 import type { ForecastModelInfo } from '@/lib/types'
 
 import { MIN_HISTORY_MONTHS, SOURCE_LABELS, byAttention } from './forecast-labels'
@@ -22,7 +21,8 @@ function MonthTable() {
       <p className="mb-3 text-sm text-muted-foreground">
         Até o dia {data.day}, {SOURCE_LABELS[data.source]}. O máximo provável é o valor que o mês não deve passar em 9
         de cada 10 vezes. Pelo mês de pagamento: compras no cartão contam no mês em que a fatura vence, e o comprometido
-        já inclui faturas, parcelas e fixas do mês.
+        já inclui faturas, parcelas e fixas do mês. Investimento entra só pelas fixas e parcelas; aportes avulsos ficam
+        de fora.
       </p>
       <table className="w-full min-w-[34rem] text-sm">
         <thead className="text-left text-muted-foreground">
@@ -41,10 +41,18 @@ function MonthTable() {
               <td className="py-2">
                 {item.icon} {item.name}
               </td>
-              <td className="py-2">{formatCents(item.committed_cents)}</td>
-              <td className="py-2">{formatCents(item.p50_cents)}</td>
-              <td className="py-2">{formatCents(item.p90_cents)}</td>
-              <td className="py-2">{formatCents(item.baseline_cents)}</td>
+              <td className="py-2">
+                <Amount cents={item.committed_cents} />
+              </td>
+              <td className="py-2">
+                <Amount cents={item.p50_cents} />
+              </td>
+              <td className="py-2">
+                <Amount cents={item.p90_cents} />
+              </td>
+              <td className="py-2">
+                <Amount cents={item.baseline_cents} />
+              </td>
               <td className="py-2">{item.alert && <Badge variant="destructive">Acima do normal</Badge>}</td>
             </tr>
           ))}
@@ -66,8 +74,12 @@ function ModelItem({ model }: { model: ForecastModelInfo }) {
         </span>
       </span>
       <span className="flex flex-wrap gap-x-4 text-muted-foreground">
-        <span>{`Erro médio do modelo: ${formatCents(modelError)}`}</span>
-        <span>{`Da estatística: ${formatCents(baselineError)}`}</span>
+        <span>
+          Erro médio do modelo: <Amount cents={modelError} />
+        </span>
+        <span>
+          Da estatística: <Amount cents={baselineError} />
+        </span>
         <span>{`O máximo provável cobriu ${Math.round(coverage * 100)}% dos casos`}</span>
       </span>
     </li>
@@ -92,21 +104,16 @@ function ModelHistory() {
 export function ForecastPage() {
   // A frase só aparece com histórico bastante, o mesmo mínimo do resumo da previsão no Início.
   const forecast = useForecast()
-  const categories = useCategories()
   const data = forecast.data
-  // Guardar não é gastar: com alguma linha de categoria da Poupança, a frase fala em investimentos também.
-  // Sem a lista de categorias (erro ao buscar), fica "em gastos", como antes. O número é o mesmo nos dois casos.
-  const savingsIds = new Set(
-    (categories.data ?? []).filter((category) => category.default_bucket === 'savings').map((category) => category.id),
-  )
-  const withSavings = data?.categories.some((item) => savingsIds.has(item.category_id)) ?? false
+  // Guardar não é gastar: com investimento planejado no mês (fixa ou parcela), a frase fala nele também.
+  const withSavings = (data?.total.savings_cents ?? 0) > 0
   return (
     <>
       <PageHeader
         title="Previsão"
         description="Quanto você deve gastar até o fim do mês, por categoria, e como o modelo está aprendendo."
         sentence={
-          forecast.isPending || categories.isPending ? (
+          forecast.isPending ? (
             <SentenceSkeleton />
           ) : (
             data &&

@@ -5,7 +5,10 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import type { Card, Invoice, Transaction } from '@/lib/types'
+
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { LeftoverCard } from './LeftoverCard'
 import { leftover, leftoverItem, PICPAY, withoutBalance } from './test-data'
@@ -56,6 +59,7 @@ const NOVEMBER: Invoice = {
   paid_on: null,
   transactions: [],
   payments: [],
+  neighbors: [],
 }
 
 function renderCard() {
@@ -77,6 +81,27 @@ describe('LeftoverCard', () => {
     vi.mocked(api.leftover.get).mockReset().mockResolvedValue(leftover())
     vi.mocked(api.cards.list).mockReset().mockResolvedValue([ARCHIVED_PICPAY])
     vi.mocked(api.cards.invoice).mockReset().mockResolvedValue(NOVEMBER)
+  })
+
+  it.each([
+    ['com saldo', leftover()],
+    ['sem saldo', withoutBalance()],
+  ])('com o olho fechado, %s, nenhum valor do card é lido como bolinhas', async (_, data) => {
+    vi.mocked(api.leftover.get).mockResolvedValue(data)
+    setValuesHidden(true)
+    try {
+      const { container } = render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter>
+            <LeftoverCard />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+      await screen.findAllByRole('listitem')
+      expectNoMaskSpoken(container)
+    } finally {
+      setValuesHidden(false)
+    }
   })
 
   it('com saldo mostra o saldo de hoje, as linhas e o rodapé', async () => {

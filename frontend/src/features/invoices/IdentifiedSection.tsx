@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { Amount } from '@/components/money-display'
 import { SectionCard } from '@/components/page'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { formatDate } from '@/lib/dates'
-import { formatCents } from '@/lib/money'
 import type { Category, InvoiceLine } from '@/lib/types'
 
 import { CategorySelect } from './CategorySelect'
@@ -71,14 +71,15 @@ export function IdentifiedSection({
                     {group.category.icon} {group.category.name}
                   </span>
                   <span className="text-sm text-muted-foreground">
-                    {group.lines.length} lançamento(s) · {formatCents(group.totalCents)}
+                    {group.lines.length} lançamento(s) · <Amount cents={group.totalCents} />
                   </span>
                 </summary>
                 <ul className="mt-3 flex flex-col gap-2">
                   {group.lines.map((line) => (
                     <li key={line.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="min-w-0 truncate">
-                        {formatDate(line.date)} · {line.description} · {formatCents(line.amount_cents)}
+                        {formatDate(line.date)} · {line.description} ·{' '}
+                        <Amount cents={line.amount_cents} tone={line.is_credit ? 'income' : 'expense'} />
                       </span>
                       {line.status === 'imported' ? (
                         <Badge variant="secondary">Lançado</Badge>

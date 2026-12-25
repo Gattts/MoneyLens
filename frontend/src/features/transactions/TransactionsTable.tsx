@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { paymentLabel } from '@/features/entries/entry-rules'
-import { formatDate, formatMonthShort, monthOf } from '@/lib/dates'
+import { formatDate, formatDayMonth, monthOf } from '@/lib/dates'
 import { entryTone } from '@/lib/money'
 import type { Card as CreditCard, Category, Goal, Transaction } from '@/lib/types'
 
@@ -58,8 +58,8 @@ export function TransactionsTable({ rows, categories, cards, goals, onEdit, onDe
                         </Badge>
                       )}
                       {transaction.recurring_rule_id && <Badge variant="secondary">Fixa</Badge>}
-                      {transaction.payment_month !== monthOf(transaction.date) && (
-                        <Badge variant="outline">paga em {formatMonthShort(transaction.payment_month)}</Badge>
+                      {transaction.payment_date && transaction.payment_month !== monthOf(transaction.date) && (
+                        <Badge variant="outline">paga em {formatDayMonth(transaction.payment_date)}</Badge>
                       )}
                       {goal && <Badge variant="secondary">{`${goal.icon} ${goal.name}`.trim()}</Badge>}
                     </div>

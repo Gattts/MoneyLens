@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 
+import { MaskedText } from '@/components/money-display'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormDialog } from '@/components/FormDialog'
 import { Badge } from '@/components/ui/badge'
@@ -75,7 +76,9 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
                       resolved && 'text-muted-foreground',
                     )}
                   >
-                    <span>{bellMessage(item)}</span>
+                    <span>
+                      <MaskedText text={bellMessage(item)} />
+                    </span>
                     <span className="flex items-center gap-2 text-xs text-muted-foreground">
                       {formatDate(item.createdAt.slice(0, 10))}
                       {fresh.has(item.key) && <Badge variant="secondary">Novo</Badge>}

@@ -6,6 +6,7 @@ from financeiro.models import CreditCard
 from financeiro.services.invoices import importer
 from tests.factories import create_card, create_transaction, create_transactions
 from tests.invoice_samples import LOJA, PAYMENT, UBER, invoice_pdf, row, upload
+from tests.statement_samples import Day, pix_out, statement_pages, statement_pdf, upload_statement
 
 
 def test_upload_classifies_lines(client, card, transport):
@@ -180,3 +181,72 @@ def test_upload_logs_only_counts(client, card, transport, caplog):
     assert "Fatura lida" in caplog.text
     for secret in ("UBER", "LOJA NOVA", "2390", "23,90"):
         assert secret not in caplog.text
+
+
+@pytest.mark.parametrize("due", ["12/12/9999", "12/03/2150", "12/12/1999"])
+def test_due_date_outside_2000_2100_is_refused(client, card, due):
+    response = upload(client, card["id"], invoice_pdf(UBER, LOJA, due=due))
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [
+        {"field": "file", "message": "A fatura traz um vencimento fora de 2000 a 2100."}
+    ]
+
+
+@pytest.mark.parametrize("due", ["31/02/2026", "00/10/2026", "12/13/2026", "12/10/0000"])
+def test_impossible_due_date_is_refused_as_not_found(client, card, due):
+    response = upload(client, card["id"], invoice_pdf(UBER, LOJA, due=due))
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [
+        {"field": "file", "message": "Não encontrei a data de vencimento da fatura."}
+    ]
+
+
+@pytest.mark.parametrize("date_text", ["31 de dez. 9999", "05 de set. 3000", "05 de set. 1999"])
+def test_line_date_outside_2000_2100_is_refused(client, card, date_text):
+    response = upload(client, card["id"], invoice_pdf(UBER, row(date_text, "LOJA NOVA", "R$ 50,00")))
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [
+        {"field": "file", "message": "A fatura traz um lançamento com data fora de 2000 a 2100."}
+    ]
+    assert client.get("/api/invoice-imports").json()["imports"] == []
+
+
+def _confirmed(client, card_id: int, pdf: bytes) -> dict:
+    created = upload(client, card_id, pdf)
+    assert created.status_code == 201, created.text
+    confirmed = client.post(f"/api/invoice-imports/{created.json()['id']}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+    return created.json()
+
+
+def test_confirmed_invoice_reports_the_app_total(client, card, transport):
+    created = upload(client, card["id"], invoice_pdf(UBER, LOJA)).json()
+    assert created["app_total_cents"] is None
+
+    client.post(f"/api/invoice-imports/{created['id']}/confirm")
+    detail = client.get(f"/api/invoice-imports/{created['id']}").json()
+    invoice = client.get(f"/api/cards/{card['id']}/invoice", params={"month": "2026-10"}).json()
+    assert detail["app_total_cents"] == invoice["total_cents"]
+
+
+def test_app_total_counts_purchases_the_pdf_does_not_have(client, card, transport):
+    created = _confirmed(client, card["id"], invoice_pdf(UBER, total="R$ 23,90"))
+    create_transaction(
+        client,
+        transport["id"],
+        amount_cents=1_000,
+        date="2026-09-20",
+        payment_method="credit_card",
+        card_id=card["id"],
+    )
+    detail = client.get(f"/api/invoice-imports/{created['id']}").json()
+    assert detail["total_cents"] == 2_390  # o UBER, a única linha, já lançada na confirmação
+    assert detail["app_total_cents"] == detail["total_cents"] + 1_000
+
+
+def test_statement_has_no_app_total(client):
+    pdf = statement_pdf(statement_pages([Day("02 OUT 2026", outflows=[pix_out("PADARIA", "12,50")])]))
+    created = upload_statement(client, pdf)
+    assert created.status_code == 201, created.text
+    assert client.post(f"/api/invoice-imports/{created.json()['id']}/confirm").status_code == 200
+    assert client.get(f"/api/invoice-imports/{created.json()['id']}").json()["app_total_cents"] is None

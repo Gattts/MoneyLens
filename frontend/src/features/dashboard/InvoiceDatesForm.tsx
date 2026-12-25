@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { toast } from 'sonner'
 
+import { Amount } from '@/components/money-display'
 import { FieldRow, FormError, SubmitButton } from '@/components/form'
 import { FormDialog } from '@/components/FormDialog'
 import { Button } from '@/components/ui/button'
@@ -9,7 +10,6 @@ import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { ApiError, api } from '@/lib/api'
 import { addDays, daysUntil, formatDate, formatDayMonth, formatMonthLabel } from '@/lib/dates'
 import { fieldA11y } from '@/lib/forms'
-import { formatCents } from '@/lib/money'
 import { useRefreshData } from '@/lib/queries'
 import type { Card, InvoiceDatesInput, InvoiceDatesPreview, InvoiceSummary } from '@/lib/types'
 
@@ -198,7 +198,7 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
                   {preview.moved.map((item) => (
                     // Aqui a pessoa edita datas, não valores: com o olho fechado, o valor da compra fica escondido.
                     <li key={item.id}>
-                      {item.description} {formatDayMonth(item.date)} ({formatCents(item.amount_cents)}) vai para a
+                      {item.description} {formatDayMonth(item.date)} (<Amount cents={item.amount_cents} />) vai para a
                       fatura de {formatMonthLabel(item.to_month)}
                     </li>
                   ))}

@@ -6,7 +6,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from financeiro.domain.enums import ImportSource, LineStatus, SkipReason
-from financeiro.models import CardPayment, InvoiceImport, InvoiceLine
+from financeiro.models import CardPayment, CreditCard, InvoiceImport, InvoiceLine
 from financeiro.schemas.invoices import (
     InvestmentOut,
     InvoiceImportDetailOut,
@@ -14,7 +14,7 @@ from financeiro.schemas.invoices import (
     InvoiceLineOut,
     PaymentSuggestionOut,
 )
-from financeiro.services.card_payments import invoice_credit_near, payable_invoices
+from financeiro.services.card_payments import invoice_credit_near, invoice_total, payable_invoices
 from financeiro.services.invoices.installments import DATE_TOLERANCE
 from financeiro.services.invoices.statement_importer import investment_totals, matching_recurring
 from financeiro.services.summary import pending_occurrences
@@ -72,8 +72,22 @@ def import_detail(session: Session, invoice: InvoiceImport) -> InvoiceImportDeta
         applied, redeemed = investment_totals(session, invoice)
         investment = InvestmentOut(applied_cents=applied, redeemed_cents=redeemed)
     return InvoiceImportDetailOut(
-        **import_out(session, invoice).model_dump(), lines=out, investment=investment
+        **import_out(session, invoice).model_dump(),
+        lines=out,
+        investment=investment,
+        app_total_cents=_app_total(session, invoice),
     )
+
+
+def _app_total(session: Session, invoice: InvoiceImport) -> int | None:
+    """O total no app da fatura confirmada, para conferir com o impresso (antes de confirmar, nada)."""
+    if invoice.confirmed_at is None or invoice.card_id is None or invoice.due_date is None:
+        return None
+    card = session.get(CreditCard, invoice.card_id)
+    if card is None:
+        return None
+    cal = card.calendar
+    return invoice_total(session, card.id, cal, cal.printed_invoice_month(invoice.due_date))
 
 
 def _flag_invoice_payments(session: Session, invoice: InvoiceImport, lines: list[InvoiceLineOut]) -> None:

@@ -62,7 +62,8 @@ export function RecurringPage() {
             totals &&
             (totals.expenseCents > 0 ? (
               <>
-                <Amount cents={totals.expenseCents} tone="expense" /> em fixas de saída por mês.
+                {/* A frase e os chips já dizem a direção: o leitor de tela não ouve "saída" duas vezes. */}
+                <Amount cents={totals.expenseCents} tone="expense" spoken={false} /> em fixas de saída por mês.
               </>
             ) : (
               'Nenhuma fixa de saída neste mês.'
@@ -73,10 +74,20 @@ export function RecurringPage() {
           totals && (
             <>
               <Chip>
-                Entradas <Amount cents={totals.incomeCents} tone={totals.incomeCents > 0 ? 'income' : undefined} />
+                Entradas{' '}
+                <Amount
+                  cents={totals.incomeCents}
+                  tone={totals.incomeCents > 0 ? 'income' : undefined}
+                  spoken={false}
+                />
               </Chip>
               <Chip>
-                Saídas <Amount cents={totals.expenseCents} tone={totals.expenseCents > 0 ? 'expense' : undefined} />
+                Saídas{' '}
+                <Amount
+                  cents={totals.expenseCents}
+                  tone={totals.expenseCents > 0 ? 'expense' : undefined}
+                  spoken={false}
+                />
               </Chip>
               {totals.savingsCents > 0 && (
                 <Chip>

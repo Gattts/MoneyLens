@@ -14,15 +14,19 @@ MONTHS = {
 }  # fmt: skip
 VALUE = r"\d{1,3}(?:\.\d{3})*,\d{2}"
 # A descrição é gulosa e o beneficiário é a última coluna antes do valor (palavras com espaço simples):
-# assim um espaço duplo dentro do nome da loja continua na descrição.
+# assim um espaço duplo dentro do nome da loja continua na descrição. Os separadores são possessivos (`+`) e a
+# descrição começa e termina num caractere visível: sem isso, um bloco de espaços faz a regex tentar cada
+# repartição dele entre as colunas, e uma linha de 1.000 caracteres levava segundos.
 LINE_RE = re.compile(
-    rf"^\s*(?P<day>\d{{2}}) de (?P<month>[a-zç]{{3}})\.? (?P<year>\d{{4}})\s{{2,}}"
-    rf"(?P<desc>.+)\s{{2,}}(?P<benef>\S+(?: \S+)*)\s{{2,}}(?P<credit>\+ )?R\$ (?P<value>{VALUE})\s*$"
+    rf"^\s*(?P<day>\d{{2}}) de (?P<month>[a-zç]{{3}})\.? (?P<year>\d{{4}})\s{{2,}}+"
+    rf"(?P<desc>\S(?:.*\S)?)\s{{2,}}+(?P<benef>\S+(?: \S+)*)\s{{2,}}+"
+    rf"(?P<credit>\+ )?R\$ (?P<value>{VALUE})\s*$"
 )
 DATED_RE = re.compile(r"^\s*\d{2} de [a-zç]{3}\.? \d{4}\b")
 CARD_RE = re.compile(r"^\s*CARTÃO \d{4}\*{4}(?P<final>\d{4})\s*$")
 TOTAL_RE = re.compile(rf"^\s*Total CARTÃO \d{{4}}\*{{4}}(?P<final>\d{{4}})\s+R\$ (?P<value>{VALUE})\s*$")
-INSTALLMENT_RE = re.compile(r"\s*\(Parcela (?P<number>\d{1,2}) de (?P<total>\d{1,2})\)\s*$")
+# o (?<!\s) faz a busca começar só no início de um bloco de espaços, e não de novo dentro dele
+INSTALLMENT_RE = re.compile(r"(?<!\s)\s*\(Parcela (?P<number>\d{1,2}) de (?P<total>\d{1,2})\)\s*$")
 DUE_DATE_RE = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
 DUE_MARK = "Data de Vencimento"
 STOP_MARK = "Próxima fatura"  # parcelas futuras, que não são desta fatura
@@ -49,7 +53,10 @@ def _due_date(text: str) -> dt.date:
     if match is None:
         raise invalid("file", "Não encontrei a data de vencimento da fatura.")
     day, month, year = (int(part) for part in match.groups())
-    return dt.date(year, month, day)
+    try:
+        return dt.date(year, month, day)
+    except ValueError as error:  # 31/02, mês 13 ou ano 0: não é um vencimento de verdade
+        raise invalid("file", "Não encontrei a data de vencimento da fatura.") from error
 
 
 def _cents(value: str) -> int:

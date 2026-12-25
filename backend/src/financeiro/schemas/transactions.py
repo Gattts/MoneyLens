@@ -61,4 +61,5 @@ class TransactionOut(OutputModel):
     recurring_rule_id: int | None
     recurrence_month: Month | None
     payment_month: Month  # no cartão, o mês em que a fatura vence
+    payment_date: dt.date | None  # no cartão, o vencimento dessa fatura como o banco mostra
     invoice_month: Month | None  # a fatura escolhida, quando o banco cobrou noutra que não a da data

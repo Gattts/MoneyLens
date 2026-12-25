@@ -4,9 +4,11 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { Amount, MaskedText } from '@/components/money-display'
 import { PageHeader } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
+import { invoiceTotalText } from '@/features/cards/invoice-status'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { api } from '@/lib/api'
 import { useCards, useCategories, useInvoiceImport, useRefreshData } from '@/lib/queries'
@@ -17,6 +19,32 @@ import { importDescription, importName, isStatement } from './import-labels'
 import { ImportActions } from './ImportActions'
 import { SkippedSection } from './SkippedSection'
 import { StandbySection } from './StandbySection'
+
+/**
+ * Depois de confirmar, o total da fatura no app (o de Cartões) ao lado do impresso. A diferença vem de algo que o
+ * banco cobrou e não entrou (uma linha de fora) ou de uma compra lançada à mão nesta fatura.
+ */
+export function AppTotalCheck({ invoice }: { invoice: InvoiceImportDetail }) {
+  const app = invoice.app_total_cents
+  if (app === null || app === undefined) return null
+  if (app === invoice.total_cents) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Conferido: no app, esta fatura soma <Amount cents={app} />, o mesmo do total impresso.
+      </p>
+    )
+  }
+  return (
+    <p className="text-sm text-muted-foreground">
+      No app: <Amount cents={app} /> · Na fatura: <MaskedText text={invoiceTotalText(invoice.total_cents)} /> ·{' '}
+      <span className="font-medium text-warning">
+        Diferença: <Amount cents={Math.abs(app - invoice.total_cents)} />
+      </span>
+      . Confira as linhas que ficaram de fora (estornos e standby também contam aqui) e as compras lançadas à mão nesta
+      fatura.
+    </p>
+  )
+}
 
 function DeleteDialog({
   invoice,
@@ -113,9 +141,13 @@ export function InvoiceImportPage() {
         <CheckCircle2Icon className="size-4 text-emerald-600" aria-hidden />
         {statement
           ? 'Soma confere com os totais impressos no extrato.'
-          : 'Soma confere com o total impresso na fatura.'}
+          : data.confirmed_at
+            ? // Depois de confirmar, a conferência do app vem logo abaixo: este texto fala só da leitura do PDF.
+              'A leitura bate com o total impresso na fatura.'
+            : 'Soma confere com o total impresso na fatura.'}
         {data.confirmed_at && (statement ? ' Extrato confirmado.' : ' Fatura confirmada.')}
       </p>
+      <AppTotalCheck invoice={data} />
       <IdentifiedSection lines={data.lines} categories={categories.data} onChanged={onChanged} />
       <StandbySection lines={data.lines} categories={categories.data} onChanged={onChanged} />
       <SkippedSection lines={data.lines} cards={cards.data ?? []} investment={data.investment} onChanged={onChanged} />

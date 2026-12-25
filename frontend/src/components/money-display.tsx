@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { MASKED_AMOUNT, useValuesHidden } from '@/lib/hidden-values'
 import { directionOf, formatCentsVisible } from '@/lib/money'
 import { cn } from '@/lib/utils'
@@ -24,19 +25,45 @@ const TONES: Record<MoneyTone, { className: string; arrow?: '↑' | '↓'; spoke
 }
 
 /**
+ * Um texto montado com `formatCents` ("disponível R$ •••••"): com o olho fechado, cada máscara some para o leitor
+ * de tela, que ouve "valor oculto" no lugar. Sem máscara, o texto sai como está.
+ */
+export function MaskedText({ text }: { text: string }): ReactNode {
+  const parts = text.split(MASKED_AMOUNT)
+  if (parts.length === 1) return text
+  return parts.map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && (
+        <>
+          <span aria-hidden="true">{MASKED_AMOUNT}</span>
+          <span className="sr-only">valor oculto</span>
+        </>
+      )}
+      {part}
+    </Fragment>
+  ))
+}
+
+/** O detalhe ou a dica em texto passa pelo `MaskedText`; um nó já montado vai como está. */
+const masked = (content: ReactNode) => (typeof content === 'string' ? <MaskedText text={content} /> : content)
+
+/**
  * Com o olho fechado, a seta e a cor ficam e o número vira a máscara; o leitor de tela ouve "valor oculto".
- * `visible` mostra o valor real assim mesmo: é para formulários.
+ * `visible` mostra o valor real assim mesmo: é para formulários. `spoken={false}` é para a frase ou o chip que já
+ * diz a direção ("Saíram", "Saiu"): o leitor de tela não ouve "saída" de novo.
  */
 export function Amount({
   cents,
   tone,
   className,
   visible = false,
+  spoken = true,
 }: {
   cents: number
   tone?: MoneyTone
   className?: string
   visible?: boolean
+  spoken?: boolean
 }) {
   const hidden = useValuesHidden() && !visible
   const style = tone && cents !== 0 ? TONES[tone] : undefined
@@ -45,7 +72,7 @@ export function Amount({
     <span className={cn('whitespace-nowrap tabular-nums', style?.className, className)}>
       {arrow && (
         <>
-          <span className="sr-only">{style.spoken}, </span>
+          {spoken && <span className="sr-only">{style.spoken}, </span>}
           <span aria-hidden="true">{arrow}</span>{' '}
         </>
       )}
@@ -83,7 +110,22 @@ export function StatCard({ title, cents, hint, tone }: StatCardProps) {
           <Amount cents={cents} tone={amountTone} />
         </CardTitle>
       </CardHeader>
-      {hint && <CardContent className="text-xs text-muted-foreground">{hint}</CardContent>}
+      {hint && <CardContent className="text-xs text-muted-foreground">{masked(hint)}</CardContent>}
+    </Card>
+  )
+}
+
+/** O lugar de um `StatCard` enquanto o número dele não chega: mesmo tamanho, sem texto para o leitor de tela. */
+export function StatCardSkeleton() {
+  return (
+    <Card aria-hidden="true">
+      <CardHeader>
+        <Skeleton className="h-5 w-28" />
+        <Skeleton className="h-8 w-36" />
+      </CardHeader>
+      <CardContent>
+        <Skeleton className="h-4 w-44" />
+      </CardContent>
     </Card>
   )
 }
@@ -139,7 +181,7 @@ export function ProgressBar({ label, value, max, tone, overflowIsBad = true, det
           style={{ width: `${Math.min(Number.isFinite(pct) ? pct : 100, 100)}%` }}
         />
       </div>
-      {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
+      {detail && <p className="text-xs text-muted-foreground">{masked(detail)}</p>}
     </div>
   )
 }

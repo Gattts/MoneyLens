@@ -111,6 +111,8 @@ def test_invalid_amounts_are_rejected(client, needs, amount, message):
         ("30/10/2026", "Data inválida. Use o formato AAAA-MM-DD."),
         ("1999-12-31", "Use uma data entre 01/01/2000 e 31/12/2100."),
         (1767225600, "Data inválida. Use o formato AAAA-MM-DD."),  # timestamp de 2026-01-01
+        ("1767225600", "Data inválida. Use o formato AAAA-MM-DD."),  # o mesmo, escrito como texto
+        ("2026-01-01T00:00:00", "Data inválida. Use o formato AAAA-MM-DD."),  # data e hora
     ],
 )
 def test_invalid_dates_are_rejected(client, needs, day, message):
@@ -274,3 +276,23 @@ def test_delete_one_installment_or_the_whole_purchase(client, needs, card):
     assert response.status_code == 204
     assert client.get("/api/transactions").json() == []
     assert client.delete("/api/transactions/999").status_code == 404
+
+
+def test_card_purchase_has_the_payment_date_of_its_invoice(client, card_with_purchases):
+    listed = client.get("/api/transactions", params={"card_id": card_with_purchases["id"]}).json()
+    by_date = {item["date"]: item for item in listed}
+    assert by_date["2026-10-05"]["payment_date"] == "2026-10-17"  # sábado: o banco mostra o dia do contrato
+    assert by_date["2026-10-15"]["payment_date"] == "2026-11-17"
+
+
+def test_purchase_off_card_has_no_payment_date(client, needs):
+    assert create_transaction(client, needs["id"])["payment_date"] is None  # Pix
+
+
+def test_typed_due_date_is_the_payment_date(client, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    body = {"invoice_month": "2026-11", "due_date": "2026-11-18"}
+    response = client.put(f"/api/cards/{card_id}/invoice-dates", json=body)
+    assert response.status_code == 200, response.text
+    listed = client.get("/api/transactions", params={"card_id": card_id}).json()
+    assert next(item for item in listed if item["date"] == "2026-10-15")["payment_date"] == "2026-11-18"

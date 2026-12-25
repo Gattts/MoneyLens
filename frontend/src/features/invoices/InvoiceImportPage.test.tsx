@@ -1,13 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
-import type { Card } from '@/lib/types'
+import { setValuesHidden } from '@/lib/hidden-values'
+import type { Card, InvoiceLine } from '@/lib/types'
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
+import { IdentifiedSection } from './IdentifiedSection'
 import { ImportActions } from './ImportActions'
+import { AppTotalCheck, InvoiceImportPage } from './InvoiceImportPage'
 import { SkippedSection } from './SkippedSection'
 import { StandbySection } from './StandbySection'
 import { category, detail, line, statement } from './test-data'
@@ -19,7 +24,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
     api: {
       ...original.api,
       invoiceLines: { update: vi.fn(), include: vi.fn(), ignore: vi.fn(), registerPayment: vi.fn() },
-      cards: { ...original.api.cards, invoiceMonth: vi.fn() },
+      cards: { ...original.api.cards, invoiceMonth: vi.fn(), list: vi.fn() },
+      invoices: { ...original.api.invoices, get: vi.fn() },
+      categories: { ...original.api.categories, list: vi.fn() },
     },
   }
 })
@@ -128,6 +135,61 @@ describe('SkippedSection', () => {
   })
 })
 
+describe('parcela já lançada fora da importação', () => {
+  it('a que a trava deixou solta, sem lançamento ligado, não diz já lançada e pede para lançar à mão', async () => {
+    const user = userEvent.setup()
+    const parcel: Partial<InvoiceLine> = {
+      status: 'skipped',
+      skip_reason: 'existing_installment',
+      installment_number: 4,
+      installment_total: 10,
+    }
+    const lines = [
+      line({ ...parcel, id: 7, description: 'TV LOJA', transaction_id: 42 }),
+      line({ ...parcel, id: 8, description: 'SOFA LOJA', transaction_id: null }),
+    ]
+    renderWithQueries(<SkippedSection lines={lines} onChanged={vi.fn()} />)
+    await user.click(screen.getByText('Fora da importação (2)'))
+    const item = (text: string) => screen.getAllByRole('listitem').find((li) => li.textContent?.includes(text))!
+    expect(within(item('TV LOJA')).getByText('Parcela já lançada')).toBeInTheDocument()
+    expect(within(item('SOFA LOJA')).queryByText('Parcela já lançada')).not.toBeInTheDocument()
+    expect(item('SOFA LOJA').textContent).toMatch(/parcela 4\/10 .*lance à mão/)
+  })
+})
+
+describe('valor das linhas da importação', () => {
+  const arrowOf = (text: string) => {
+    const amount = screen.getByText(new RegExp(text)).querySelector('.tabular-nums')
+    return {
+      text: amount?.textContent,
+      income: amount?.classList.contains('text-income'),
+      expense: amount?.classList.contains('text-expense'),
+    }
+  }
+
+  it('fora da importação, o crédito leva ↑ de entrada e a compra leva ↓ de saída', async () => {
+    const user = userEvent.setup()
+    const lines = [
+      line({ id: 7, status: 'skipped', skip_reason: 'ignored', description: 'ESTORNO LOJA', is_credit: true }),
+      line({ id: 8, status: 'skipped', skip_reason: 'ignored', description: 'PADARIA', amount_cents: 2_500 }),
+    ]
+    renderWithQueries(<SkippedSection lines={lines} onChanged={vi.fn()} />)
+    await user.click(screen.getByText('Fora da importação (2)'))
+    expect(arrowOf('ESTORNO LOJA')).toEqual({ text: 'entrada, ↑ R$\u00a010,00', income: true, expense: false })
+    expect(arrowOf('PADARIA')).toEqual({ text: 'saída, ↓ R$\u00a025,00', income: false, expense: true })
+  })
+
+  it('nos identificados, o crédito leva ↑ de entrada e a compra leva ↓ de saída', () => {
+    const lines = [
+      line({ id: 7, status: 'identified', category_id: 10, description: 'ESTORNO LOJA', is_credit: true }),
+      line({ id: 8, status: 'identified', category_id: 10, description: 'PADARIA', amount_cents: 2_500 }),
+    ]
+    renderWithQueries(<IdentifiedSection lines={lines} categories={CATEGORIES} onChanged={vi.fn()} />)
+    expect(arrowOf('ESTORNO LOJA')).toEqual({ text: 'entrada, ↑ R$\u00a010,00', income: true, expense: false })
+    expect(arrowOf('PADARIA')).toEqual({ text: 'saída, ↓ R$\u00a025,00', income: false, expense: true })
+  })
+})
+
 describe('SkippedSection no extrato', () => {
   it('traz de volta o que você não lançou, importa o que outro extrato já trouxe e aponta a fixa', async () => {
     include.mockReset().mockResolvedValue(detail({}))
@@ -153,7 +215,9 @@ describe('SkippedSection no extrato', () => {
       <SkippedSection lines={lines} investment={{ applied_cents: 105000, redeemed_cents: 2700 }} onChanged={vi.fn()} />,
     )
     await user.click(screen.getByText('Fora da importação (1)'))
-    expect(screen.getByText('Aplicou R$ 1.050,00, resgatou R$ 27,00.')).toBeInTheDocument()
+    expect(screen.getByText(/^Aplicou/).textContent?.replace(/\s/g, ' ')).toBe(
+      'Aplicou R$ 1.050,00, resgatou R$ 27,00.',
+    )
     expect(screen.getByText('Investimento ou cofrinho (veja o resumo acima)')).toBeInTheDocument()
   })
 })
@@ -275,5 +339,112 @@ describe('ImportActions', () => {
     render(<ImportActions invoice={confirmed} busy={false} onConfirm={vi.fn()} onDelete={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /Confirmar/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Desfazer importação' })).toBeInTheDocument()
+  })
+})
+
+describe('AppTotalCheck', () => {
+  const text = () => (document.body.textContent ?? '').replace(/\s/g, ' ')
+  const confirmed = { confirmed_at: '2026-10-28T13:00:00Z', total_cents: 125_000 }
+
+  it('fatura confirmada com o mesmo total do app diz que conferiu', () => {
+    render(<AppTotalCheck invoice={detail({ ...confirmed, app_total_cents: 125_000 })} />)
+    expect(text()).toBe('Conferido: no app, esta fatura soma R$ 1.250,00, o mesmo do total impresso.')
+  })
+
+  it('fatura confirmada com total diferente mostra os dois, a diferença em âmbar e onde olhar', () => {
+    render(<AppTotalCheck invoice={detail({ ...confirmed, app_total_cents: 123_000 })} />)
+    expect(text()).toBe(
+      'No app: R$ 1.230,00 · Na fatura: R$ 1.250,00 · Diferença: R$ 20,00. Confira as linhas que ficaram de ' +
+        'fora (estornos e standby também contam aqui) e as compras lançadas à mão nesta fatura.',
+    )
+    expect(document.querySelector('.text-income, .text-expense')).toBeNull()
+    const difference = document.querySelector('.text-warning')
+    expect((difference?.textContent ?? '').replace(/\s/g, ' ')).toBe('Diferença: R$ 20,00')
+  })
+
+  it('fatura com mais crédito que compras mostra o impresso como crédito, sem "-R$"', () => {
+    render(<AppTotalCheck invoice={detail({ ...confirmed, total_cents: -4_000, app_total_cents: 1_000 })} />)
+    expect(text()).toContain('No app: R$ 10,00 · Na fatura: crédito de R$ 40,00 · Diferença: R$ 50,00.')
+    expect(text()).not.toMatch(/-\s?R\$/)
+  })
+
+  it('sem o total do app (não confirmada ou extrato), não mostra nada', () => {
+    render(<AppTotalCheck invoice={detail({ total_cents: 125_000, app_total_cents: null })} />)
+    render(<AppTotalCheck invoice={detail({ ...confirmed, source: 'account_statement', app_total_cents: null })} />)
+    expect(text()).toBe('')
+  })
+})
+
+describe('o texto da leitura no topo', () => {
+  function renderImport(invoice: ReturnType<typeof detail>) {
+    vi.mocked(api.categories.list).mockResolvedValue(CATEGORIES)
+    vi.mocked(api.cards.list).mockResolvedValue([])
+    vi.mocked(api.invoices.get).mockResolvedValue(invoice)
+    renderWithQueries(
+      <MemoryRouter initialEntries={['/faturas/5']}>
+        <Routes>
+          <Route path="/faturas/:id" element={<InvoiceImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  it('antes de confirmar, a fatura diz que a soma confere com o impresso', async () => {
+    renderImport(detail({ lines: [line({ id: 1, status: 'identified', category_id: 10 })] }))
+    expect(await screen.findByText('Soma confere com o total impresso na fatura.')).toBeInTheDocument()
+  })
+
+  it('depois de confirmar, diz que a leitura bate, para não brigar com a diferença do app logo abaixo', async () => {
+    renderImport(
+      detail({
+        confirmed_at: '2026-10-28T13:00:00Z',
+        total_cents: 125_000,
+        app_total_cents: 123_000,
+        lines: [line({ id: 1, status: 'identified', category_id: 10 })],
+      }),
+    )
+    expect(
+      await screen.findByText('A leitura bate com o total impresso na fatura. Fatura confirmada.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Soma confere/)).not.toBeInTheDocument()
+  })
+
+  it('o extrato confirmado segue com a soma dos totais impressos', async () => {
+    renderImport(statement({ confirmed_at: '2026-10-28T13:00:00Z', lines: [line({ id: 1, status: 'identified' })] }))
+    expect(
+      await screen.findByText('Soma confere com os totais impressos no extrato. Extrato confirmado.'),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('olho fechado', () => {
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      vi.mocked(api.categories.list).mockResolvedValue(CATEGORIES)
+      vi.mocked(api.cards.list).mockResolvedValue([])
+      vi.mocked(api.invoices.get).mockResolvedValue(
+        detail({
+          confirmed_at: '2026-10-28T13:00:00Z',
+          app_total_cents: 7_000,
+          lines: [
+            line({ id: 1, status: 'identified', category_id: 10, description: 'UBER' }),
+            line({ id: 2, status: 'pending', description: 'LOJA NOVA' }),
+            line({ id: 3, status: 'skipped', skip_reason: 'ignored', description: 'ESTORNO', is_credit: true }),
+          ],
+        }),
+      )
+      renderWithQueries(
+        <MemoryRouter initialEntries={['/faturas/5']}>
+          <Routes>
+            <Route path="/faturas/:id" element={<InvoiceImportPage />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+      await screen.findByText(/^No app/)
+      expectNoMaskSpoken()
+    } finally {
+      setValuesHidden(false)
+    }
   })
 })

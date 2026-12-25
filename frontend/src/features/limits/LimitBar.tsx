@@ -1,5 +1,5 @@
 import { Amount } from '@/components/money-display'
-import { formatCents } from '@/lib/money'
+import { spokenCents } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import type { SpendingLimit } from '@/lib/types'
 
@@ -21,7 +21,7 @@ export function LimitBar({ limit }: { limit: SpendingLimit }) {
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2 text-sm">
         <span className="tabular-nums">
-          {formatCents(limit.spent_cents)} de {formatCents(limit.amount_cents)}
+          <Amount cents={limit.spent_cents} /> de <Amount cents={limit.amount_cents} />
         </span>
         <span
           className={cn(
@@ -49,8 +49,8 @@ export function LimitBar({ limit }: { limit: SpendingLimit }) {
         {forecast !== null && limit.p50_cents !== null && (
           <span
             role="img"
-            aria-label={`Previsão: ${formatCents(limit.p50_cents)}`}
-            title={`Previsão do mês: ${formatCents(limit.p50_cents)}`}
+            aria-label={`Previsão: ${spokenCents(limit.p50_cents)}`}
+            title={`Previsão do mês: ${spokenCents(limit.p50_cents)}`}
             className="absolute -top-1 h-4.5 w-0.5 rounded bg-foreground"
             style={{ left: `calc(${forecast}% - 1px)` }}
           />

@@ -1,11 +1,11 @@
 import { toast } from 'sonner'
 
+import { Amount } from '@/components/money-display'
 import { Button } from '@/components/ui/button'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { api } from '@/lib/api'
 import { formatDate, formatDayMonth } from '@/lib/dates'
 import { SKIP_REASON_LABELS } from '@/lib/labels'
-import { formatCents } from '@/lib/money'
 import type { Card, InvoiceImportDetail, InvoiceLine } from '@/lib/types'
 
 import { CardPaymentActions } from './CardPaymentActions'
@@ -32,6 +32,12 @@ function reasonText(line: InvoiceLine): string | null {
     return suggestion
       ? `Parece o pagamento da fatura ${suggestion.card_name} (venc. ${formatDayMonth(suggestion.due_date)})`
       : 'Pagamento de fatura: escolha o cartão e a fatura'
+  }
+  // A trava de distância deixou onde está a parcela parecida de outra compra: nada foi ligado a esta linha.
+  if (line.skip_reason === 'existing_installment' && line.transaction_id === null) {
+    const { installment_number: number, installment_total: total } = line
+    const parcel = number && total ? `a parcela ${number}/${total}` : 'uma parcela'
+    return `Parece ${parcel} de uma compra já lançada, mas ela está longe desta fatura e ficou onde está. Se for uma compra nova, lance à mão.`
   }
   if (line.duplicate_of) return `Parece a fixa ${line.duplicate_of}: confirme a fixa no Início.`
   return line.skip_reason && SKIP_REASON_LABELS[line.skip_reason]
@@ -68,7 +74,7 @@ export function SkippedSection({
       <summary className="cursor-pointer font-medium">Fora da importação ({skipped.length})</summary>
       {investment && (investment.applied_cents > 0 || investment.redeemed_cents > 0) && (
         <p className="mt-3 text-sm">
-          Aplicou {formatCents(investment.applied_cents)}, resgatou {formatCents(investment.redeemed_cents)}.
+          Aplicou <Amount cents={investment.applied_cents} />, resgatou <Amount cents={investment.redeemed_cents} />.
         </p>
       )}
       <ul className="mt-3 flex flex-col gap-2">
@@ -78,7 +84,8 @@ export function SkippedSection({
             <li key={line.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="min-w-0">
                 <span className="block truncate">
-                  {formatDate(line.date)} · {line.description} · {formatCents(line.amount_cents)}
+                  {formatDate(line.date)} · {line.description} ·{' '}
+                  <Amount cents={line.amount_cents} tone={line.is_credit ? 'income' : 'expense'} />
                 </span>
                 <span className="text-muted-foreground">{reasonText(line)}</span>
               </span>

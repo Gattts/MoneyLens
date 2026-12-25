@@ -17,7 +17,7 @@ from financeiro.domain.calendar import MIN_MONTH, CardCalendar, CardRule
 from financeiro.domain.enums import DateField, DateSource
 from financeiro.domain.learning import Sample, hit, learn
 from financeiro.domain.months import add_months, first_day
-from financeiro.errors import conflict, invalid
+from financeiro.errors import AppError, conflict, invalid
 from financeiro.models import CardRulePeriod, CreditCard, InvoiceDate, InvoiceImport, Transaction
 from financeiro.schemas.cards import InvoiceDatesIn, InvoiceDatesPreview, MovedPurchase
 from financeiro.services.invoices.text import FULL_MONTHS
@@ -160,6 +160,14 @@ def _validated(
 def _near(field: str, day: date, predicted: date, advice: str) -> None:
     if abs(day - predicted) > MAX_DISTANCE:
         raise invalid(field, TOO_FAR.format(predicted, advice))
+
+
+def _in_order(cal: CardCalendar, month: date, days: dict[DateField, date]) -> bool:
+    try:
+        _check_order(cal, month, days)
+    except AppError:
+        return False
+    return True
 
 
 def _check_order(cal: CardCalendar, month: date, days: dict[DateField, date]) -> None:
@@ -357,10 +365,15 @@ def record_printed_dates(
     cal = card.calendar
     predicted = {DateField.CLOSING: cal.closing(month), DateField.DUE: cal.charge_date(month)}
     dates = {DateField.CLOSING: closing, DateField.DUE: due}
+    # Fora de ordem (o fechamento impresso depois do vencimento, ou cruzando a fatura vizinha), não dá para
+    # saber qual das duas está errada: as duas ficam gravadas sem valer nem ensinar.
+    ordered = _in_order(cal, month, {field: day for field, day in dates.items() if day is not None})
     for field, day in dates.items():
         if day is None or _printed_by_another(card, month, field, invoice):
             continue
-        applied = today < predicted[field] if field is DateField.CLOSING else today <= predicted[field]
+        applied = ordered and (
+            today < predicted[field] if field is DateField.CLOSING else today <= predicted[field]
+        )
         _record(
             card,
             month,
@@ -371,7 +384,7 @@ def record_printed_dates(
             applied=applied,
             cal=cal,
             import_id=invoice.id,
-            teaches=abs(day - predicted[field]) <= MAX_DISTANCE,
+            teaches=ordered and abs(day - predicted[field]) <= MAX_DISTANCE,
         )
     relearn(card, today)
 

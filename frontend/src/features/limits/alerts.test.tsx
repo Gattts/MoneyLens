@@ -8,7 +8,9 @@ import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import { keys } from '@/lib/queries'
+import { expectNoMaskSpoken, spokenText } from '@/test/spoken-text'
 
 import { AlertBanner } from './AlertBanner'
 import { AlertBell } from './AlertBell'
@@ -127,6 +129,25 @@ describe('sino de avisos', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
+  it('com o olho fechado, o aviso do Início e o painel do sino não leem bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      const user = userEvent.setup()
+      const { container } = renderWith(
+        <>
+          <AlertBanner />
+          <AlertBell />
+        </>,
+      )
+      await screen.findByText(/Comida fora chegou a 90%/)
+      expectNoMaskSpoken(container)
+      await user.click(screen.getByRole('button', { name: 'Avisos' }))
+      expectNoMaskSpoken(await screen.findByRole('dialog'))
+    } finally {
+      setValuesHidden(false)
+    }
+  })
+
   it('o aviso do Início some sem alertas não lidos', async () => {
     vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert({ read_at: '2026-10-27T13:00:00Z' })]))
     const { container } = renderWith(<AlertBanner />)
@@ -164,7 +185,8 @@ describe('sino de avisos', () => {
     expect(vi.mocked(toast)).toHaveBeenCalledTimes(1)
   })
 
-  it('um alerta novo durante a sessão aparece num aviso rápido com o texto dele', async () => {
+  /** Entra com um alerta e, durante a sessão, aparece outro: o conteúdo do segundo aviso rápido, desenhado. */
+  async function newAlertToast() {
     vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert({ id: 1 })]))
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
@@ -178,9 +200,23 @@ describe('sino de avisos', () => {
     )
     await act(() => client.invalidateQueries({ queryKey: keys.alerts }))
     await vi.waitFor(() => expect(vi.mocked(toast)).toHaveBeenCalledTimes(2))
-    expect(plain(vi.mocked(toast).mock.calls[1][0] as string)).toBe(
-      'Comida fora passou do teto: R$ 315,00 de R$ 300,00.',
-    )
+    return render(<>{vi.mocked(toast).mock.calls[1][0] as ReactNode}</>).container
+  }
+
+  it('um alerta novo durante a sessão aparece num aviso rápido com o texto dele', async () => {
+    const content = await newAlertToast()
+    expect(plain(content.textContent)).toBe('Comida fora passou do teto: R$ 315,00 de R$ 300,00.')
+  })
+
+  it('com o olho fechado, o aviso rápido de um alerta novo não é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      const content = await newAlertToast()
+      expectNoMaskSpoken(content)
+      expect(spokenText(content)).toBe('Comida fora passou do teto: valor oculto de valor oculto.')
+    } finally {
+      setValuesHidden(false)
+    }
   })
 
   it('o aviso ao entrar fala no singular com um alerta', async () => {
@@ -281,9 +317,8 @@ describe('alertas e avisos juntos', () => {
     vi.mocked(api.notices.list).mockResolvedValue(notices([overdue]))
     await act(() => client.invalidateQueries({ queryKey: keys.notices }))
     await vi.waitFor(() => expect(vi.mocked(toast)).toHaveBeenCalledTimes(1))
-    expect(plain(vi.mocked(toast).mock.calls[0][0] as string)).toBe(
-      'Fatura do Nubank venceu em 05/11 sem pagamento: faltam R$ 78,80',
-    )
+    const content = render(<>{vi.mocked(toast).mock.calls[0][0] as ReactNode}</>).container
+    expect(plain(content.textContent)).toBe('Fatura do Nubank venceu em 05/11 sem pagamento: faltam R$ 78,80')
   })
 })
 

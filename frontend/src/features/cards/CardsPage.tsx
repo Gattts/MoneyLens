@@ -10,7 +10,7 @@ import {
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-import { Amount, ProgressBar } from '@/components/money-display'
+import { Amount, MaskedText, ProgressBar } from '@/components/money-display'
 import { Chip, InfoNote, PageHeader, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -23,13 +23,13 @@ import { useEditor, useQuickAction, useRemove } from '@/hooks/useCrud'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { api } from '@/lib/api'
 import { formatDate } from '@/lib/dates'
-import { directionOf, formatCents } from '@/lib/money'
+import { directionOf } from '@/lib/money'
 import { useCards, useRefreshData } from '@/lib/queries'
 import type { Card as CreditCard, CardInput } from '@/lib/types'
 
 import { CardForm } from './CardForm'
 import { cardsInvoiceTotal } from './cards-summary'
-import { invoiceStatusText } from './invoice-status'
+import { invoiceStatusText, invoiceTotalText } from './invoice-status'
 import { InvoiceDialog } from './InvoiceDialog'
 import { limitDetail } from './limit-text'
 
@@ -144,7 +144,7 @@ export function CardsPage() {
               <CardContent className="flex flex-col gap-4">
                 <ProgressBar
                   label="Limite usado"
-                  value={card.used_cents}
+                  value={Math.max(card.used_cents, 0)} // com crédito sobrando, nada do limite está usado
                   max={card.limit_cents}
                   tone="neutral"
                   detail={limitDetail(card)}
@@ -152,10 +152,12 @@ export function CardsPage() {
                 <div className="rounded-lg bg-muted/60 p-3 text-sm">
                   <div className="flex items-center justify-between gap-2">
                     <span>Fatura atual</span>
-                    <Badge variant="outline">{invoiceStatusText(card.current_invoice)}</Badge>
+                    <Badge variant="outline">
+                      <MaskedText text={invoiceStatusText(card.current_invoice)} />
+                    </Badge>
                   </div>
                   <p className="mt-1 text-xl font-semibold tabular-nums">
-                    {formatCents(card.current_invoice.total_cents)}
+                    <MaskedText text={invoiceTotalText(card.current_invoice.total_cents)} />
                   </p>
                   <p className="text-xs text-muted-foreground">
                     Fecha em {formatDate(card.current_invoice.closing_date)} · vence em{' '}

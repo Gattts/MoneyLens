@@ -99,6 +99,12 @@ def test_moved_purchase_uses_the_limit_of_the_open_invoice(client, db, card_with
     assert _used(client, card_id) == before + 10_000
 
 
+def test_moved_purchase_has_the_payment_date_of_the_chosen_invoice(client, db, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    _choose(db, _purchase_on(client, card_id, "2026-10-05")["id"], NOVEMBER)
+    assert _purchase_on(client, card_id, "2026-10-05")["payment_date"] == "2026-11-17"
+
+
 def test_moved_purchase_changes_the_payment_month(client, db, card_with_purchases):
     card_id = card_with_purchases["id"]
     purchase = _purchase_on(client, card_id, "2026-10-05")
@@ -336,6 +342,25 @@ def test_choosing_the_invoice_of_the_date_records_nothing_in_an_irregular_series
     assert _totals(client, card_id, "2026-01", "2026-02", "2026-03") == [10_000, 0, 20_000]
 
 
+def test_changing_the_date_of_a_moved_parcel_brings_the_next_ones_back(client, card_with_purchases):
+    """P-C: mudar a data de uma parcela movida é o "Voltar": ela e as seguintes voltam à fatura da data."""
+    card_id = card_with_purchases["id"]
+    listed = client.get("/api/transactions", params={"card_id": card_id}).json()
+    _, second, third = sorted(
+        (item for item in listed if item["installment_total"] == 3),
+        key=lambda item: item["installment_number"],
+    )
+    _moved(_move(client, second["id"], "2027-01"))
+
+    body = {field: second[field] for field in FIELDS} | {"date": "2026-11-21"}
+    response = client.put(f"/api/transactions/{second['id']}", json=body)
+    assert response.status_code == 200, response.text
+
+    assert response.json()["invoice_month"] is None
+    assert _purchase_on(client, card_id, third["date"])["invoice_month"] is None
+    assert _totals(client, card_id, "2026-12", "2027-01", "2027-02") == [10_000, 10_000, 0]
+
+
 def test_editing_the_date_forgets_the_choice(client, card_with_purchases):
     card_id = card_with_purchases["id"]
     purchase = _purchase_on(client, card_id, "2026-10-05")
@@ -491,3 +516,38 @@ def test_move_two_invoices_from_the_date_after_a_move_is_refused(client, card_wi
 
     assert _move(client, purchase["id"], "2026-12").status_code == 422
     assert _purchase_on(client, card_with_purchases["id"], "2026-10-05")["invoice_month"] == "2026-11"
+
+
+def _series(client, card_id: int) -> list[dict]:
+    listed = client.get("/api/transactions", params={"card_id": card_id}).json()
+    return sorted(
+        (item for item in listed if item["installment_total"] == 3), key=lambda i: i["installment_number"]
+    )
+
+
+def test_editing_a_moved_parcel_without_changing_the_date_keeps_the_choice(client, card_with_purchases):
+    """O P-C vale só para a data: trocar a descrição da parcela movida não devolve a série."""
+    card_id = card_with_purchases["id"]
+    _, second, _ = _series(client, card_id)
+    _moved(_move(client, second["id"], "2027-01"))
+
+    body = {field: second[field] for field in FIELDS} | {"description": "Outra", "notes": "obs"}
+    response = client.put(f"/api/transactions/{second['id']}", json=body)
+    assert response.status_code == 200, response.text
+
+    assert [item["invoice_month"] for item in _series(client, card_id)] == [None, "2027-01", "2027-02"]
+
+
+def test_changing_the_date_of_a_parcel_that_was_not_moved_keeps_the_next_ones_moved(
+    client, card_with_purchases
+):
+    """Só a parcela movida faz o "Voltar": a 1ª, na fatura da data, muda de data sem trazer as seguintes."""
+    card_id = card_with_purchases["id"]
+    first, second, _ = _series(client, card_id)
+    _moved(_move(client, second["id"], "2027-01"))
+
+    body = {field: first[field] for field in FIELDS} | {"date": "2026-10-21"}
+    response = client.put(f"/api/transactions/{first['id']}", json=body)
+    assert response.status_code == 200, response.text
+
+    assert [item["invoice_month"] for item in _series(client, card_id)] == [None, "2027-01", "2027-02"]

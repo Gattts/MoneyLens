@@ -57,6 +57,7 @@ export function detail(overrides: Partial<InvoiceImportDetail>): InvoiceImportDe
     lines: [],
     investment: null,
     already_imported: false,
+    app_total_cents: null,
     ...overrides,
   }
 }

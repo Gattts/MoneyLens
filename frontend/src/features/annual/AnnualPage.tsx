@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { useYearParam } from '@/hooks/usePeriodParams'
 import { currentMonth, formatMonthLabel, formatMonthShort } from '@/lib/dates'
 import { THERMOMETER_LABELS } from '@/lib/labels'
-import { directionOf, formatAxisValue, formatCents } from '@/lib/money'
+import { directionOf, formatAxisValue } from '@/lib/money'
 import { useYearSummary } from '@/lib/queries'
 import type { PeriodTotals, YearMonth } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -40,10 +40,18 @@ function MonthRow({ month }: { month: YearMonth }) {
         {label}
         {pending && <span title="Inclui fixas ainda não confirmadas"> *</span>}
       </TableCell>
-      <TableCell className="text-right tabular-nums">{formatCents(month.income.total_cents)}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatCents(month.needs.total_cents)}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatCents(month.wants.total_cents)}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatCents(month.savings.total_cents)}</TableCell>
+      <TableCell className="text-right tabular-nums">
+        <Amount cents={month.income.total_cents} />
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        <Amount cents={month.needs.total_cents} />
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        <Amount cents={month.wants.total_cents} />
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        <Amount cents={month.savings.total_cents} />
+      </TableCell>
       <TableCell className="text-right font-medium">
         <Amount cents={month.balance_cents} tone={directionOf(month.balance_cents)} />
       </TableCell>
@@ -56,11 +64,17 @@ export function AnnualPage() {
   const summary = useYearSummary(year)
   // Ao trocar de ano, a consulta mostra o ano anterior até o novo chegar; a frase e os chips esperam o novo.
   const settled = summary.data && !summary.isPlaceholderData ? summary.data : null
-  // Guardar não é gastar: o Saiu soma necessidades e desejos, e a poupança vai à parte, no Investido.
+  // Guardar não é gastar: as saídas somam necessidades e desejos, e a poupança vai à parte, nos investimentos.
   const spent = settled ? settled.needs.total_cents + settled.wants.total_cents : 0
   const invested = settled?.savings.total_cents ?? 0
-  // Só o ano que já acabou fica no passado: o de agora e os próximos ainda têm fixas e meses por vir.
+  // Só o ano que já acabou fica no passado: o de agora e os próximos ainda têm fixas e meses por vir, e os chips
+  // falam do ano inteiro com substantivos.
   const closed = settled !== null && settled.year < Number(currentMonth().slice(0, 4))
+  const labels = closed
+    ? { income: 'Entrou', spent: 'Saiu', invested: 'Investido' }
+    : { income: 'Entradas', spent: 'Saídas', invested: 'Investimentos' }
+  // Sem nada no ano, nem previsto, não há o que sobrar nem faltar.
+  const empty = settled !== null && settled.income.total_cents === 0 && spent === 0 && invested === 0
 
   return (
     <>
@@ -70,15 +84,17 @@ export function AnnualPage() {
         sentence={
           summary.isError ? undefined : !settled ? (
             <SentenceSkeleton />
+          ) : empty ? (
+            `Nenhum lançamento em ${settled.year}.`
           ) : settled.balance_cents >= 0 ? (
             <>
               Em {settled.year}, {closed ? 'sobraram' : 'devem sobrar'}{' '}
-              <Amount cents={settled.balance_cents} tone={directionOf(settled.balance_cents)} />.
+              <Amount cents={settled.balance_cents} tone={directionOf(settled.balance_cents)} spoken={false} />.
             </>
           ) : (
             <>
               Em {settled.year}, {closed ? 'faltaram' : 'devem faltar'}{' '}
-              <Amount cents={settled.balance_cents} tone="expense" />.
+              <Amount cents={settled.balance_cents} tone="expense" spoken={false} />.
             </>
           )
         }
@@ -86,18 +102,19 @@ export function AnnualPage() {
           settled && (
             <>
               <Chip>
-                Entrou{' '}
+                {labels.income}{' '}
                 <Amount
                   cents={settled.income.total_cents}
                   tone={settled.income.total_cents > 0 ? 'income' : undefined}
+                  spoken={false}
                 />
               </Chip>
               <Chip>
-                Saiu <Amount cents={spent} tone={spent > 0 ? 'expense' : undefined} />
+                {labels.spent} <Amount cents={spent} tone={spent > 0 ? 'expense' : undefined} spoken={false} />
               </Chip>
               {invested > 0 && (
                 <Chip>
-                  Investido <Amount cents={invested} tone="savings" />
+                  {labels.invested} <Amount cents={invested} tone="savings" />
                 </Chip>
               )}
             </>
@@ -175,7 +192,7 @@ export function AnnualPage() {
                             {chartConfig[name as keyof typeof chartConfig]?.label ?? name}
                           </span>
                           <span className="font-medium tabular-nums">
-                            {formatCents(Math.round(Number(value) * 100))}
+                            <Amount cents={Math.round(Number(value) * 100)} />
                           </span>
                         </div>
                       )}
@@ -211,16 +228,16 @@ export function AnnualPage() {
                 <TableRow>
                   <TableCell>Total</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCents(summary.data.income.total_cents)}
+                    <Amount cents={summary.data.income.total_cents} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCents(summary.data.needs.total_cents)}
+                    <Amount cents={summary.data.needs.total_cents} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCents(summary.data.wants.total_cents)}
+                    <Amount cents={summary.data.wants.total_cents} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCents(summary.data.savings.total_cents)}
+                    <Amount cents={summary.data.savings.total_cents} />
                   </TableCell>
                   <TableCell className="text-right">
                     <Amount cents={summary.data.balance_cents} tone={directionOf(summary.data.balance_cents)} />
