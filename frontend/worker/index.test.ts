@@ -33,6 +33,9 @@ describe('Worker do Cloudflare', () => {
     expect(sent.headers.get('cookie')).toBe('fin_session=abc')
     expect(sent.headers.get('x-forwarded-for')).toBe('203.0.113.7')
     expect(sent.headers.get('x-proxy-secret')).toBe('segredo-compartilhado')
+    // a origem do app para o backend (require_same_origin_writes): o domínio público, não o do Render
+    expect(sent.headers.get('x-forwarded-host')).toBe('financeiro.exemplo.com')
+    expect(sent.headers.get('x-forwarded-proto')).toBe('https')
     expect(response.status).toBe(201)
   })
 

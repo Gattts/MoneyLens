@@ -1,4 +1,6 @@
+import signal
 import time
+from contextlib import contextmanager
 
 import pytest
 
@@ -163,12 +165,47 @@ def test_line_regexes_read_a_text_at_the_limit_in_seconds(read_line, line):
     assert best * MAX_LINES < TEXT_BUDGET_S
 
 
+@contextmanager
+def _deadline(seconds: float):
+    """Interrompe a leitura que passa muito do prazo: um retrocesso que volte reprova, sem travar a suíte."""
+
+    def _expired(_signum, _frame):
+        raise TimeoutError(f"a leitura passou de {seconds} s")
+
+    previous = signal.signal(signal.SIGALRM, _expired)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
 def test_picpay_final_balance_is_found_in_a_text_at_the_limit_in_seconds():
     """Sem valor depois do "Saldo final do período", a busca não recomeça a cada repetição do rótulo."""
     label = "Saldo final do período "
     filler = label * (MAX_LINE_CHARS // len(label))
     text = "\n".join(["PicPay", "1 de outubro de 2026 a 27 de outubro de 2026", *[filler] * (MAX_LINES - 2)])
     started = time.perf_counter()
-    with pytest.raises(AppError):
+    with _deadline(5 * TEXT_BUDGET_S), pytest.raises(AppError):
         picpay.parse_picpay(text)
     assert time.perf_counter() - started < TEXT_BUDGET_S
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [
+        ("X" * 1_000, None),
+        ("X" * 1_001, "O PDF tem linhas longas demais para uma fatura ou um extrato."),
+        ("\n".join(["L"] * 5_000), None),
+        ("\n".join(["L"] * 5_001), "O PDF tem linhas demais para uma fatura ou um extrato."),
+    ],
+    ids=["1000-caracteres", "1001-caracteres", "5000-linhas", "5001-linhas"],
+)
+def test_the_limits_are_1000_characters_and_5000_lines(monkeypatch, text, error):
+    """Os números da spec, escritos à mão: mudar a constante sem querer muda o que o app recusa."""
+    _with_text(monkeypatch, text)
+    if error is None:
+        assert _read() == text
+    else:
+        assert _error(b"%PDF") == ("file", error)

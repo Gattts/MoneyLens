@@ -58,9 +58,13 @@ test('mover a compra para a fatura seguinte e voltar para a da data', async ({ p
 
   await dialog.getByRole('button', { name: `Mover ${description}` }).click()
   await dialog.getByRole('button', { name: `Para a fatura de ${label(nextMonth(open))}` }).click()
-  // o aviso traz o vencimento da fatura: "… de dezembro de 2026 (vence em 17/12)."
-  const moved = new RegExp(`^Compra movida para a fatura de ${label(nextMonth(open))} \\(vence em \\d\\d/\\d\\d\\)\\.$`)
-  await expect(page.getByText(moved)).toBeVisible()
+  // o aviso traz o vencimento da fatura seguinte, o mesmo que o servidor manda nos vizinhos
+  const [, dueMonth, dueDay] = invoice.neighbors[1].shown_due_date.split('-')
+  await expect(
+    page.getByText(`Compra movida para a fatura de ${label(nextMonth(open))} (vence em ${dueDay}/${dueMonth}).`, {
+      exact: true,
+    }),
+  ).toBeVisible()
   await expect(dialog.getByText('Nenhuma compra nesta fatura.')).toBeVisible()
   await expect(total(dialog)).toHaveText(/0,00/)
 

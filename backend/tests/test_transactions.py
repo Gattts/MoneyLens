@@ -112,6 +112,7 @@ def test_invalid_amounts_are_rejected(client, needs, amount, message):
         ("1999-12-31", "Use uma data entre 01/01/2000 e 31/12/2100."),
         (1767225600, "Data inválida. Use o formato AAAA-MM-DD."),  # timestamp de 2026-01-01
         ("1767225600", "Data inválida. Use o formato AAAA-MM-DD."),  # o mesmo, escrito como texto
+        ("2026-01-01T00:00:00", "Data inválida. Use o formato AAAA-MM-DD."),  # data e hora
     ],
 )
 def test_invalid_dates_are_rejected(client, needs, day, message):

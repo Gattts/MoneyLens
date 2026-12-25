@@ -313,3 +313,28 @@ def test_history_skips_one_off_investments(client, db, user, investments):
     )
     spending = history.spending_history(db, user.id, until)
     assert [(e.category_id, e.amount_cents) for e in spending] == [(market["id"], 10_000)]
+
+
+def test_confirmed_investment_fixa_on_the_card_counts_in_the_month_the_invoice_is_due(
+    client, monkeypatch, investments
+):
+    """Confirmada, a de 15/09 é da fatura de setembro, que vence em 05/10: já feita, conta em outubro."""
+    _fixed_prediction(monkeypatch, 0.5, 0.9)
+    card = create_card(client, closing_day=29, due_day=5)
+    rule = create_recurring(
+        client,
+        investments["id"],
+        description="Aporte no cartão",
+        amount_cents=50_000,
+        day_of_month=15,
+        payment_method="credit_card",
+        card_id=card["id"],
+        start_month="2026-09",
+    )
+    confirmed = client.post(f"/api/recurring/{rule['id']}/confirm", json={"month": "2026-09"})
+    assert confirmed.status_code == 201, confirmed.text
+    assert (confirmed.json()["date"], confirmed.json()["payment_month"]) == ("2026-09-15", "2026-10")
+    body = client.get("/api/forecast").json()
+    line = _line(body, investments["id"])
+    assert (line["spent_cents"], line["committed_cents"], line["p50_cents"]) == (50_000, 50_000, 50_000)
+    assert body["total"]["savings_cents"] == 50_000

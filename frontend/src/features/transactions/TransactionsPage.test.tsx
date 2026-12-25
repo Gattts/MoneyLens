@@ -215,4 +215,16 @@ describe('olho fechado', () => {
       setValuesHidden(false)
     }
   })
+
+  it('com o olho fechado, a janela de excluir não lê o valor como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      const user = userEvent.setup()
+      renderPage()
+      await user.click(await screen.findByRole('button', { name: 'Excluir Farmácia' }))
+      expectNoMaskSpoken(await screen.findByRole('alertdialog'))
+    } finally {
+      setValuesHidden(false)
+    }
+  })
 })

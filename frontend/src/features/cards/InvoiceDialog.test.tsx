@@ -5,8 +5,11 @@ import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api, ApiError } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import { todayIso } from '@/lib/dates'
 import type { Card, Invoice, Transaction } from '@/lib/types'
+
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { InvoiceDialog } from './InvoiceDialog'
 
@@ -90,6 +93,25 @@ describe('InvoiceDialog, pagamentos', () => {
       .mockReset()
       .mockResolvedValue(invoice({ status: 'paid', remaining_cents: 0 }))
     vi.mocked(api.cardPayments.remove).mockReset().mockResolvedValue(undefined)
+  })
+
+  it('com o olho fechado, nenhum valor da janela é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      vi.mocked(api.cards.invoice).mockResolvedValue(
+        invoice({
+          status: 'partially_paid',
+          paid_cents: 2_345,
+          remaining_cents: 10_000,
+          payments: [{ id: 1, paid_on: '2026-10-25', amount_cents: 2_345, source: 'manual' }],
+        }),
+      )
+      renderDialog()
+      await screen.findByText(/^Pago em/)
+      expectNoMaskSpoken(screen.getByRole('dialog'))
+    } finally {
+      setValuesHidden(false)
+    }
   })
 
   it('fatura com crédito maior que as compras mostra o crédito, sem "-R$"', async () => {
@@ -198,6 +220,30 @@ describe('InvoiceDialog, fatura da compra', () => {
     expect(api.transactions.chooseInvoice).toHaveBeenCalledWith(41, '2026-11')
     await vi.waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('Compra movida para a fatura de novembro de 2026 (vence em 30/11).'),
+    )
+  })
+
+  it('na fatura que vence no mês seguinte, o botão e o pedido levam o mês da fatura: "dezembro de 2026 (vence em 05/01)"', async () => {
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({
+        month: '2026-11',
+        transactions: [PURCHASE],
+        neighbors: [
+          { month: '2026-10', shown_due_date: '2026-11-05' },
+          { month: '2026-12', shown_due_date: '2027-01-05' },
+        ],
+      }),
+    )
+    vi.mocked(api.transactions.chooseInvoice).mockResolvedValue([{ ...PURCHASE, invoice_month: '2026-12' }])
+    const user = renderDialog()
+    await user.click(await screen.findByRole('button', { name: 'Mover Mercado' }))
+    expect(
+      screen.getByRole('button', { name: 'Para a fatura de outubro de 2026 (vence em 05/11)' }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Para a fatura de dezembro de 2026 (vence em 05/01)' }))
+    expect(api.transactions.chooseInvoice).toHaveBeenCalledWith(41, '2026-12')
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Compra movida para a fatura de dezembro de 2026 (vence em 05/01).'),
     )
   })
 

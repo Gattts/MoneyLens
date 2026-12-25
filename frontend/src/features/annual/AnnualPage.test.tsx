@@ -172,6 +172,24 @@ describe('AnnualPage', () => {
     expect(screen.queryByText(/sobraram|faltaram/)).not.toBeInTheDocument()
   })
 
+  it('um ano só com investimento não diz "Nenhum lançamento"', async () => {
+    const empty = flow(0)
+    vi.mocked(api.summary.year).mockResolvedValue({
+      ...summary(),
+      year: 2025,
+      income: empty,
+      needs: empty,
+      wants: empty,
+      savings: flow(62_000),
+      balance_cents: -62_000,
+      months: [],
+    })
+    renderPage('/anual?ano=2025')
+    expect(await screen.findByText(/^Em 2025,/)).toBeInTheDocument()
+    expect(screen.queryByText('Nenhum lançamento em 2025.')).not.toBeInTheDocument()
+    expect(chipTexts()).toContain('Investido R$ 620,00')
+  })
+
   it('a explicação do * fica junto da tabela Mês a mês', async () => {
     vi.mocked(api.summary.year).mockResolvedValue(summary())
     renderPage()

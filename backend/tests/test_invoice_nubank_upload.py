@@ -261,3 +261,12 @@ def test_nubank_emission_outside_2000_2100_is_refused(client, nubank):
     assert response.json()["errors"] == [
         {"field": "file", "message": "A fatura traz uma data de emissão fora de 2000 a 2100."}
     ]
+
+
+def test_nubank_emission_before_2000_is_refused(client, nubank):
+    pdf = nubank_invoice_pdf(SAMPLE_PEOPLE, [PAGO], period="01 DEZ A 31 DEZ", emission="31 DEZ 1999")
+    response = upload(client, nubank["id"], pdf)
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [
+        {"field": "file", "message": "A fatura traz uma data de emissão fora de 2000 a 2100."}
+    ]

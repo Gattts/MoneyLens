@@ -227,3 +227,18 @@ describe.each(BLOCKS)('paleta $name', ({ selector, money }) => {
     expect(failures).toEqual([])
   })
 })
+
+describe('selos do termômetro', () => {
+  const DASHBOARD = readProjectFile('../features/dashboard/DashboardPage.tsx')
+
+  it.each([
+    ['income', 'income'],
+    ['warning', 'warning-fill'],
+    ['expense', 'expense'],
+  ])('o selo de texto --%s usa as misturas medidas aqui (10%% no claro, %s a 15%% no escuro)', (text, fill) => {
+    const mix = Math.round(BADGE_MIX * 100)
+    expect(DASHBOARD).toContain(
+      `'bg-${fill}/10 text-${text} dark:bg-[color-mix(in_srgb,var(--${fill})_${mix}%,var(--background))]'`,
+    )
+  })
+})

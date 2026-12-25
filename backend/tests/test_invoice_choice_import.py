@@ -574,3 +574,22 @@ def test_credit_when_the_only_purchase_of_the_previous_invoice_was_moved_by_hand
     assert _from_pdf(client, card["id"]) == [(3_000, "2026-09")]
     october = _invoice(client, card["id"], "2026-10")
     assert (october["total_cents"], october["paid_cents"]) == (5_000, 0)
+
+
+def test_parcel_two_invoices_away_is_not_moved(client, card, transport):
+    """R3c no limite: a 8ª parcela de 05/08 está na fatura de agosto, duas antes da importada (outubro)."""
+    create_transactions(
+        client,
+        transport["id"],
+        description="LOJA X",
+        amount_cents=10_000,
+        date="2026-01-05",
+        payment_method="credit_card",
+        card_id=card["id"],
+        installments=10,
+    )
+    line = row("05 de ago. 2026", "LOJA X (Parcela 08 de 10)", "R$ 10,00")
+    imported = _upload(client, card["id"], invoice_pdf(line, total="R$ 10,00"))
+    assert [(item["skip_reason"], item["transaction_id"]) for item in imported["lines"]] == [
+        (SkipReason.EXISTING_INSTALLMENT.value, None)
+    ]

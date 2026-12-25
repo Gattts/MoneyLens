@@ -183,7 +183,7 @@ def test_upload_logs_only_counts(client, card, transport, caplog):
         assert secret not in caplog.text
 
 
-@pytest.mark.parametrize("due", ["12/12/9999", "12/03/2150"])
+@pytest.mark.parametrize("due", ["12/12/9999", "12/03/2150", "12/12/1999"])
 def test_due_date_outside_2000_2100_is_refused(client, card, due):
     response = upload(client, card["id"], invoice_pdf(UBER, LOJA, due=due))
     assert response.status_code == 422, response.text

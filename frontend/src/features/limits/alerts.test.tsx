@@ -129,6 +129,25 @@ describe('sino de avisos', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
+  it('com o olho fechado, o aviso do Início e o painel do sino não leem bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      const user = userEvent.setup()
+      const { container } = renderWith(
+        <>
+          <AlertBanner />
+          <AlertBell />
+        </>,
+      )
+      await screen.findByText(/Comida fora chegou a 90%/)
+      expectNoMaskSpoken(container)
+      await user.click(screen.getByRole('button', { name: 'Avisos' }))
+      expectNoMaskSpoken(await screen.findByRole('dialog'))
+    } finally {
+      setValuesHidden(false)
+    }
+  })
+
   it('o aviso do Início some sem alertas não lidos', async () => {
     vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert({ read_at: '2026-10-27T13:00:00Z' })]))
     const { container } = renderWith(<AlertBanner />)
