@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { createElement, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
+
+import { MaskedText } from '@/components/money-display'
 
 import { bellMessage, useBellItems } from './bell-items'
 
@@ -41,6 +43,7 @@ export function useAlertToast(): void {
       return
     }
     const newest = highlighted.find((item) => !before.has(item.key))
-    if (newest) toast(bellMessage(newest))
+    // o texto do aviso passa pelo MaskedText: com o olho fechado, o leitor de tela ouve "valor oculto"
+    if (newest) toast(createElement(MaskedText, { text: bellMessage(newest) }))
   }, [highlighted, ready])
 }
