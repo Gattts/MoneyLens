@@ -355,7 +355,7 @@ describe('AppTotalCheck', () => {
     render(<AppTotalCheck invoice={detail({ ...confirmed, app_total_cents: 123_000 })} />)
     expect(text()).toBe(
       'No app: R$ 1.230,00 · Na fatura: R$ 1.250,00 · Diferença: R$ 20,00. Confira as linhas que ficaram de ' +
-        'fora (estornos e standby também contam aqui) e as compras lançadas à mão nesta fatura.',
+        'fora (créditos sem compra e standby também contam aqui) e as compras lançadas à mão nesta fatura.',
     )
     expect(document.querySelector('.text-income, .text-expense')).toBeNull()
     const difference = document.querySelector('.text-warning')
@@ -366,6 +366,33 @@ describe('AppTotalCheck', () => {
     render(<AppTotalCheck invoice={detail({ ...confirmed, total_cents: -4_000, app_total_cents: 1_000 })} />)
     expect(text()).toContain('No app: R$ 10,00 · Na fatura: crédito de R$ 40,00 · Diferença: R$ 50,00.')
     expect(text()).not.toMatch(/-\s?R\$/)
+  })
+
+  // O Inter imprime só os débitos: a compra que um estorno da mesma fatura anulou fica no impresso, e não no app.
+  const refunded = { ...confirmed, total_cents: 3_390, expected_cents: 1_000 }
+
+  it('no Inter com estorno, o app igual ao esperado confere e diz quanto o estorno anulou', () => {
+    render(<AppTotalCheck invoice={detail({ ...refunded, app_total_cents: 1_000 })} />)
+    expect(text()).toBe(
+      'Conferido: no app, esta fatura soma R$ 10,00, o total impresso menos R$ 23,90 de compras anuladas por estorno.',
+    )
+    expect(document.querySelector('.text-warning')).toBeNull()
+  })
+
+  it('no Inter com estorno, a diferença é contada contra o esperado', () => {
+    render(<AppTotalCheck invoice={detail({ ...refunded, app_total_cents: 500 })} />)
+    expect(text()).toBe(
+      'No app: R$ 5,00 · Na fatura: R$ 33,90, ou R$ 10,00 sem as compras anuladas por estorno · Diferença: R$ 5,00. ' +
+        'Confira as linhas que ficaram de fora (créditos sem compra e standby também contam aqui) e as compras ' +
+        'lançadas à mão nesta fatura.',
+    )
+    const difference = document.querySelector('.text-warning')
+    expect((difference?.textContent ?? '').replace(/\s/g, ' ')).toBe('Diferença: R$ 5,00')
+  })
+
+  it('com o esperado igual ao impresso, os textos são os de sempre', () => {
+    render(<AppTotalCheck invoice={detail({ ...confirmed, expected_cents: 125_000, app_total_cents: 125_000 })} />)
+    expect(text()).toBe('Conferido: no app, esta fatura soma R$ 1.250,00, o mesmo do total impresso.')
   })
 
   it('sem o total do app (não confirmada ou extrato), não mostra nada', () => {

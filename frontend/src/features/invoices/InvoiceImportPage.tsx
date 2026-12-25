@@ -22,26 +22,45 @@ import { StandbySection } from './StandbySection'
 
 /**
  * Depois de confirmar, o total da fatura no app (o de Cartões) ao lado do impresso. A diferença vem de algo que o
- * banco cobrou e não entrou (uma linha de fora) ou de uma compra lançada à mão nesta fatura.
+ * banco cobrou e não entrou (uma linha de fora) ou de uma compra lançada à mão nesta fatura. No Inter, o impresso
+ * soma também a compra que um estorno da mesma fatura anulou: o servidor manda o total esperado, sem ela.
  */
 export function AppTotalCheck({ invoice }: { invoice: InvoiceImportDetail }) {
   const app = invoice.app_total_cents
   if (app === null || app === undefined) return null
-  if (app === invoice.total_cents) {
+  // O servidor de antes não manda o esperado: vale o impresso.
+  const expected = invoice.expected_cents ?? invoice.total_cents
+  const annulled = invoice.total_cents - expected
+  if (app === expected) {
     return (
       <p className="text-sm text-muted-foreground">
-        Conferido: no app, esta fatura soma <Amount cents={app} />, o mesmo do total impresso.
+        {annulled > 0 ? (
+          <>
+            Conferido: no app, esta fatura soma <Amount cents={app} />, o total impresso menos{' '}
+            <Amount cents={annulled} /> de compras anuladas por estorno.
+          </>
+        ) : (
+          <>
+            Conferido: no app, esta fatura soma <Amount cents={app} />, o mesmo do total impresso.
+          </>
+        )}
       </p>
     )
   }
   return (
     <p className="text-sm text-muted-foreground">
-      No app: <Amount cents={app} /> · Na fatura: <MaskedText text={invoiceTotalText(invoice.total_cents)} /> ·{' '}
+      No app: <Amount cents={app} /> · Na fatura: <MaskedText text={invoiceTotalText(invoice.total_cents)} />
+      {annulled > 0 && (
+        <>
+          , ou <Amount cents={expected} /> sem as compras anuladas por estorno
+        </>
+      )}{' '}
+      ·{' '}
       <span className="font-medium text-warning">
-        Diferença: <Amount cents={Math.abs(app - invoice.total_cents)} />
+        Diferença: <Amount cents={Math.abs(app - expected)} />
       </span>
-      . Confira as linhas que ficaram de fora (estornos e standby também contam aqui) e as compras lançadas à mão nesta
-      fatura.
+      . Confira as linhas que ficaram de fora (créditos sem compra e standby também contam aqui) e as compras lançadas à
+      mão nesta fatura.
     </p>
   )
 }
