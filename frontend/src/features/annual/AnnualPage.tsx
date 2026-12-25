@@ -56,11 +56,17 @@ export function AnnualPage() {
   const summary = useYearSummary(year)
   // Ao trocar de ano, a consulta mostra o ano anterior até o novo chegar; a frase e os chips esperam o novo.
   const settled = summary.data && !summary.isPlaceholderData ? summary.data : null
-  // Guardar não é gastar: o Saiu soma necessidades e desejos, e a poupança vai à parte, no Investido.
+  // Guardar não é gastar: as saídas somam necessidades e desejos, e a poupança vai à parte, nos investimentos.
   const spent = settled ? settled.needs.total_cents + settled.wants.total_cents : 0
   const invested = settled?.savings.total_cents ?? 0
-  // Só o ano que já acabou fica no passado: o de agora e os próximos ainda têm fixas e meses por vir.
+  // Só o ano que já acabou fica no passado: o de agora e os próximos ainda têm fixas e meses por vir, e os chips
+  // falam do ano inteiro com substantivos.
   const closed = settled !== null && settled.year < Number(currentMonth().slice(0, 4))
+  const labels = closed
+    ? { income: 'Entrou', spent: 'Saiu', invested: 'Investido' }
+    : { income: 'Entradas', spent: 'Saídas', invested: 'Investimentos' }
+  // Sem nada no ano, nem previsto, não há o que sobrar nem faltar.
+  const empty = settled !== null && settled.income.total_cents === 0 && spent === 0 && invested === 0
 
   return (
     <>
@@ -70,6 +76,8 @@ export function AnnualPage() {
         sentence={
           summary.isError ? undefined : !settled ? (
             <SentenceSkeleton />
+          ) : empty ? (
+            `Nenhum lançamento em ${settled.year}.`
           ) : settled.balance_cents >= 0 ? (
             <>
               Em {settled.year}, {closed ? 'sobraram' : 'devem sobrar'}{' '}
@@ -86,18 +94,18 @@ export function AnnualPage() {
           settled && (
             <>
               <Chip>
-                Entrou{' '}
+                {labels.income}{' '}
                 <Amount
                   cents={settled.income.total_cents}
                   tone={settled.income.total_cents > 0 ? 'income' : undefined}
                 />
               </Chip>
               <Chip>
-                Saiu <Amount cents={spent} tone={spent > 0 ? 'expense' : undefined} />
+                {labels.spent} <Amount cents={spent} tone={spent > 0 ? 'expense' : undefined} />
               </Chip>
               {invested > 0 && (
                 <Chip>
-                  Investido <Amount cents={invested} tone="savings" />
+                  {labels.invested} <Amount cents={invested} tone="savings" />
                 </Chip>
               )}
             </>

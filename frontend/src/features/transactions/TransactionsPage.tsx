@@ -12,7 +12,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useMonthParam } from '@/hooks/usePeriodParams'
 import { api } from '@/lib/api'
-import { formatDate, formatMonthLabel, formatMonthName } from '@/lib/dates'
+import { currentMonth, formatDate, formatMonthLabel, formatMonthName } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
 import { useCards, useCategories, useGoals, useMonthSummary, useRefreshData, useTransactions } from '@/lib/queries'
 import type { Transaction } from '@/lib/types'
@@ -48,6 +48,11 @@ export function TransactionsPage() {
   // Poupança não é saída: fica no chip "Investido".
   const monthList = useTransactions({ month })
   const totals = monthList.data && !monthList.isPlaceholderData ? transactionTotals(monthList.data) : null
+  // Num mês que ainda vem, o que está lançado (parcelas, fixas) é o que deve sair, e os chips falam do mês inteiro.
+  const future = month > currentMonth()
+  const labels = future
+    ? { income: 'Entradas', expense: 'Saídas', savings: 'Investimentos' }
+    : { income: 'Entrou', expense: 'Saiu', savings: 'Investido' }
   // Trocando de mês, o resumo anterior fica na tela até o novo chegar: o chip das fixas espera por ele, como a frase.
   const summary = useMonthSummary(month)
   const pendingFixas = summary.isPlaceholderData ? 0 : (summary.data?.pending.length ?? 0)
@@ -100,7 +105,8 @@ export function TransactionsPage() {
             `Nenhuma saída em ${formatMonthName(month)}.`
           ) : (
             <>
-              Saíram <Amount cents={totals.expenseCents} tone="expense" /> em {formatMonthName(month)}.
+              {future ? 'Devem sair' : 'Saíram'} <Amount cents={totals.expenseCents} tone="expense" /> em{' '}
+              {formatMonthName(month)}.
             </>
           )
         }
@@ -108,14 +114,16 @@ export function TransactionsPage() {
           totals && (
             <>
               <Chip>
-                Entrou <Amount cents={totals.incomeCents} tone={totals.incomeCents > 0 ? 'income' : undefined} />
+                {labels.income}{' '}
+                <Amount cents={totals.incomeCents} tone={totals.incomeCents > 0 ? 'income' : undefined} />
               </Chip>
               <Chip>
-                Saiu <Amount cents={totals.expenseCents} tone={totals.expenseCents > 0 ? 'expense' : undefined} />
+                {labels.expense}{' '}
+                <Amount cents={totals.expenseCents} tone={totals.expenseCents > 0 ? 'expense' : undefined} />
               </Chip>
               {totals.savingsCents > 0 && (
                 <Chip>
-                  Investido <Amount cents={totals.savingsCents} tone="savings" />
+                  {labels.savings} <Amount cents={totals.savingsCents} tone="savings" />
                 </Chip>
               )}
               {pendingFixas > 0 && <Chip>Fixas a confirmar {pendingFixas}</Chip>}

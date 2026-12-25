@@ -174,6 +174,26 @@ describe('TransactionsPage, título em frase', () => {
     expect(invested.textContent).not.toMatch(/[↑↓]/)
   })
 
+  it('num mês futuro, a frase diz "Devem sair" e os chips usam substantivos', async () => {
+    const parcel = { ...row(5, 'expense', 30000, 'Parcela da TV'), date: '2027-03-10', payment_month: '2027-03' }
+    const reserve = { ...row(6, 'expense', 20000, 'Reserva'), date: '2027-03-05', payment_month: '2027-03' }
+    vi.mocked(api.transactions.list).mockResolvedValue([parcel, { ...reserve, bucket: 'savings' as const }])
+    renderPage('/lancamentos?mes=2027-03')
+    expect(await screen.findByText(/^Devem sair/)).toHaveTextContent('Devem sair saída, ↓ R$ 300,00 em março de 2027.')
+    expect(screen.getByText('Entradas').closest('[data-slot="chip"]')).toHaveTextContent('Entradas R$ 0,00')
+    expect(screen.getByText('Saídas').closest('[data-slot="chip"]')).toHaveTextContent('Saídas saída, ↓ R$ 300,00')
+    expect(screen.getByText('Investimentos').closest('[data-slot="chip"]')).toHaveTextContent('Investimentos R$ 200,00')
+    expect(screen.queryByText(/^Saíram/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Entrou')).not.toBeInTheDocument()
+  })
+
+  it('num mês que já passou, continua "Saíram" e os chips Entrou e Saiu', async () => {
+    renderPage('/lancamentos?mes=2026-11')
+    expect(await screen.findByText(/^Saíram/)).toHaveTextContent('Saíram saída, ↓ R$ 86,50 em novembro.')
+    expect(screen.getByText('Entrou')).toBeInTheDocument()
+    expect(screen.getByText('Saiu')).toBeInTheDocument()
+  })
+
   it('mês sem saídas diz "Nenhuma saída em dezembro."', async () => {
     vi.mocked(api.transactions.list).mockResolvedValue([row(3, 'income', 720000, 'Salário')])
     renderPage()

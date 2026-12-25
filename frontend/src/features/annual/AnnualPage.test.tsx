@@ -79,17 +79,17 @@ describe('AnnualPage', () => {
     expect(document.body.textContent).not.toMatch(/-\s?R\$/)
   })
 
-  it('o ano corrente no vermelho: "Em 2026, devem faltar ↓ …", e os chips mostram o que entrou e o que saiu; sem poupança, sem "Investido"', async () => {
+  it('o ano corrente no vermelho: "Em 2026, devem faltar ↓ …", e os chips dizem Entradas e Saídas; sem poupança, sem "Investimentos"', async () => {
     vi.mocked(api.summary.year).mockResolvedValue(summary())
     renderPage()
     expect(screen.getByRole('heading', { level: 1, name: 'Balanço anual' })).toBeInTheDocument()
     const sentence = await screen.findByText(/^Em 2026, devem faltar/)
     expect(sentence).toHaveTextContent('Em 2026, devem faltar saída, ↓ R$ 150,00.')
     expect(sentence.querySelector('.text-expense')).not.toBeNull()
-    expect(chipTexts()).toEqual(['Entrou entrada, ↑ R$ 10.000,00', 'Saiu saída, ↓ R$ 10.150,00'])
+    expect(chipTexts()).toEqual(['Entradas entrada, ↑ R$ 10.000,00', 'Saídas saída, ↓ R$ 10.150,00'])
   })
 
-  it('o ano corrente com sobra: "Em 2026, devem sobrar ↑ …"; o Saiu soma necessidades e desejos, e a poupança vai no "Investido"', async () => {
+  it('o ano corrente com sobra: "Em 2026, devem sobrar ↑ …"; o Saídas soma necessidades e desejos, e a poupança vai no "Investimentos"', async () => {
     vi.mocked(api.summary.year).mockResolvedValue({
       ...summary(),
       income: flow(1_200_000),
@@ -100,8 +100,14 @@ describe('AnnualPage', () => {
     const sentence = await screen.findByText(/^Em 2026, devem sobrar/)
     expect(sentence).toHaveTextContent('Em 2026, devem sobrar entrada, ↑ R$ 1.230,00.')
     expect(sentence.querySelector('.text-income')).not.toBeNull()
-    expect(chipTexts()).toEqual(['Entrou entrada, ↑ R$ 12.000,00', 'Saiu saída, ↓ R$ 10.150,00', 'Investido R$ 620,00'])
-    expect(screen.getByText('Investido').closest('[data-slot="chip"]')!.querySelector('.text-savings')).not.toBeNull()
+    expect(chipTexts()).toEqual([
+      'Entradas entrada, ↑ R$ 12.000,00',
+      'Saídas saída, ↓ R$ 10.150,00',
+      'Investimentos R$ 620,00',
+    ])
+    expect(
+      screen.getByText('Investimentos').closest('[data-slot="chip"]')!.querySelector('.text-savings'),
+    ).not.toBeNull()
   })
 
   it('trocando de ano, a frase espera o ano novo em vez de mostrar os números do anterior', async () => {
@@ -135,6 +141,41 @@ describe('AnnualPage', () => {
     expect(sentence).toHaveTextContent('Em 2027, devem faltar saída, ↓ R$ 20.955,90.')
     expect(sentence.querySelector('.text-expense')).not.toBeNull()
     expect(sentence.textContent).not.toMatch(/-\s?R\$/)
+  })
+
+  it('num ano futuro, os chips também dizem Entradas, Saídas e Investimentos', async () => {
+    vi.mocked(api.summary.year).mockResolvedValue({ ...summary(), year: 2027, savings: flow(62_000) })
+    renderPage('/anual?ano=2027')
+    await screen.findByText(/^Em 2027,/)
+    expect(chipTexts()).toEqual([
+      'Entradas entrada, ↑ R$ 10.000,00',
+      'Saídas saída, ↓ R$ 10.150,00',
+      'Investimentos R$ 620,00',
+    ])
+  })
+
+  it('num ano que acabou, os chips ficam Entrou, Saiu e Investido', async () => {
+    vi.mocked(api.summary.year).mockResolvedValue({ ...summary(), year: 2025, savings: flow(62_000) })
+    renderPage('/anual?ano=2025')
+    await screen.findByText(/^Em 2025,/)
+    expect(chipTexts()).toEqual(['Entrou entrada, ↑ R$ 10.000,00', 'Saiu saída, ↓ R$ 10.150,00', 'Investido R$ 620,00'])
+  })
+
+  it('um ano sem nenhum lançamento diz "Nenhum lançamento em 2025."', async () => {
+    const empty = flow(0)
+    vi.mocked(api.summary.year).mockResolvedValue({
+      ...summary(),
+      year: 2025,
+      income: empty,
+      needs: empty,
+      wants: empty,
+      savings: empty,
+      balance_cents: 0,
+      months: [],
+    })
+    renderPage('/anual?ano=2025')
+    expect(await screen.findByText('Nenhum lançamento em 2025.')).toBeInTheDocument()
+    expect(screen.queryByText(/sobraram|faltaram/)).not.toBeInTheDocument()
   })
 
   it('a explicação do * fica junto da tabela Mês a mês', async () => {
