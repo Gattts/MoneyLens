@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 import financeiro
 from financeiro.cli import run_migrations
 from financeiro.config import Settings
-from financeiro.domain.enums import NoticeKind
+from financeiro.domain.enums import NoticeKind, Palette, ThemeMode
 from financeiro.models import Base
 
 USER_ROW = (
@@ -516,3 +516,63 @@ def test_0013_goes_down_and_up_again(tmp_path):
     command.upgrade(config, "head")
     assert {"invoice_month", "invoice_import_id"} <= columns("transactions")
     assert "duplicate_of_id" in columns("invoice_lines")
+
+
+def test_existing_users_get_the_default_appearance(tmp_path):
+    settings = _settings(tmp_path)
+    config = _config(settings)
+    command.upgrade(config, "0013")
+    engine = create_engine(settings.resolved_database_url)
+    with engine.begin() as connection:
+        connection.execute(text(USER_ROW))
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT palette, theme_mode FROM users")).one()
+        assert tuple(row) == ("cobre", "auto")
+
+
+def test_every_appearance_is_accepted_after_the_migrations(tmp_path):
+    """As CHECKs de palette e theme_mode vêm da 0014: um valor esquecido nela só falharia em produção."""
+    settings = _settings(tmp_path)
+    run_migrations(settings)
+    engine = create_engine(settings.resolved_database_url)
+    with engine.begin() as connection:
+        connection.execute(text(USER_ROW))
+    for palette in Palette:
+        for mode in ThemeMode:
+            with engine.begin() as connection:
+                connection.execute(
+                    text("UPDATE users SET palette = :palette, theme_mode = :mode"),
+                    {"palette": palette.value, "mode": mode.value},
+                )
+                row = connection.execute(text("SELECT palette, theme_mode FROM users")).one()
+                assert tuple(row) == (palette.value, mode.value)
+
+
+BAD_APPEARANCE = ["UPDATE users SET palette = 'rosa'", "UPDATE users SET theme_mode = 'noite'"]
+
+
+@pytest.mark.parametrize("update", BAD_APPEARANCE)
+def test_unknown_appearance_values_are_refused_by_the_database(tmp_path, update):
+    settings = _settings(tmp_path)
+    run_migrations(settings)
+    engine = create_engine(settings.resolved_database_url)
+    with engine.begin() as connection:
+        connection.execute(text(USER_ROW))
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(text(update))
+
+
+def test_0014_goes_down_and_up_again(tmp_path):
+    settings = _settings(tmp_path)
+    config = _config(settings)
+    run_migrations(settings)
+    command.downgrade(config, "0013")
+    engine = create_engine(settings.resolved_database_url)
+
+    def columns() -> set[str]:
+        return {column["name"] for column in inspect(engine).get_columns("users")}
+
+    assert not {"palette", "theme_mode"} & columns()
+    command.upgrade(config, "head")
+    assert {"palette", "theme_mode"} <= columns()

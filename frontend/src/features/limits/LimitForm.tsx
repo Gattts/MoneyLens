@@ -10,7 +10,7 @@ import { FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { fieldA11y, showServerErrors } from '@/lib/forms'
-import { centsToInput, formatCents, parseMoneyToCents } from '@/lib/money'
+import { centsToInput, formatCentsVisible, parseMoneyToCents } from '@/lib/money'
 import { useLimitSuggestion } from '@/lib/queries'
 import type { Category, LimitInput, SpendingLimit } from '@/lib/types'
 import { moneyField } from '@/lib/validation'
@@ -148,7 +148,7 @@ export function LimitForm({ initial, categories, onSubmit, onCancel }: LimitForm
             {data.income_cents === 0
               ? NO_INCOME
               : typedPercent !== null &&
-                `${typedPercent}% da renda prevista = ${formatCents(percentOf(data.income_cents, typedPercent))} neste mês`}
+                `${typedPercent}% da renda prevista = ${formatCentsVisible(percentOf(data.income_cents, typedPercent))} neste mês`}
           </p>
         )}
         {data &&

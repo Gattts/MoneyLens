@@ -296,7 +296,7 @@ describe('InvoiceDatesForm', () => {
     expect(
       await screen.findByText(
         'A fatura de janeiro de 2027 fecha agora (03/01). As compras de 03/01 em diante vão para a de fevereiro ' +
-          'de 2027. Se o dia estiver errado, dá para corrigir até o vencimento, em Conferir datas, no Painel do mês ' +
+          'de 2027. Se o dia estiver errado, dá para corrigir até o vencimento, em Conferir datas, no Início do mês ' +
           'em que ela vence.',
       ),
     ).toBeInTheDocument()

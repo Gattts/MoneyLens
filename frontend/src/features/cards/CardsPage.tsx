@@ -1,7 +1,6 @@
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
-  InfoIcon,
   KeyRoundIcon,
   PencilIcon,
   PlusIcon,
@@ -11,8 +10,8 @@ import {
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-import { ProgressBar } from '@/components/money-display'
-import { PageHeader } from '@/components/page'
+import { Amount, ProgressBar } from '@/components/money-display'
+import { Chip, InfoNote, PageHeader, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormDialog } from '@/components/FormDialog'
@@ -24,13 +23,18 @@ import { useEditor, useQuickAction, useRemove } from '@/hooks/useCrud'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { api } from '@/lib/api'
 import { formatDate } from '@/lib/dates'
-import { formatCents } from '@/lib/money'
+import { directionOf, formatCents } from '@/lib/money'
 import { useCards, useRefreshData } from '@/lib/queries'
 import type { Card as CreditCard, CardInput } from '@/lib/types'
 
 import { CardForm } from './CardForm'
+import { cardsInvoiceTotal } from './cards-summary'
 import { invoiceStatusText } from './invoice-status'
 import { InvoiceDialog } from './InvoiceDialog'
+import { limitDetail } from './limit-text'
+
+/** A fatura é saída: com compras, ↓ vermelho; com mais crédito que compras, ↑ verde; zerada, neutra. */
+const invoiceTone = (cents: number) => directionOf(-cents)
 
 function toInput(card: CreditCard): CardInput {
   return {
@@ -66,6 +70,9 @@ export function CardsPage() {
     (card) => (card.archived ? `“${card.name}” voltou para a lista.` : `“${card.name}” arquivado.`),
   )
   const [invoiceCard, setInvoiceCard] = useState<CreditCard | null>(null)
+  // A frase e os chips contam os cartões da lista sem os arquivados, que a pessoa escondeu de propósito.
+  const active = cards.data?.filter((card) => !card.archived) ?? []
+  const invoices = cardsInvoiceTotal(active)
 
   async function save(body: CardInput) {
     if (editor.item) await api.cards.update(editor.item.id, body)
@@ -80,17 +87,36 @@ export function CardsPage() {
       <PageHeader
         title="Cartões"
         description="Faturas calculadas pelo dia de fechamento de cada cartão."
+        sentence={
+          cards.isPending ? (
+            <SentenceSkeleton />
+          ) : (
+            active.length > 0 && (
+              <>
+                As faturas atuais somam <Amount cents={invoices} tone={invoiceTone(invoices)} />.
+              </>
+            )
+          )
+        }
+        chips={
+          active.length > 0 &&
+          active.map((card) => (
+            <Chip key={card.id}>
+              {card.name}{' '}
+              <Amount cents={card.current_invoice.total_cents} tone={invoiceTone(card.current_invoice.total_cents)} />
+            </Chip>
+          ))
+        }
         actions={
           <Button onClick={editor.create}>
             <PlusIcon /> Novo cartão
           </Button>
         }
       />
-      <p className="flex items-start gap-2 rounded-lg border bg-background p-3 text-sm text-muted-foreground">
-        <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <InfoNote>
         Não lance o pagamento da fatura como despesa: cada compra no cartão já conta como gasto no mês em que a fatura
         vence.
-      </p>
+      </InfoNote>
       {cards.isError ? (
         <QueryError error={cards.error} onRetry={() => void cards.refetch()} />
       ) : cards.isPending ? (
@@ -121,7 +147,7 @@ export function CardsPage() {
                   value={card.used_cents}
                   max={card.limit_cents}
                   tone="neutral"
-                  detail={`${formatCents(card.used_cents)} de ${formatCents(card.limit_cents)} · disponível ${formatCents(card.available_cents)}`}
+                  detail={limitDetail(card)}
                 />
                 <div className="rounded-lg bg-muted/60 p-3 text-sm">
                   <div className="flex items-center justify-between gap-2">

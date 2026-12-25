@@ -41,9 +41,9 @@ test('tour pelo MoneyLens com dados inventados', async ({ page }) => {
     await page.waitForTimeout(ms)
   }
 
-  await expect(page.getByText('Gasto até agora')).toBeVisible()
+  await expect(page.getByText(/Já comprometido/)).toBeVisible() // o resumo da previsão, com os 4 meses semeados
   await stop(
-    'Painel: receitas, gastos, orçamento 50/30/20 e a previsão do mês.',
+    'Início: receitas, gastos, orçamento 50/30/20 e a previsão do mês.',
     'Dashboard: income, spending, the 50/30/20 budget and the monthly forecast.',
     6000,
   )
@@ -119,7 +119,7 @@ test('tour pelo MoneyLens com dados inventados', async ({ page }) => {
   )
 
   await navigate(page, 'Tetos')
-  const bell = page.locator('aside').getByRole('button', { name: 'Avisos' })
+  const bell = page.getByRole('banner').getByRole('button', { name: 'Avisos' })
   await expect(bell).toContainText(/\d/)
   await stop(
     'Tetos de gasto por valor ou por % da renda, com alertas antes de estourar.',

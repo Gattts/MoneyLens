@@ -2,10 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api, ApiError } from '@/lib/api'
 import { todayIso } from '@/lib/dates'
+import { setValuesHidden } from '@/lib/hidden-values'
 import type { Leftover } from '@/lib/types'
 
 import { BalanceDialog } from './BalanceDialog'
@@ -121,10 +122,27 @@ describe('BalanceDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Atualizar saldo' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Data do saldo'), { target: { value: '2026-11-30' } })
     expect(plain(screen.getByText(/^Contam como já dentro deste saldo/).textContent)).toBe(
-      'Contam como já dentro deste saldo: Salário 25/11 +R$ 2.000,00.',
+      'Contam como já dentro deste saldo: Salário 25/11 entrada, ↑ R$ 2.000,00.',
     )
     expect(
       screen.getByText('Se alguma ainda não aconteceu, informe o saldo de novo depois que ela acontecer.'),
     ).toBeInTheDocument()
+  })
+
+  describe('com os valores escondidos', () => {
+    afterEach(() => setValuesHidden(false))
+
+    it('a janela do saldo mostra as fixas com o valor real', () => {
+      setValuesHidden(true)
+      const value = leftover({
+        balance: { amount_cents: 1_000, as_of: '2026-11-01', stale: false },
+        pending_until_today: [{ rule_id: 2, description: 'Salário', date: '2026-11-25', amount_cents: 200_000 }],
+      })
+      renderDialog(value)
+      fireEvent.change(screen.getByLabelText('Data do saldo'), { target: { value: '2026-11-30' } })
+      expect(plain(screen.getByText(/^Contam como já dentro deste saldo/).textContent)).toBe(
+        'Contam como já dentro deste saldo: Salário 25/11 entrada, ↑ R$ 2.000,00.',
+      )
+    })
   })
 })

@@ -1,0 +1,125 @@
+import { expect, test } from '@playwright/test'
+
+import { createTransaction, focusCoveredByBars, login, navigate, unique } from './helpers'
+
+test('o olho esconde os valores e lembra ao recarregar', async ({ page }) => {
+  await login(page)
+  await navigate(page, 'Lançamentos')
+  const description = unique('Olho')
+  await createTransaction(page, description, '987,65', '🍽️ Comida fora')
+  const row = page.getByRole('row').filter({ hasText: description })
+  await expect(row.getByText('R$ 987,65')).toBeVisible()
+
+  const top = page.getByRole('banner')
+  await top.getByRole('button', { name: 'Ocultar valores' }).click()
+  await expect(row.getByText('R$ 987,65')).toHaveCount(0)
+  await expect(row.getByText('R$ •••••')).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('row').filter({ hasText: description }).getByText('R$ •••••')).toBeVisible()
+  await expect(page.getByText('R$ 987,65')).toHaveCount(0)
+
+  await top.getByRole('button', { name: 'Mostrar valores' }).click()
+  await expect(page.getByRole('row').filter({ hasText: description }).getByText('R$ 987,65')).toBeVisible()
+})
+
+test('o fim de uma página longa fica acima da barra', async ({ page }) => {
+  await login(page)
+  await navigate(page, 'Categorias')
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const last = await page.locator('main').getByRole('button').last().boundingBox()
+  const dock = await page.getByRole('navigation', { name: 'Principal' }).boundingBox()
+  expect(last!.y + last!.height).toBeLessThanOrEqual(dock!.y)
+})
+
+test('numa janela baixa, o foco do teclado nunca fica atrás das barras', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 })
+  await login(page)
+  await navigate(page, 'Importar')
+  expect(await focusCoveredByBars(page)).toEqual([])
+})
+
+test('o Mais abre acima da barra, leva o mês para Tetos e fecha com Esc', async ({ page }) => {
+  await login(page)
+  await page.goto('/lancamentos?mes=2026-10')
+  await page.getByRole('navigation', { name: 'Principal' }).getByRole('button', { name: 'Mais' }).click()
+  const more = page.getByRole('dialog', { name: 'Tudo no MoneyLens' })
+  await expect(more.getByRole('link', { name: 'Tetos' })).toHaveAttribute('href', '/tetos?mes=2026-10')
+  await expect(more.getByRole('link', { name: 'Metas' })).toBeHidden() // no computador, Metas está na barra
+  await page.keyboard.press('Escape')
+  await expect(more).toBeHidden()
+})
+
+test('a lente leva cada atalho ao lugar certo', async ({ page }) => {
+  await login(page)
+  const lens = page.getByRole('button', { name: 'Criar' })
+  const path = () => new URL(page.url()).pathname
+
+  await lens.click()
+  await expect(page.getByRole('menuitem')).toHaveCount(4)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menuitem')).toHaveCount(0)
+  await expect(lens).toBeFocused()
+
+  await lens.click()
+  await page.getByRole('menuitem', { name: 'Meta' }).click()
+  await expect.poll(path).toBe('/metas')
+  await expect(page.getByRole('dialog', { name: 'Nova meta' })).toBeVisible()
+  expect(page.url()).not.toContain('nova')
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Metas' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await lens.click()
+  await page.getByRole('menuitem', { name: 'Lançamento' }).click()
+  await expect(page.getByRole('dialog', { name: 'Novo lançamento' })).toBeVisible()
+  expect(path()).toBe('/metas')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await lens.click()
+  await page.getByRole('menuitem', { name: 'Fixa' }).click()
+  await expect.poll(path).toBe('/fixas')
+  await expect(page.getByRole('dialog', { name: 'Nova fixa' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await lens.click()
+  await page.getByRole('menuitem', { name: 'Fatura' }).click()
+  await expect.poll(path).toBe('/faturas')
+})
+
+// Review Focus 2: "sem clique" de verdade, não só fora da árvore de acessibilidade.
+test('com a janela aberta, a barra flutuante e a lente ficam atrás do véu: o clique não chega nelas', async ({
+  page,
+}) => {
+  await login(page)
+  await page.getByRole('button', { name: 'Novo lançamento' }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Novo lançamento' })).toBeVisible()
+  for (const selector of ['button[aria-label="Criar"]', 'nav[aria-label="Principal"] a']) {
+    const box = (await page.locator(selector).first().boundingBox())!
+    const reached = await page.evaluate(
+      ({ x, y, target }) => Boolean(document.elementFromPoint(x, y)?.closest(target)),
+      { x: box.x + box.width / 2, y: box.y + box.height / 2, target: selector },
+    )
+    expect(reached, selector).toBe(false)
+  }
+})
+
+test('o aviso rápido não cobre a pílula do mês: logo depois de salvar, o Próximo mês responde', async ({ page }) => {
+  await login(page)
+  await navigate(page, 'Lançamentos')
+  await createTransaction(page, unique('Aviso'), '12,34', '🍽️ Comida fora') // espera o "Lançamento salvo."
+  const before = new URL(page.url()).searchParams.get('mes')
+  // Com o aviso por cima, o clique não chega no botão (e o aviso não some com o mouse em cima dele).
+  await page.getByRole('button', { name: 'Próximo mês' }).click({ timeout: 3000 })
+  await expect.poll(() => new URL(page.url()).searchParams.get('mes')).not.toBe(before)
+})
+
+test('com a janela aberta, a lente fica fora do alcance', async ({ page }) => {
+  await login(page)
+  await page.getByRole('button', { name: 'Novo lançamento' }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Novo lançamento' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Criar' })).toHaveCount(0)
+})

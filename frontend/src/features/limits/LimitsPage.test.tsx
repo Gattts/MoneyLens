@@ -2,8 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { MonthPill } from '@/components/layout/MonthPill'
 import { api } from '@/lib/api'
 import { addMonths, currentMonth } from '@/lib/dates'
 
@@ -37,6 +38,8 @@ function renderPage() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
+        {/* A pílula do mês mora na barra do topo; aqui ela troca o ?mes= como no app. */}
+        <MonthPill />
         <LimitsPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -181,5 +184,77 @@ describe('LimitsPage, mês de pagamento', () => {
   it('explica que a compra no cartão conta no mês da fatura', async () => {
     renderPage()
     expect(await screen.findByText(/compras no cartão contam no mês em que a fatura vence/)).toBeInTheDocument()
+  })
+})
+
+const chipTexts = () =>
+  Array.from(document.querySelectorAll('[data-slot="chip"]'), (chip) => (chip.textContent ?? '').replace(/\s/g, ' '))
+
+describe('LimitsPage, frase do título', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-22T12:00:00'))
+    vi.mocked(api.categories.list).mockReset().mockResolvedValue(CATEGORIES)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('sem teto passado: "Ainda dá para gastar ↑ … nos tetos.", com o mês no rótulo e os chips dentro e perto', async () => {
+    vi.mocked(api.limits.list)
+      .mockReset()
+      .mockResolvedValue([
+        limit({ id: 1, amount_cents: 30_000, spent_cents: 10_000, percent: 33 }),
+        limit({ id: 2, category_id: 2, name: 'Mercado', amount_cents: 20_000, spent_cents: 19_000, percent: 95 }),
+        limit({
+          id: 3,
+          category_id: 3,
+          name: 'Antiga',
+          active: false,
+          amount_cents: 50_000,
+          spent_cents: 0,
+          percent: 0,
+        }),
+      ])
+    renderPage()
+    const sentence = await screen.findByText(/^Ainda dá para gastar/)
+    expect(sentence).toHaveTextContent('Ainda dá para gastar entrada, ↑ R$ 210,00 nos tetos.')
+    expect(sentence.querySelector('.text-income')).not.toBeNull()
+    expect(screen.getByRole('heading', { level: 1, name: 'Tetos' }).parentElement).toHaveTextContent('Tetos · dezembro')
+    expect(chipTexts()).toEqual(['1 dentro', '1 perto'])
+    expect(screen.getByText('1 perto')).toHaveClass('text-warning')
+    expect(screen.queryByText('Quanto você quer gastar no máximo em cada categoria, por mês.')).not.toBeInTheDocument()
+  })
+
+  it('com teto passado: "2 tetos passaram do limite.", com o número em vermelho, e o chip "2 passaram"', async () => {
+    vi.mocked(api.limits.list)
+      .mockReset()
+      .mockResolvedValue([
+        limit({ id: 1, amount_cents: 30_000, spent_cents: 33_000, percent: 110 }),
+        limit({ id: 2, category_id: 2, name: 'Mercado', amount_cents: 20_000, spent_cents: 20_000, percent: 100 }),
+        limit({ id: 5, category_id: 5, name: 'Delivery', amount_cents: 10_000, spent_cents: 1_000, percent: 10 }),
+      ])
+    renderPage()
+    const sentence = await screen.findByText(/tetos passaram do limite\.$/)
+    expect(sentence).toHaveTextContent('2 tetos passaram do limite.')
+    expect(within(sentence).getByText('2')).toHaveClass('text-expense')
+    expect(chipTexts()).toEqual(['1 dentro', '2 passaram'])
+    expect(screen.getByText('2 passaram')).toHaveClass('text-expense')
+  })
+
+  it('um teto só, passado: "1 teto passou do limite." e o chip "1 passou"', async () => {
+    vi.mocked(api.limits.list)
+      .mockReset()
+      .mockResolvedValue([limit({ amount_cents: 30_000, spent_cents: 33_600, percent: 112 })])
+    renderPage()
+    expect(await screen.findByText(/teto passou do limite\.$/)).toHaveTextContent('1 teto passou do limite.')
+    expect(chipTexts()).toEqual(['1 passou'])
+  })
+
+  it('sem teto ativo, o título fica simples, com a descrição', async () => {
+    vi.mocked(api.limits.list)
+      .mockReset()
+      .mockResolvedValue([limit({ id: 3, category_id: 3, name: 'Antiga', active: false, percent: 0 })])
+    renderPage()
+    expect(await screen.findByText('Quanto você quer gastar no máximo em cada categoria, por mês.')).toBeInTheDocument()
+    expect(chipTexts()).toEqual([])
   })
 })

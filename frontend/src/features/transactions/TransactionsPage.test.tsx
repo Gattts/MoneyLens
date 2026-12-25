@@ -1,0 +1,181 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, useNavigate } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { api } from '@/lib/api'
+import type { MonthSummary, Transaction } from '@/lib/types'
+
+import { TransactionsPage } from './TransactionsPage'
+
+vi.mock('@/lib/api', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/api')>()
+  return {
+    ...original,
+    api: {
+      ...original.api,
+      transactions: { ...original.api.transactions, list: vi.fn() },
+      summary: { ...original.api.summary, month: vi.fn() },
+      categories: { ...original.api.categories, list: vi.fn() },
+      cards: { ...original.api.cards, list: vi.fn() },
+      goals: { ...original.api.goals, list: vi.fn() },
+    },
+  }
+})
+
+function row(id: number, kind: Transaction['kind'], amount_cents: number, description: string): Transaction {
+  return {
+    id,
+    description,
+    kind,
+    amount_cents,
+    date: '2026-12-10',
+    category_id: 1,
+    bucket: kind === 'expense' ? 'needs' : null,
+    payment_method: 'pix',
+    card_id: null,
+    goal_id: null,
+    notes: '',
+    installment_group: null,
+    installment_number: null,
+    installment_total: null,
+    recurring_rule_id: null,
+    recurrence_month: null,
+    payment_month: '2026-12',
+    invoice_month: null,
+  }
+}
+
+const MONTH = [
+  row(1, 'expense', 5450, 'Padaria'),
+  row(2, 'expense', 3200, 'Farmácia'),
+  row(3, 'income', 720000, 'Salário'),
+]
+
+function summary(pending: number): MonthSummary {
+  const flow = { realized_cents: 0, pending_cents: 0, total_cents: 0 }
+  return {
+    month: '2026-12',
+    income: flow,
+    needs: flow,
+    wants: flow,
+    savings: flow,
+    balance_cents: 0,
+    realized_balance_cents: 0,
+    budget: [],
+    thermometer: { status: 'no_data', spending_pct: null, limit_pct: 80 },
+    by_category: [],
+    pending: Array.from({ length: pending }, () => ({})) as MonthSummary['pending'],
+    deferred: [],
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-22T12:00:00'))
+  vi.mocked(api.transactions.list)
+    .mockReset()
+    .mockImplementation(async (filters) => (filters.q ? MONTH.filter((item) => item.description === 'Padaria') : MONTH))
+  vi.mocked(api.summary.month).mockReset().mockResolvedValue(summary(2))
+  vi.mocked(api.categories.list).mockResolvedValue([])
+  vi.mocked(api.cards.list).mockResolvedValue([])
+  vi.mocked(api.goals.list).mockResolvedValue([])
+})
+afterEach(() => vi.useRealTimers())
+
+function renderPage(path = '/lancamentos?mes=2026-12') {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[path]}>
+        <TransactionsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+function GoToJanuary() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => void navigate('/lancamentos?mes=2027-01')}>
+      Ir para janeiro
+    </button>
+  )
+}
+
+describe('TransactionsPage, título em frase', () => {
+  it('a frase soma as saídas do mês, e os chips mostram o que entrou, o que saiu e as fixas a confirmar', async () => {
+    renderPage()
+    expect(screen.getByRole('heading', { level: 1, name: 'Lançamentos' })).toBeInTheDocument()
+    expect(await screen.findByText(/^Saíram/)).toHaveTextContent('Saíram saída, ↓ R$ 86,50 em dezembro.')
+    expect(screen.getByText('Entrou').closest('[data-slot="chip"]')).toHaveTextContent('Entrou entrada, ↑ R$ 7.200,00')
+    expect(screen.getByText('Saiu').closest('[data-slot="chip"]')).toHaveTextContent('Saiu saída, ↓ R$ 86,50')
+    expect(await screen.findByText(/^Fixas a confirmar/)).toHaveTextContent('Fixas a confirmar 2')
+    expect(screen.queryByText('Investido')).not.toBeInTheDocument()
+  })
+
+  it('a busca filtra a lista, mas não muda a frase', async () => {
+    renderPage()
+    await screen.findByText(/^Saíram/)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Buscar pela descrição' }), 'Pada')
+    await vi.waitFor(() => expect(api.transactions.list).toHaveBeenCalledWith(expect.objectContaining({ q: 'Pada' })))
+    await vi.waitFor(() => expect(screen.queryByText('Farmácia')).not.toBeInTheDocument())
+    expect(screen.getByText(/^Saíram/)).toHaveTextContent('Saíram saída, ↓ R$ 86,50 em dezembro.')
+  })
+
+  it('sem fixas a confirmar, o chip não aparece', async () => {
+    vi.mocked(api.summary.month).mockResolvedValue(summary(0))
+    renderPage()
+    await screen.findByText(/^Saíram/)
+    await vi.waitFor(() => expect(api.summary.month).toHaveBeenCalled())
+    expect(screen.queryByText(/^Fixas a confirmar/)).not.toBeInTheDocument()
+  })
+
+  it('ao trocar de mês, o chip das fixas espera o resumo do mês novo: não mostra a contagem do anterior', async () => {
+    vi.mocked(api.summary.month).mockImplementation((month) =>
+      month === '2027-01' ? new Promise(() => {}) : Promise.resolve(summary(3)),
+    )
+    vi.mocked(api.transactions.list).mockImplementation(async (filters) =>
+      filters.month === '2027-01' ? [row(3, 'income', 720000, 'Salário')] : MONTH,
+    )
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/lancamentos?mes=2026-12']}>
+          <GoToJanuary />
+          <TransactionsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText(/^Fixas a confirmar/)).toHaveTextContent('Fixas a confirmar 3')
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para janeiro' }))
+    expect(await screen.findByText('Nenhuma saída em janeiro de 2027.')).toBeInTheDocument()
+    expect(screen.queryByText(/^Fixas a confirmar/)).not.toBeInTheDocument()
+  })
+
+  it('se a lista do mês falha, o título fica simples, sem o esqueleto da frase pulsando ao lado do erro', async () => {
+    vi.mocked(api.transactions.list).mockRejectedValue(new Error('Sem conexão com o servidor.'))
+    renderPage()
+    expect(await screen.findByText('Sem conexão com o servidor.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Lançamentos' })).toBeInTheDocument()
+    expect(document.querySelector('header .animate-pulse')).toBeNull()
+    expect(document.querySelector('[data-slot="chip"]')).toBeNull()
+  })
+
+  it('o que foi para a Poupança fica fora do "Saíram" e do "Saiu" e vai no chip "Investido", na cor do grupo', async () => {
+    const reserve = { ...row(4, 'expense', 50000, 'Reserva'), bucket: 'savings' as const }
+    vi.mocked(api.transactions.list).mockResolvedValue([...MONTH, reserve])
+    renderPage()
+    expect(await screen.findByText(/^Saíram/)).toHaveTextContent('Saíram saída, ↓ R$ 86,50 em dezembro.')
+    expect(screen.getByText('Saiu').closest('[data-slot="chip"]')).toHaveTextContent('Saiu saída, ↓ R$ 86,50')
+    const invested = screen.getByText('Investido').closest('[data-slot="chip"]')!
+    expect(invested).toHaveTextContent('Investido R$ 500,00')
+    expect(invested.querySelector('.text-savings')).not.toBeNull()
+    expect(invested.textContent).not.toMatch(/[↑↓]/)
+  })
+
+  it('mês sem saídas diz "Nenhuma saída em dezembro."', async () => {
+    vi.mocked(api.transactions.list).mockResolvedValue([row(3, 'income', 720000, 'Salário')])
+    renderPage()
+    expect(await screen.findByText('Nenhuma saída em dezembro.')).toBeInTheDocument()
+  })
+})

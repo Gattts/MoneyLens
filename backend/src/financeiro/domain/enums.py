@@ -151,3 +151,19 @@ class DateSource(StrEnum):
 class DateField(StrEnum):
     CLOSING = "closing"
     DUE = "due"
+
+
+class Palette(StrEnum):
+    """Paleta escolhida pela pessoa (aparência): cobre e petróleo é o padrão."""
+
+    COBRE = "cobre"
+    LENTE = "lente"
+    PB = "pb"
+
+
+class ThemeMode(StrEnum):
+    """Claro, escuro ou automático, que segue o aparelho."""
+
+    CLARO = "claro"
+    ESCURO = "escuro"
+    AUTO = "auto"

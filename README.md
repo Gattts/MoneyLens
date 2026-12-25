@@ -62,6 +62,10 @@ echo 'FIN_DATABASE_URL=postgresql://financeiro:financeiro-local@127.0.0.1:5432/f
 | frontend | `npm run lint && npm run typecheck && npm run format:check` | ESLint, TypeScript e Prettier |
 | frontend | `npm run e2e` | fluxos completos num navegador de verdade (Playwright) |
 
+A suíte do backend não roda com `FIN_DATABASE_URL` no ambiente: alguns testes descem migrações e trocam senhas no
+banco configurado. Rode num terminal sem a variável (ou com `env -u FIN_DATABASE_URL`); para o Postgres de teste, use
+`FIN_TEST_DATABASE_URL`.
+
 O `npm run e2e` gera o build, sobe o backend com um banco temporário e roda os testes no desktop e no celular.
 Antes da primeira vez, rode `npx playwright install chromium`. A CI (`.github/workflows/ci.yml`) roda tudo isso
 a cada push.
@@ -74,7 +78,7 @@ com o mesmo banco temporário do E2E e cria uma conta de demonstração **só co
 e dois tetos. O banco é sempre um SQLite novo, criado só para o tour (nunca o do `backend/.env`); antes de semear,
 o tour ainda confere que entrou com o usuário de teste e que o mês atual está vazio. Depois percorre as telas e grava em `frontend/tour-output/` (fora do git):
 
-- `screens/{light,dark}/*.png`: Painel, Lançamentos, Cartões, Importar, Previsão e Tetos, em 1440×900;
+- `screens/{light,dark}/*.png`: Início (`painel.png`), Lançamentos, Cartões, Importar, Previsão e Tetos, em 1440×900;
 - `tour.mp4` (H.264, 1280×720) e `poster.jpg`;
 - `chapters.json`: o momento de cada parada, com o texto em português e em inglês (vira as legendas do vídeo).
 
@@ -184,6 +188,15 @@ de ponta a ponta roda através dele com `E2E_BASE_URL=http://127.0.0.1:8787 npm 
 O backend também serve o build do React. Gere o build com `npm run build`, rode `uv run financeiro serve` e
 coloque na frente um proxy reverso com HTTPS (Caddy, por exemplo), usando `FIN_COOKIE_SECURE=true` e
 `FIN_ALLOWED_HOSTS` com o seu domínio.
+
+## Navegação e aparência
+
+A barra do topo fica presa ao rolar. Nela estão a lupa do MoneyLens e o mês, que aparece em Início, Lançamentos e
+Tetos e acompanha a navegação entre essas três páginas. Também ficam ali o olho, que esconde os valores neste
+aparelho, o sino dos avisos, o claro/escuro e o menu da conta (Configurações, Usuários e Sair). Embaixo, a barra
+flutuante leva a Início, Lançamentos, Cartões e Metas; o resto fica no **Mais** (no celular, Metas também). Em
+**Configurações → Aparência**, cada pessoa escolhe a paleta (Cobre e petróleo, Lente ou Preto e branco) e o modo
+(claro, escuro ou automático), e a escolha vale em todos os aparelhos.
 
 ## Usuários e primeiro acesso
 
@@ -351,12 +364,12 @@ separar o realizado do previsto e calcular o limite usado.
 
 ## Datas das faturas
 
-Cada fatura tem um fechamento e um vencimento, e o Painel mostra de onde vem cada data: **(fatura importada)**, quando
-veio do PDF; **(conferido)**, quando você conferiu no app do banco; ou **(previsto)**, pela regra do cartão. O Painel
+Cada fatura tem um fechamento e um vencimento, e o Início mostra de onde vem cada data: **(fatura importada)**, quando
+veio do PDF; **(conferido)**, quando você conferiu no app do banco; ou **(previsto)**, pela regra do cartão. O Início
 mostra o dia em que o banco cobra: um vencimento num fim de semana ou feriado aparece no dia útil seguinte (ou no
 anterior, no cartão em que o banco cobra antes).
 
-- **Conferir datas:** no card Cartões do Painel, na fatura aberta e na fechada que ainda vai vencer. A janela traz as
+- **Conferir datas:** no card Cartões do Início, na fatura aberta e na fechada que ainda vai vencer. A janela traz as
   datas previstas, ou as que você já conferiu, para conferir com o app do banco; "Está certo" confirma, e "Salvar"
   grava as que você digitou.
   - **Vencimento num fim de semana ou feriado:** pode digitar como o banco mostra (o sábado) ou o dia útil da cobrança.
@@ -366,8 +379,8 @@ anterior, no cartão em que o banco cobra antes).
     o campo dele. Nos de fechamento em dia fixo, mude cada data no seu campo.
   - **Antes de gravar:** se o fechamento novo trocar compras de fatura, a lista aparece antes, com "Salvar mesmo assim".
     Um fechamento de hoje ou de antes fecha a fatura na hora, e o app pergunta antes ("A fatura de novembro fecha
-    agora…"). Esse fechamento digitado ainda pode ser corrigido até a fatura vencer, em Conferir datas no Painel do mês
-    em que ela vence (nos cartões que vencem no mês seguinte, ela aparece no Painel do mês seguinte); para depois de
+    agora…"). Esse fechamento digitado ainda pode ser corrigido até a fatura vencer, em Conferir datas no Início do mês
+    em que ela vence (nos cartões que vencem no mês seguinte, ela aparece no Início do mês seguinte); para depois de
     hoje, ela volta a ficar aberta.
   - **Recusas:** um vencimento que já passou; uma data a mais de 10 dias da prevista (na aberta, se o banco mudou o
     dia do cartão, mude os dias em Cartões → Editar; se o fechamento novo já passou, a aberta segue os dias antigos e
@@ -376,7 +389,7 @@ anterior, no cartão em que o banco cobra antes).
 - **Aprendizado:** as datas conferidas e as impressas nas faturas importadas (o vencimento e, no Nubank, também o
   fechamento: o dia seguinte ao fim do "Período vigente") ensinam a regra de cada cartão. Regras candidatas (fechamento
   em dia fixo ou alguns dias antes do vencimento; vencimento no dia útil seguinte ou no anterior) competem nas últimas 6
-  faturas conferidas, e ganha a que mais acerta; no empate, a do cadastro. Quando o app aprende outra regra, o Painel
+  faturas conferidas, e ganha a que mais acerta; no empate, a do cadastro. Quando o app aprende outra regra, o Início
   avisa ("O Inter agora fecha dia 6 e vence dia 13 (ou no dia útil seguinte). Acertou as 3 últimas faturas.") e o
   cadastro do cartão a mostra. Não precisa copiar a regra para o cadastro: os dias do cadastro só mudam quando o banco
   muda o cartão.
@@ -395,7 +408,7 @@ anterior, no cartão em que o banco cobra antes).
 
 Às vezes o banco lança uma compra depois do fechamento e a cobra na fatura seguinte, mesmo com a data dentro do período
 da anterior. Nenhuma data de fechamento representa esse atraso, então a própria compra guarda **a fatura em que o banco
-cobrou**. Ela vale em todas as contas: total e lista da fatura, limite usado, mês de pagamento (Painel, Balanço anual,
+cobrou**. Ela vale em todas as contas: total e lista da fatura, limite usado, mês de pagamento (Início, Balanço anual,
 Tetos e Previsão), quanto vai sobrar, avisos de vencimento e pagamentos lidos na fatura.
 
 - **Mover:** em Cartões → Ver faturas, cada compra tem "Mover", para a fatura anterior ou para a seguinte à da data. Na
@@ -422,7 +435,7 @@ Tetos e Previsão), quanto vai sobrar, avisos de vencimento e pagamentos lidos n
 
 ## Mês de pagamento
 
-O Painel, o Balanço anual, os Tetos e a Previsão contam cada despesa no **mês em que o dinheiro sai da conta**:
+O Início, o Balanço anual, os Tetos e a Previsão contam cada despesa no **mês em que o dinheiro sai da conta**:
 
 - **Cartão de crédito:** o mês em que vence a fatura da compra (o fechamento define a fatura; o vencimento, o mês).
   Na compra cobrada em outra fatura, vale a fatura em que o banco cobrou (veja a seção anterior).
@@ -435,7 +448,7 @@ O Painel, o Balanço anual, os Tetos e a Previsão contam cada despesa no **mês
   cair (em "Fixas a confirmar" ela mostra "entra em dez/2026").
 - **Realizado ou previsto:** as compras de uma fatura paga (ou paga antes do registro) contam como realizadas; as de
   uma fatura ainda não paga, como previstas. Fatura paga em parte: a parte paga conta como realizada, em proporção.
-- **Para pagar depois:** o card do Painel mostra as compras do mês no cartão que entram em faturas dos meses
+- **Para pagar depois:** o card do Início mostra as compras do mês no cartão que entram em faturas dos meses
   seguintes, por cartão.
 - **Lançamentos** continua listado pela data da compra; uma compra paga em outro mês ganha a etiqueta "paga em
   dez/2026". O rodapé soma as linhas listadas, não o caixa do mês.
@@ -444,7 +457,7 @@ O Painel, o Balanço anual, os Tetos e a Previsão contam cada despesa no **mês
 
 ## Quanto vai sobrar
 
-O card **Até o próximo salário**, no topo da coluna da direita do Painel (só no mês atual), mostra quanto vai sobrar na
+O card **Até o próximo salário**, no topo da coluna da direita do Início (só no mês atual), mostra quanto vai sobrar na
 conta até a véspera do próximo salário, linha por linha. Com saldo informado, o 4º número do topo passa a ser "Vai
 sobrar até DD/MM" (ou "Vai faltar até DD/MM", em vermelho); sem saldo, ele continua como **Resultado do mês**
 (receitas menos despesas do mês).
@@ -491,7 +504,7 @@ ainda pode entrar, e a página mostra um **valor provável** (metade das vezes o
 provável** (o mês não deve passar dele em 9 de cada 10 vezes). Ao lado vem a **estatística**, uma conta sem IA:
 comprometido + média diária das compras avulsas feitas e pagas no próprio mês, nos meses anteriores, × dias que
 faltam. Uma categoria ganha o selo **"Acima do normal"** quando o comprometido já chegou ao máximo provável, ou vai
-chegar no ritmo do mês (a partir do dia 7 e com pelo menos R$ 50 comprometidos). O Painel mostra só um resumo
+chegar no ritmo do mês (a partir do dia 7 e com pelo menos R$ 50 comprometidos). O Início mostra só um resumo
 (provável, já comprometido e máximo provável) e, com menos de 3 meses fechados de histórico, diz "Dados insuficientes
 para prever".
 
@@ -595,11 +608,11 @@ porcentagem.
   últimos meses, arredondado para cima de R$ 10 em R$ 10) e mostra quanto você costuma gastar. No modo porcentagem,
   a sugestão vem em % da renda prevista, arredondada para cima. Categoria sem histórico: você informa o valor, e a
   sugestão vem depois do primeiro mês.
-- **Onde aparecem:** no sino **Avisos** (menu lateral no computador, cabeçalho no celular), junto com os outros
-  [avisos](#avisos), num aviso no topo do Painel, no card "Tetos do mês" e num aviso rápido: ao entrar no app (uma vez
+- **Onde aparecem:** no sino **Avisos** (na barra do topo), junto com os outros
+  [avisos](#avisos), num aviso no topo do Início, no card "Tetos do mês" e num aviso rápido: ao entrar no app (uma vez
   por sessão) e quando surge um alerta novo, como logo depois de um lançamento.
 - **Quando o app confere:** depois de lançar, editar ou excluir, confirmar uma fixa, confirmar ou desfazer uma
-  importação, e ao abrir o Painel ou o sino (para pegar a virada do dia). Se a previsão estiver indisponível, os
+  importação, e ao abrir o Início ou o sino (para pegar a virada do dia). Se a previsão estiver indisponível, os
   marcos de percentual continuam valendo.
 
 ## Avisos
@@ -634,8 +647,8 @@ sem diferença de maiúsculas, acentos e "(Parcela k de N)"):
 - **Vai sobrar pouco:** o fim fica abaixo de 10% do salário (sem salário, de R$ 100,00) e nenhum dia fica negativo
   ("Vai sobrar pouco até 24/12: R$ 50,00").
 - Há um de cada por ciclo, de salário a salário. Se o valor muda, o texto se atualiza sem voltar a ser "Novo". Quando
-  deixa de valer, o aviso sai do sino, e volta como novo se voltar a valer no mesmo ciclo. "Ver no Painel" abre o
-  Painel; o X fecha o aviso até o próximo salário.
+  deixa de valer, o aviso sai do sino, e volta como novo se voltar a valer no mesmo ciclo. "Ver no Início" abre o
+  Início; o X fecha o aviso até o próximo salário.
 
 **O que fecha cada aviso:** pagar a fatura, confirmar a fixa, excluir ou editar um dos lançamentos da duplicada, criar a
 fixa com o mesmo nome, ou a virada do mês (assinatura que subiu). Um aviso que fechou sozinho volta se voltar a valer
@@ -643,7 +656,7 @@ fixa com o mesmo nome, ou a virada do mês (assinatura que subiu). Um aviso que 
 no sino como "Resolvido", menos os de quanto vai sobrar, que somem.
 
 **Onde aparecem:** todos no sino. Os lembretes de hoje, os vencidos e o "Vai faltar dinheiro" também entram no aviso do
-topo do Painel e no aviso rápido; os de 1 ou 2 dias, as cobranças para conferir e o "Vai sobrar pouco" ficam só no
+topo do Início e no aviso rápido; os de 1 ou 2 dias, as cobranças para conferir e o "Vai sobrar pouco" ficam só no
 sino.
 
 ## Configuração

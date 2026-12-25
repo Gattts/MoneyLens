@@ -69,3 +69,23 @@ describe('TransactionsTable, mês de pagamento', () => {
     expect(screen.getByText(/Despesas listadas/)).toBeInTheDocument()
   })
 })
+
+describe('TransactionsTable, poupança', () => {
+  it('o aporte na Poupança sai na cor do grupo, sem seta, e o rodapé o separa das despesas', () => {
+    renderRows([
+      row({ id: 1, description: 'Mercado do bairro', amount_cents: 10_000 }),
+      row({ id: 2, description: 'Reserva', amount_cents: 50_000, bucket: 'savings' }),
+    ])
+    const reserve = screen.getByText('Reserva').closest('tr')!
+    expect(within(reserve).getByText('R$ 500,00').closest('.text-savings')).not.toBeNull()
+    expect(reserve.textContent).not.toMatch(/[↑↓]/)
+    const footer = document.querySelector('tfoot')!
+    expect(footer).toHaveTextContent(/Despesas listadas: saída, ↓ R\$ 100,00/)
+    expect(footer).toHaveTextContent(/Investimentos listados: R\$ 500,00/)
+  })
+
+  it('sem aporte na lista, o rodapé não fala de investimentos', () => {
+    renderRows([row({})])
+    expect(screen.queryByText(/Investimentos listados/)).not.toBeInTheDocument()
+  })
+})

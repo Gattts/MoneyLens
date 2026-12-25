@@ -49,7 +49,7 @@ function openChange(invoice: Dates, preview: InvoiceDatesPreview, closing: strin
   return (
     `A fatura de ${name} fecha agora (${formatDayMonth(closing)}). As compras de ${formatDayMonth(closing)} em ` +
     `diante vão para a de ${formatMonthLabel(preview.open_after)}. Se o dia estiver errado, dá para corrigir até o ` +
-    'vencimento, em Conferir datas, no Painel do mês em que ela vence.'
+    'vencimento, em Conferir datas, no Início do mês em que ela vence.'
   )
 }
 
@@ -196,6 +196,7 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
                 <p className="font-medium">{movedTitle(preview.moved.length)}</p>
                 <ul className="flex flex-col gap-0.5">
                   {preview.moved.map((item) => (
+                    // Aqui a pessoa edita datas, não valores: com o olho fechado, o valor da compra fica escondido.
                     <li key={item.id}>
                       {item.description} {formatDayMonth(item.date)} ({formatCents(item.amount_cents)}) vai para a
                       fatura de {formatMonthLabel(item.to_month)}

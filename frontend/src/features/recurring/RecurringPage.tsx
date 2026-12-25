@@ -2,7 +2,7 @@ import { PlusIcon } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Amount } from '@/components/money-display'
-import { PageHeader } from '@/components/page'
+import { Chip, PageHeader, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormDialog } from '@/components/FormDialog'
@@ -13,12 +13,15 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { paymentLabel } from '@/features/entries/entry-rules'
 import { useEditor, useRemove } from '@/hooks/useCrud'
+import { useCreateOnArrival } from '@/hooks/useCreateOnArrival'
 import { api } from '@/lib/api'
 import { currentMonth, formatMonthShort } from '@/lib/dates'
-import { useCards, useCategories, useRecurring, useRefreshData } from '@/lib/queries'
+import { entryTone } from '@/lib/money'
+import { useCards, useCategories, useMonthSummary, useRecurring, useRefreshData } from '@/lib/queries'
 import type { RecurringInput, RecurringRule } from '@/lib/types'
 
 import { RecurringForm } from './RecurringForm'
+import { isActiveIn, recurringTotals } from './recurring-summary'
 
 function period(rule: RecurringRule) {
   return `${formatMonthShort(rule.start_month)} → ${rule.end_month ? formatMonthShort(rule.end_month) : 'sem fim'}`
@@ -30,8 +33,13 @@ export function RecurringPage() {
   const cards = useCards()
   const refresh = useRefreshData()
   const editor = useEditor<RecurringRule>()
+  useCreateOnArrival(editor.create)
   const removal = useRemove<RecurringRule>(api.recurring.remove, 'Fixa excluída.')
   const categoryById = new Map(categories.data?.map((category) => [category.id, category]))
+  // A frase e os chips contam as fixas que valem no mês atual; as encerradas e as que ainda vão começar ficam fora.
+  const month = currentMonth()
+  const totals = rules.data?.some((rule) => isActiveIn(rule, month)) ? recurringTotals(rules.data, month) : null
+  const pending = useMonthSummary(month).data?.pending.length ?? 0
 
   async function save(body: RecurringInput) {
     if (editor.item) await api.recurring.update(editor.item.id, body)
@@ -46,7 +54,39 @@ export function RecurringPage() {
     <>
       <PageHeader
         title="Fixas"
-        description="Receitas e despesas que se repetem todo mês. Elas aparecem como previstas no painel até você confirmar."
+        description="Receitas e despesas que se repetem todo mês. Elas aparecem como previstas no Início até você confirmar."
+        sentence={
+          rules.isPending ? (
+            <SentenceSkeleton />
+          ) : (
+            totals &&
+            (totals.expenseCents > 0 ? (
+              <>
+                <Amount cents={totals.expenseCents} tone="expense" /> em fixas de saída por mês.
+              </>
+            ) : (
+              'Nenhuma fixa de saída neste mês.'
+            ))
+          )
+        }
+        chips={
+          totals && (
+            <>
+              <Chip>
+                Entradas <Amount cents={totals.incomeCents} tone={totals.incomeCents > 0 ? 'income' : undefined} />
+              </Chip>
+              <Chip>
+                Saídas <Amount cents={totals.expenseCents} tone={totals.expenseCents > 0 ? 'expense' : undefined} />
+              </Chip>
+              {totals.savingsCents > 0 && (
+                <Chip>
+                  Investimentos <Amount cents={totals.savingsCents} tone="savings" />
+                </Chip>
+              )}
+              {pending > 0 && <Chip>A confirmar {pending}</Chip>}
+            </>
+          )
+        }
         actions={
           <Button onClick={editor.create}>
             <PlusIcon /> Nova fixa
@@ -104,7 +144,7 @@ export function RecurringPage() {
                         {paymentLabel(rule.payment_method, rule.card_id, cards.data)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Amount cents={rule.amount_cents} kind={rule.kind} />
+                        <Amount cents={rule.amount_cents} tone={entryTone(rule)} />
                       </TableCell>
                       <TableCell>
                         <RowActions
@@ -129,7 +169,7 @@ export function RecurringPage() {
             categories={categories.data}
             cards={cards.data}
             initial={editor.item}
-            defaultMonth={currentMonth()}
+            defaultMonth={month}
             onSubmit={save}
             onCancel={() => editor.setOpen(false)}
           />

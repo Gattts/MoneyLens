@@ -148,7 +148,7 @@ export function NoticeActions({ notice, onAction }: { notice: Notice; onAction: 
         <Actions>
           <Button size="sm" variant="outline" asChild>
             <Link to="/" onClick={() => onAction({ type: 'leave' })}>
-              Ver no Painel
+              Ver no Início
             </Link>
           </Button>
           <Button

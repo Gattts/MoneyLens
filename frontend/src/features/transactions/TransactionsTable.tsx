@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { paymentLabel } from '@/features/entries/entry-rules'
 import { formatDate, formatMonthShort, monthOf } from '@/lib/dates'
+import { entryTone } from '@/lib/money'
 import type { Card as CreditCard, Category, Goal, Transaction } from '@/lib/types'
 
 interface TransactionsTableProps {
@@ -16,11 +17,12 @@ interface TransactionsTableProps {
   onDelete: (transaction: Transaction) => void
 }
 
-function sumOf(rows: Transaction[], kind: Transaction['kind']) {
-  return rows.filter((row) => row.kind === kind).reduce((sum, row) => sum + row.amount_cents, 0)
+function sumOf(rows: Transaction[], tone: ReturnType<typeof entryTone>) {
+  return rows.filter((row) => entryTone(row) === tone).reduce((sum, row) => sum + row.amount_cents, 0)
 }
 
 export function TransactionsTable({ rows, categories, cards, goals, onEdit, onDelete }: TransactionsTableProps) {
+  const invested = sumOf(rows, 'savings')
   const categoryById = new Map(categories.map((category) => [category.id, category]))
   const goalById = new Map(goals.map((goal) => [goal.id, goal]))
   return (
@@ -68,7 +70,7 @@ export function TransactionsTable({ rows, categories, cards, goals, onEdit, onDe
                     {paymentLabel(transaction.payment_method, transaction.card_id, cards)}
                   </TableCell>
                   <TableCell className="text-right">
-                    <Amount cents={transaction.amount_cents} kind={transaction.kind} />
+                    <Amount cents={transaction.amount_cents} tone={entryTone(transaction)} />
                   </TableCell>
                   <TableCell>
                     <RowActions
@@ -83,13 +85,22 @@ export function TransactionsTable({ rows, categories, cards, goals, onEdit, onDe
           </TableBody>
           <TableFooter>
             <TableRow>
-              <TableCell colSpan={6} className="text-right text-sm">
-                <span className="mr-4">
-                  Receitas listadas: <Amount cents={sumOf(rows, 'income')} kind="income" />
-                </span>
-                <span>
-                  Despesas listadas: <Amount cents={sumOf(rows, 'expense')} />
-                </span>
+              {/* O rodapé quebra a linha: sem nowrap, ele não estica a tabela e não leva os valores para fora da tela
+                  no celular. */}
+              <TableCell colSpan={6} className="text-sm whitespace-normal">
+                <div className="flex flex-wrap justify-end gap-x-4 gap-y-1">
+                  <span className="whitespace-nowrap">
+                    Receitas listadas: <Amount cents={sumOf(rows, 'income')} tone="income" />
+                  </span>
+                  <span className="whitespace-nowrap">
+                    Despesas listadas: <Amount cents={sumOf(rows, 'expense')} tone="expense" />
+                  </span>
+                  {invested > 0 && (
+                    <span className="whitespace-nowrap">
+                      Investimentos listados: <Amount cents={invested} tone="savings" />
+                    </span>
+                  )}
+                </div>
               </TableCell>
             </TableRow>
           </TableFooter>

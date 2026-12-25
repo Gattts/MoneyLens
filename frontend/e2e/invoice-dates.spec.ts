@@ -10,7 +10,7 @@ function label(month: string): string {
   return monthLabel.format(new Date(Date.UTC(year, number - 1, 1)))
 }
 
-test('conferir as datas da fatura aberta no Painel', async ({ page }) => {
+test('conferir as datas da fatura aberta no Início', async ({ page }) => {
   await login(page)
   const name = unique('Datas')
   const created = await page.request.post('/api/cards', {
@@ -20,7 +20,7 @@ test('conferir as datas da fatura aberta no Painel', async ({ page }) => {
   const open: string = (await created.json()).current_invoice.month
   await page.reload() // o cartão criado pela API não está no cache da tela
 
-  // Cartão novo: as datas são previstas, e o Painel lembra de conferi-las.
+  // Cartão novo: as datas são previstas, e o Início lembra de conferi-las.
   const row = page.getByRole('group', { name })
   await expect(row.getByText(/\(previsto\)/).first()).toBeVisible()
   await expect(row.getByText('Confira as datas no app do banco')).toBeVisible()

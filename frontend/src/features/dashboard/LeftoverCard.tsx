@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { Amount } from '@/components/money-display'
 import { SectionCard } from '@/components/page'
 import { LoadingBlock } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
@@ -9,7 +10,7 @@ import { ConfirmFixa } from '@/features/recurring/ConfirmFixa'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { api } from '@/lib/api'
 import { formatDayMonth, monthOf } from '@/lib/dates'
-import { formatCents } from '@/lib/money'
+import { directionOf } from '@/lib/money'
 import { useCards, useLeftover, useRefreshData } from '@/lib/queries'
 import type { Card, LeftoverItem } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -126,15 +127,17 @@ export function LeftoverCard() {
         {data.balance && data.today_cents !== null ? (
           <p>
             Saldo de hoje:{' '}
-            <span className={cn('font-medium tabular-nums', data.today_cents < 0 && 'text-destructive')}>
-              {formatCents(data.today_cents)}
-            </span>{' '}
+            <Amount
+              cents={data.today_cents}
+              tone={data.today_cents < 0 ? 'negative' : undefined}
+              className="font-medium"
+            />{' '}
             · a partir do saldo de {formatDayMonth(data.balance.as_of)}
           </p>
         ) : (
           <p className="text-muted-foreground">Informe quanto tem na conta para ver quanto sobra.</p>
         )}
-        {stale && <p className="rounded-md bg-wants/15 p-2 text-xs">{stale}</p>}
+        {stale && <p className="rounded-md bg-warning-fill/15 p-2 text-xs">{stale}</p>}
         {data.items.length === 0 ? (
           <p className="text-muted-foreground">{nothingText(data)}</p>
         ) : (
@@ -147,11 +150,14 @@ export function LeftoverCard() {
                 return (
                   <li key={itemKey(item, index)} className="flex flex-col gap-1">
                     <span className="tabular-nums">
-                      {formatDayMonth(item.date)} · {itemName(item)} · {formatCents(item.amount_cents)}
+                      {formatDayMonth(item.date)} · {itemName(item)} ·{' '}
+                      <Amount cents={item.amount_cents} tone={directionOf(item.amount_cents)} />
                       {after !== null && (
                         <>
                           {' · '}
-                          <span className={cn(after < 0 && 'text-destructive')}>fica {formatCents(after)}</span>
+                          <span>
+                            fica <Amount cents={after} tone={after < 0 ? 'negative' : undefined} />
+                          </span>
                         </>
                       )}
                     </span>
@@ -171,8 +177,16 @@ export function LeftoverCard() {
         )}
         {data.balance && (
           <div className="flex flex-col gap-0.5 border-t pt-3">
-            <p className={cn('font-medium', (data.end_cents ?? 0) < 0 && 'text-destructive')}>{footerText(data)}</p>
-            {negative && <p className="text-destructive">{negative}</p>}
+            <p
+              className={cn(
+                'font-medium',
+                (data.end_cents ?? 0) > 0 && 'text-income',
+                (data.end_cents ?? 0) < 0 && 'text-expense',
+              )}
+            >
+              {footerText(data)}
+            </p>
+            {negative && <p className="text-expense">{negative}</p>}
           </div>
         )}
         <p className="text-xs text-muted-foreground">{DAILY_SPENDING_NOTE}</p>

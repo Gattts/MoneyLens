@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import { todayIso } from '@/lib/dates'
-import { centsToInput, formatCents, parseMoneyToCents } from '@/lib/money'
+import { centsToInput, formatCentsVisible, parseMoneyToCents } from '@/lib/money'
 import type { PaymentMethod, Transaction, TransactionCreate } from '@/lib/types'
 import { dateField, integerText } from '@/lib/validation'
 
@@ -83,8 +83,8 @@ export function toPayload(values: TransactionFormValues, creating: boolean): Tra
 export function installmentPreview(totalCents: number, count: number): string {
   const base = Math.floor(totalCents / count)
   const remainder = totalCents % count
-  const text = `${count}× de ${formatCents(base)}`.replace(/\s/g, ' ')
+  const text = `${count}× de ${formatCentsVisible(base)}`.replace(/\s/g, ' ')
   if (remainder === 0) return text
-  const bigger = formatCents(base + 1).replace(/\s/g, ' ')
+  const bigger = formatCentsVisible(base + 1).replace(/\s/g, ' ')
   return remainder === 1 ? `${text} (a primeira de ${bigger})` : `${text} (as ${remainder} primeiras de ${bigger})`
 }

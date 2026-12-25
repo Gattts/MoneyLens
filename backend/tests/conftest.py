@@ -14,6 +14,16 @@ from financeiro.models import Base, User
 from financeiro.security import hash_password
 from tests.factories import create_card, create_category, create_transaction, create_transactions
 
+# Alguns testes descem migrações e trocam senhas no banco configurado. Com FIN_DATABASE_URL no ambiente
+# (o README a exporta para o pg_dump do backup), eles agiriam no banco que ela aponta, que pode ser o de
+# produção. Vazia não conta, como no Settings (env_ignore_empty).
+if os.environ.get("FIN_DATABASE_URL"):
+    pytest.exit(
+        "Tire FIN_DATABASE_URL do ambiente antes de rodar os testes: alguns descem migrações e trocam "
+        "senhas no banco que ela aponta. Para o Postgres de teste, use FIN_TEST_DATABASE_URL.",
+        returncode=2,
+    )
+
 TODAY = date(2026, 10, 27)
 USERNAME = "ana"
 SECOND_USERNAME = "bia"

@@ -1,5 +1,5 @@
 import { currentMonth, formatMonthShort } from '@/lib/dates'
-import { formatCents } from '@/lib/money'
+import { formatCents, formatCentsVisible } from '@/lib/money'
 import type { LimitAlert, LimitSuggestion } from '@/lib/types'
 
 export const NO_HISTORY = 'Sem histórico ainda: informe o valor. Depois do primeiro mês eu sugiro.'
@@ -14,10 +14,11 @@ export type LimitBasis = 'amount' | 'percent'
  */
 export function suggestionText(suggestion: LimitSuggestion, basis: LimitBasis = 'amount'): string | null {
   if (suggestion.suggested_cents === null) return null
-  const range = `você costuma gastar ${formatCents(suggestion.low_cents)}–${formatCents(suggestion.high_cents)}`
-  if (basis === 'amount') return `Sugestão: ${formatCents(suggestion.suggested_cents)} · ${range}`
+  // Texto de ajuda do formulário: mostra o valor real mesmo com o olho fechado.
+  const range = `você costuma gastar ${formatCentsVisible(suggestion.low_cents)}–${formatCentsVisible(suggestion.high_cents)}`
+  if (basis === 'amount') return `Sugestão: ${formatCentsVisible(suggestion.suggested_cents)} · ${range}`
   if (suggestion.suggested_percent === null) return null
-  return `Sugestão: ${suggestion.suggested_percent}% da renda (${formatCents(suggestion.suggested_cents)}) · ${range}`
+  return `Sugestão: ${suggestion.suggested_percent}% da renda (${formatCentsVisible(suggestion.suggested_cents)}) · ${range}`
 }
 
 /** Quanto vale um teto por porcentagem neste mês (a mesma conta do servidor: arredonda para baixo). */

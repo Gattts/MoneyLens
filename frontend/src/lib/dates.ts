@@ -6,6 +6,7 @@
 const pad = (value: number) => String(value).padStart(2, '0')
 
 const monthLabel = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const monthName = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' })
 
 export function todayIso(now = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
@@ -48,11 +49,19 @@ export function formatMonthLabel(month: string): string {
   return monthLabel.format(new Date(Date.UTC(year, monthNumber - 1, 1)))
 }
 
+/** "dezembro" no ano de `today`; "dezembro de 2025" em outro ano (os títulos em frase e o rótulo das páginas). */
+export function formatMonthName(month: string, today: string = currentMonth()): string {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const name = monthName.format(new Date(Date.UTC(year, monthNumber - 1, 1)))
+  return month.slice(0, 4) === today.slice(0, 4) ? name : `${name} de ${year}`
+}
+
 const MONTH_ABBREVIATIONS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
-/** "out" a partir de "2026-10" ou "2026-10-27". */
+/** "out." a partir de "2026-10" ou "2026-10-27", com o ponto da abreviação; maio, que já é curto, vai inteiro. */
 export function formatMonthAbbr(value: string): string {
-  return MONTH_ABBREVIATIONS[Number(value.split('-')[1]) - 1]
+  const abbreviation = MONTH_ABBREVIATIONS[Number(value.split('-')[1]) - 1]
+  return abbreviation === 'mai' ? 'maio' : `${abbreviation}.`
 }
 
 /** Dias de `today` até `iso` (negativo se já passou), as duas datas "AAAA-MM-DD". */

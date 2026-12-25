@@ -86,7 +86,7 @@ export function BudgetSettingsForm({ initial, onSubmit }: BudgetSettingsFormProp
         ))}
       </FieldGroup>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p aria-live="polite" className={cn('text-sm font-medium', status.ok ? 'text-emerald-600' : 'text-amber-600')}>
+        <p aria-live="polite" className={cn('text-sm font-medium', status.ok ? 'text-income' : 'text-warning')}>
           {status.text}
         </p>
         <SubmitButton submitting={isSubmitting} />

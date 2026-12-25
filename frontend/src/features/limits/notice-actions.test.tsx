@@ -227,9 +227,9 @@ describe('ações dos avisos', () => {
     },
   } satisfies Notice
 
-  it('aviso de sobra leva ao Painel e fecha o sino', async () => {
+  it('aviso de sobra leva ao Início e fecha o sino', async () => {
     const { user, panel } = await openBell([short])
-    const link = await within(panel).findByRole('link', { name: 'Ver no Painel' })
+    const link = await within(panel).findByRole('link', { name: 'Ver no Início' })
     expect(link).toHaveAttribute('href', '/')
     await user.click(link)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())

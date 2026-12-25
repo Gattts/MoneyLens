@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 
 import { PageHeader, SectionCard } from '@/components/page'
+import { AppearanceSection } from '@/features/appearance/AppearanceSection'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { api } from '@/lib/api'
 import { useBudgetSettings, useRefreshData } from '@/lib/queries'
@@ -21,6 +22,7 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title="Configurações" />
+      <AppearanceSection />
       <SectionCard title="Divisão da renda" description="Quanto da renda vai para cada grupo. O clássico é 50/30/20.">
         {budget.isError ? (
           <QueryError error={budget.error} onRetry={() => void budget.refetch()} />

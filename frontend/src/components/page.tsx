@@ -1,55 +1,94 @@
-import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import { InfoIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { addMonths, currentMonth, formatMonthLabel } from '@/lib/dates'
+import { formatMonthName } from '@/lib/dates'
+import { cn } from '@/lib/utils'
 
-/** Estrutura das páginas: cabeçalho, seletor de mês e cartões de seção. */
+/** Estrutura das páginas: cabeçalho e cartões de seção (o mês fica na barra do topo, em layout/MonthPill). */
 
+/**
+ * O cabeçalho das páginas. Com frase: um rótulo pequeno em versalete (o h1 com o nome da página e, quando houver, o
+ * mês) e a frase grande logo abaixo, com os chips embaixo dela. Sem frase, fica o título simples, com a descrição.
+ * As ações ficam à direita no computador e embaixo no celular.
+ */
 export function PageHeader({
   title,
+  month,
+  sentence,
+  chips,
   description,
   actions,
 }: {
   title: string
+  month?: string
+  sentence?: ReactNode
+  chips?: ReactNode
   description?: string
   actions?: ReactNode
 }) {
   return (
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+      <div className="flex min-w-0 flex-col gap-1.5">
+        {sentence ? (
+          <>
+            <div className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+              <h1 className="inline">{title}</h1>
+              {month && <span> · {formatMonthName(month)}</span>}
+            </div>
+            <p className="text-2xl font-extrabold tracking-tight md:text-3xl">{sentence}</p>
+          </>
+        ) : (
+          <>
+            <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">{title}</h1>
+            {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          </>
+        )}
+        {chips && <div className="flex flex-wrap items-center gap-2 pt-1">{chips}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
   )
 }
 
-function capitalize(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1)
+/** O lugar da frase enquanto o número dela não chega: o cabeçalho não pula quando ela aparece. */
+export function SentenceSkeleton() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block h-8 w-72 max-w-full animate-pulse rounded-md bg-muted align-middle"
+    />
+  )
 }
 
-export function MonthPicker({ month, onChange }: { month: string; onChange: (month: string) => void }) {
-  const today = currentMonth()
+const CHIP_TONES = {
+  income: 'border-income/30 text-income',
+  expense: 'border-expense/30 text-expense',
+  warning: 'border-warning-fill/40 bg-warning-fill/10 text-warning',
+}
+
+/** Um número de apoio logo abaixo da frase do título ("Entrou ↑ R$ 7.200,00"). */
+export function Chip({ children, tone }: { children: ReactNode; tone?: 'income' | 'expense' | 'warning' }) {
   return (
-    <div className="flex items-center gap-1" role="group" aria-label="Escolher mês">
-      <Button variant="outline" size="icon" aria-label="Mês anterior" onClick={() => onChange(addMonths(month, -1))}>
-        <ChevronLeftIcon />
-      </Button>
-      <span className="min-w-36 text-center text-sm font-medium" aria-live="polite">
-        {capitalize(formatMonthLabel(month))}
-      </span>
-      <Button variant="outline" size="icon" aria-label="Próximo mês" onClick={() => onChange(addMonths(month, 1))}>
-        <ChevronRightIcon />
-      </Button>
-      {month !== today && (
-        <Button variant="ghost" size="sm" onClick={() => onChange(today)}>
-          Mês atual
-        </Button>
+    <span
+      data-slot="chip"
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full border bg-card/70 px-2.5 py-1 text-xs font-semibold',
+        tone ? CHIP_TONES[tone] : 'text-foreground',
       )}
-    </div>
+    >
+      {children}
+    </span>
+  )
+}
+
+/** Um aviso que explica a página, logo abaixo do cabeçalho; continua lá com ou sem a frase. */
+export function InfoNote({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex items-start gap-2 rounded-lg border bg-background p-3 text-sm text-muted-foreground">
+      <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+      {children}
+    </p>
   )
 }
 

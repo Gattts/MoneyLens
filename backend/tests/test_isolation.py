@@ -137,6 +137,7 @@ ROUTE_CASES: dict[tuple[str, str], str] = {
     ("POST", "/api/auth/activate"): "pública",
     ("POST", "/api/auth/logout"): "só a própria sessão",
     ("GET", "/api/auth/me"): "só a própria sessão",
+    ("PUT", "/api/auth/me/aparencia"): "só a própria conta (test_appearance.py: muda só a minha aparência)",
     ("GET", "/api/budget-settings"): "do usuário (test_budget_is_per_user)",
     ("PUT", "/api/budget-settings"): "do usuário (test_budget_is_per_user)",
     ("GET", "/api/cards"): "lista filtrada",

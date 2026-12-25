@@ -1,4 +1,4 @@
-import { formatDayMonth } from '@/lib/dates'
+import { currentMonth, formatDayMonth, formatMonthName } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
 import type { Leftover, LeftoverItem, PendingFixa } from '@/lib/types'
 
@@ -48,12 +48,6 @@ export function itemDetail(item: LeftoverItem): string | null {
   return null
 }
 
-/** "07/12 · Fatura do PicPay · -R$ 300,00", mais " · fica R$ 300,00" quando há saldo informado. */
-export function itemLine(item: LeftoverItem): string {
-  const line = `${formatDayMonth(item.date)} · ${itemName(item)} · ${formatCents(item.amount_cents)}`
-  return item.balance_after_cents == null ? line : `${line} · fica ${formatCents(item.balance_after_cents)}`
-}
-
 export function footerText(leftover: Leftover): string {
   const end = leftover.end_cents ?? 0
   const until = formatDayMonth(leftover.horizon)
@@ -99,18 +93,17 @@ export function fixasInside(leftover: Leftover, asOf: string): PendingFixa[] {
   return leftover.pending_until_today.filter((fixa) => fixa.date <= asOf && (!previous || fixa.date > previous))
 }
 
-export function fixasInsideText(fixas: PendingFixa[]): string {
-  const signed = (cents: number) => (cents > 0 ? `+${formatCents(cents)}` : formatCents(cents))
-  const parts = fixas.map((fixa) => `${fixa.description} ${formatDayMonth(fixa.date)} ${signed(fixa.amount_cents)}`)
-  return `Contam como já dentro deste saldo: ${parts.join(' · ')}.`
-}
-
 export interface LeftoverStat {
   title: string
   cents: number
-  tone: 'neutral' | 'danger'
+  /** `result`: segue o sinal; `danger`: a falta, já sem sinal, sai como saída. */
+  tone: 'result' | 'danger'
+  /** O rótulo da dica; quando ela tem valor (`hintCents`), ele vem depois de ": ", com a seta pelo sinal. */
   hint: string
+  hintCents: number | null
   hintDanger: boolean
+  /** A frase do título do Início: o valor entra entre `before` e `after`. */
+  sentence: { before: string; after: string }
 }
 
 /**
@@ -118,28 +111,60 @@ export interface LeftoverStat {
  * dica é "Já está negativo" se o saldo de hoje já é negativo; senão "Fica negativo em DD/MM" se o fim é positivo mas
  * algum dia fica negativo; senão o resultado do mês. Sem projeção ou sem saldo, fica o "Resultado do mês" de antes.
  */
-export function leftoverStat(leftover: Leftover | undefined, resultCents: number, realizedCents: number): LeftoverStat {
+export function leftoverStat(
+  leftover: Leftover | undefined,
+  resultCents: number,
+  realizedCents: number,
+  month: string,
+  current: string = currentMonth(),
+): LeftoverStat {
   if (!leftover?.balance || leftover.end_cents == null) {
+    // Mês que já passou: o resultado é o que sobrou (ou faltou). No mês atual ou num futuro, ainda é um resultado.
+    const sentence =
+      month < current
+        ? { before: resultCents >= 0 ? 'Sobraram ' : 'Faltaram ', after: ` em ${formatMonthName(month, current)}.` }
+        : { before: 'Resultado do mês: ', after: '.' }
     return {
       title: 'Resultado do mês',
       cents: resultCents,
-      tone: 'neutral',
-      hint: `Realizado até agora: ${formatCents(realizedCents)}`,
+      tone: 'result',
+      hint: 'Realizado até agora',
+      hintCents: realizedCents,
       hintDanger: false,
+      sentence,
     }
   }
   const end = leftover.end_cents
   const until = formatDayMonth(leftover.horizon)
-  let hint = `Resultado do mês: ${formatCents(resultCents)}`
+  let hint = 'Resultado do mês'
+  let hintCents: number | null = resultCents
   let hintDanger = false
   if ((leftover.today_cents ?? 0) < 0) {
     hint = 'Já está negativo'
+    hintCents = null
     hintDanger = true
   } else if (end >= 0 && leftover.first_negative) {
     hint = `Fica negativo em ${formatDayMonth(leftover.first_negative.date)}`
+    hintCents = null
     hintDanger = true
   }
   return end >= 0
-    ? { title: `Vai sobrar até ${until}`, cents: end, tone: 'neutral', hint, hintDanger }
-    : { title: `Vai faltar até ${until}`, cents: -end, tone: 'danger', hint, hintDanger }
+    ? {
+        title: `Vai sobrar até ${until}`,
+        cents: end,
+        tone: 'result',
+        hint,
+        hintCents,
+        hintDanger,
+        sentence: { before: 'Vai sobrar ', after: ` até ${until}.` },
+      }
+    : {
+        title: `Vai faltar até ${until}`,
+        cents: -end,
+        tone: 'danger',
+        hint,
+        hintCents,
+        hintDanger,
+        sentence: { before: 'Vai faltar ', after: ` até ${until}.` },
+      }
 }

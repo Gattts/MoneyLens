@@ -4,6 +4,7 @@ import { Route, Routes } from 'react-router'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { NotFoundPage } from '@/components/NotFoundPage'
 import { AdminRoute } from '@/features/users/AdminRoute'
+import { useValuesHidden } from '@/lib/hidden-values'
 
 // Cada página vira um arquivo separado: o navegador só baixa o código da tela que for aberta.
 const AnnualPage = lazy(() => import('@/features/annual/AnnualPage').then((module) => ({ default: module.AnnualPage })))
@@ -37,6 +38,9 @@ const TransactionsPage = lazy(() =>
 )
 
 export function App() {
+  // Assina o olho só para redesenhar a árvore inteira: cada formatCents volta a ser chamado. Não use memo em
+  // componentes que mostram valores.
+  useValuesHidden()
   return (
     <Routes>
       <Route element={<AppLayout />}>

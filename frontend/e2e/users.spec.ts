@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { createCard, login, navigate, unique } from './helpers'
+import { createCard, login, logout, navigate, unique } from './helpers'
 
 const CODE = /^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/
 
@@ -18,7 +18,7 @@ test('admin convida, a pessoa ativa a conta e vê só os próprios dados', async
   const code = (await page.getByText(CODE).textContent())?.trim() ?? ''
   expect(code).toMatch(CODE)
 
-  await page.getByRole('button', { name: 'Sair' }).click()
+  await logout(page)
   await page.getByRole('link', { name: 'Primeiro acesso' }).click()
   // Espera a tela trocar: senão o preenchimento cai nos campos da tela de login.
   await expect(page.getByRole('button', { name: 'Ativar conta' })).toBeVisible()
@@ -27,10 +27,19 @@ test('admin convida, a pessoa ativa a conta e vê só os próprios dados', async
   await page.getByLabel('Nova senha').fill('senha-da-maria-123')
   await page.getByLabel('Repita a senha').fill('senha-da-maria-123')
   await page.getByRole('button', { name: 'Ativar conta' }).click()
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
 
-  const menu = page.getByRole('navigation', { name: 'Principal' })
-  await expect(menu.getByRole('link', { name: 'Usuários' })).toHaveCount(0)
+  // Usuários não aparece para quem não é administrador: nem no Mais, nem no menu da conta.
+  await page.getByRole('navigation', { name: 'Principal' }).getByRole('button', { name: 'Mais' }).click()
+  const more = page.getByRole('dialog', { name: 'Tudo no MoneyLens' })
+  await expect(more.getByRole('link', { name: 'Configurações' })).toBeVisible()
+  await expect(more.getByRole('link', { name: 'Usuários' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(more).toBeHidden()
+  await page.getByRole('button', { name: 'Menu da conta' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Configurações' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Usuários' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await navigate(page, 'Cartões')
   await expect(page.getByText(adminCard)).toHaveCount(0)
   await navigate(page, 'Categorias')

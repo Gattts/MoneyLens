@@ -5,11 +5,12 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { Amount, ProgressBar, StatCard } from '@/components/money-display'
-import { MonthPicker, PageHeader, SectionCard } from '@/components/page'
+import { PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { invoiceStatusText } from '@/features/cards/invoice-status'
+import { availableText } from '@/features/cards/limit-text'
 import { ruleText } from '@/features/cards/rule-text'
 import { ForecastCard } from '@/features/forecast/ForecastCard'
 import { AlertBanner } from '@/features/limits/AlertBanner'
@@ -28,20 +29,20 @@ import {
   monthOf,
 } from '@/lib/dates'
 import { BUCKET_LABELS, DATE_SOURCE_LABELS, THERMOMETER_LABELS } from '@/lib/labels'
-import { formatCents } from '@/lib/money'
+import { directionOf, entryTone, formatCents } from '@/lib/money'
 import { useCards, useInvoice, useInvoiceImports, useLeftover, useMonthSummary, useRefreshData } from '@/lib/queries'
 import type { Card, DateSource, InvoiceSummary, MonthSummary, PendingOccurrence, Thermometer } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { InvoiceDatesForm } from './InvoiceDatesForm'
 import { LeftoverCard } from './LeftoverCard'
-import { leftoverStat } from './leftover-labels'
+import { type LeftoverStat, leftoverStat } from './leftover-labels'
 
 const THERMOMETER_STYLES: Record<Thermometer['status'], string> = {
   no_data: 'bg-muted text-muted-foreground',
   controlled: 'bg-income/15 text-income',
-  warning: 'bg-wants/20 text-amber-700 dark:text-wants',
-  negative: 'bg-destructive/15 text-destructive',
+  warning: 'bg-warning-fill/15 text-warning',
+  negative: 'bg-expense/15 text-expense',
 }
 
 function thermometerText({ status, spending_pct, limit_pct }: Thermometer): string {
@@ -55,16 +56,9 @@ function pendingHint(pendingCents: number, reason: string) {
   return pendingCents > 0 ? `${formatCents(pendingCents)} ainda previsto (${reason})` : 'Tudo confirmado'
 }
 
-function Overview({ summary, month }: { summary: MonthSummary; month: string }) {
+function Overview({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat }) {
   const spending = summary.needs.total_cents + summary.wants.total_cents
   const spendingPending = summary.needs.pending_cents + summary.wants.pending_cents
-  // No mês atual, com saldo informado, o 4º número diz quanto vai sobrar até a véspera do salário.
-  const leftover = useLeftover(month === currentMonth())
-  const stat = leftoverStat(
-    month === currentMonth() ? leftover.data : undefined,
-    summary.balance_cents,
-    summary.realized_balance_cents,
-  )
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
@@ -89,7 +83,16 @@ function Overview({ summary, month }: { summary: MonthSummary; month: string }) 
         title={stat.title}
         cents={stat.cents}
         tone={stat.tone}
-        hint={<span className={cn(stat.hintDanger && 'text-destructive')}>{stat.hint}</span>}
+        hint={
+          <span className={cn(stat.hintDanger && 'text-expense')}>
+            {stat.hint}
+            {stat.hintCents !== null && (
+              <>
+                : <Amount cents={stat.hintCents} tone={directionOf(stat.hintCents)} />
+              </>
+            )}
+          </span>
+        }
       />
     </div>
   )
@@ -184,7 +187,8 @@ function PendingSection({ pending, late }: { pending: PendingOccurrence[]; late:
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{occurrence.description}</p>
                 <p className="text-xs text-muted-foreground">
-                  {formatDate(occurrence.date)} · <Amount cents={occurrence.amount_cents} kind={occurrence.kind} />
+                  {formatDate(occurrence.date)} ·{' '}
+                  <Amount cents={occurrence.amount_cents} tone={entryTone(occurrence)} />
                   {fromLastMonth && ` · de ${formatMonthLabel(monthOf(occurrence.date))}`}
                   {occurrence.payment_month !== monthOf(occurrence.date) &&
                     ` · entra em ${formatMonthShort(occurrence.payment_month)}`}
@@ -310,7 +314,7 @@ function hitsText(hits: number): string {
 function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
   // O backend sabe qual fatura vence no mês: a regra do cartão pode ter mudado no caminho.
   const invoice = useInvoice(card.id, { paidIn: month })
-  const available = `disponível ${formatCents(card.available_cents)}`
+  const available = availableText(card)
   const noneDue = invoice.error instanceof ApiError && invoice.error.status === 404
   // No mês atual, a fatura aberta agora (a da tela Cartões) aparece embaixo quando não é a que vence no mês.
   const isCurrent = month === currentMonth()
@@ -362,7 +366,7 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
         </div>
       )}
       {isCurrent && card.check_dates && (
-        <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-wants">
+        <p className="flex items-center gap-1.5 text-xs text-warning">
           <AlertTriangleIcon className="size-3.5" aria-hidden />
           Confira as datas no app do banco
         </p>
@@ -422,7 +426,7 @@ function StandbyNotice() {
 }
 
 export function DashboardPage() {
-  const [month, setMonth] = useMonthParam()
+  const [month] = useMonthParam()
   const summary = useMonthSummary(month)
   // No mês atual, as fixas do mês anterior ainda a confirmar também aparecem: o salário atrasado que caiu
   // depois da virada do mês só se confirma por aqui ou pelo card do saldo.
@@ -430,19 +434,34 @@ export function DashboardPage() {
   const previous = useMonthSummary(addMonths(month, -1), isCurrent)
   const late = isCurrent ? (previous.data?.pending ?? []) : []
   const [creating, setCreating] = useState(false)
+  // No mês atual, com saldo informado, o 4º número diz quanto vai sobrar até a véspera do salário; a frase do título
+  // repete esse número. Enquanto o resumo do mês novo não chega (o da tela ainda é o do mês anterior), fica o esqueleto;
+  // se ele falha, o título fica simples.
+  const leftover = useLeftover(isCurrent)
+  const statOf = (data: MonthSummary) =>
+    leftoverStat(isCurrent ? leftover.data : undefined, data.balance_cents, data.realized_balance_cents, month)
+  const stat = summary.data && !summary.isPlaceholderData ? statOf(summary.data) : null
 
   return (
     <>
       <PageHeader
-        title="Painel"
-        description="Como está o mês, com o que já aconteceu e o que ainda está previsto."
+        title="Início"
+        month={month}
+        sentence={
+          summary.isError ? undefined : stat ? (
+            <>
+              {stat.sentence.before}
+              <Amount cents={stat.cents} tone={stat.tone === 'danger' ? 'expense' : directionOf(stat.cents)} />
+              {stat.sentence.after}
+            </>
+          ) : (
+            <SentenceSkeleton />
+          )
+        }
         actions={
-          <>
-            <MonthPicker month={month} onChange={setMonth} />
-            <Button onClick={() => setCreating(true)}>
-              <PlusIcon /> Novo lançamento
-            </Button>
-          </>
+          <Button onClick={() => setCreating(true)}>
+            <PlusIcon /> Novo lançamento
+          </Button>
         }
       />
       {month === currentMonth() && <AlertBanner />}
@@ -452,7 +471,7 @@ export function DashboardPage() {
         <LoadingBlock rows={6} />
       ) : (
         <>
-          <Overview summary={summary.data} month={month} />
+          <Overview summary={summary.data} stat={statOf(summary.data)} />
           <StandbyNotice />
           {/* Duas colunas independentes: cada card cola no de cima, sem buraco quando as alturas diferem. */}
           <div className="grid gap-4 lg:grid-cols-2 lg:items-start">

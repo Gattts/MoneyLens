@@ -58,6 +58,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/auth/me/aparencia': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Save Appearance
+     * @description Grava a paleta e o modo de quem está logado; vale em todos os aparelhos.
+     */
+    put: operations['save_appearance_api_auth_me_aparencia_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/auth/activate': {
     parameters: {
       query?: never
@@ -1002,6 +1022,11 @@ export interface components {
       /** Ids */
       ids?: number[] | null
     }
+    /** AppearanceIn */
+    AppearanceIn: {
+      palette: components['schemas']['Palette']
+      theme_mode: components['schemas']['ThemeMode']
+    }
     /** BalanceOut */
     BalanceOut: {
       /** Amount Cents */
@@ -1855,6 +1880,8 @@ export interface components {
       username: string
       /** Is Admin */
       is_admin: boolean
+      palette: components['schemas']['Palette']
+      theme_mode: components['schemas']['ThemeMode']
     }
     /** MonthSummaryOut */
     MonthSummaryOut: {
@@ -1992,6 +2019,12 @@ export interface components {
       /** Ids */
       ids?: number[] | null
     }
+    /**
+     * Palette
+     * @description Paleta escolhida pela pessoa (aparência): cobre e petróleo é o padrão.
+     * @enum {string}
+     */
+    Palette: 'cobre' | 'lente' | 'pb'
     /**
      * PaymentMethod
      * @enum {string}
@@ -2178,6 +2211,12 @@ export interface components {
       /** Suggested Percent */
       suggested_percent: number | null
     }
+    /**
+     * ThemeMode
+     * @description Claro, escuro ou automático, que segue o aparelho.
+     * @enum {string}
+     */
+    ThemeMode: 'claro' | 'escuro' | 'auto'
     /**
      * Thermometer
      * @enum {string}
@@ -2427,6 +2466,39 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['MeOut']
+        }
+      }
+    }
+  }
+  save_appearance_api_auth_me_aparencia_put: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AppearanceIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MeOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
         }
       }
     }

@@ -47,7 +47,9 @@ const MARIA: AdminUser = {
 function renderPage() {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <AuthContext.Provider value={{ user: { username: 'ana', is_admin: true }, logout: vi.fn() }}>
+      <AuthContext.Provider
+        value={{ user: { username: 'ana', is_admin: true, palette: 'cobre', theme_mode: 'auto' }, logout: vi.fn() }}
+      >
         <UsersPage />
       </AuthContext.Provider>
     </QueryClientProvider>,

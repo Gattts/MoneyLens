@@ -3,7 +3,8 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormDialog } from '@/components/FormDialog'
-import { MonthPicker, PageHeader } from '@/components/page'
+import { Amount } from '@/components/money-display'
+import { Chip, InfoNote, PageHeader, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -17,14 +18,17 @@ import type { LimitInput, SpendingLimit } from '@/lib/types'
 
 import { LimitBar } from './LimitBar'
 import { LimitForm } from './LimitForm'
+import { limitsSummary } from './limits-summary'
 
 export function LimitsPage() {
-  const [month, setMonth] = useMonthParam()
+  const [month] = useMonthParam()
   const limits = useLimits(month)
   const categories = useCategories()
   const refresh = useRefreshData()
   const editor = useEditor<SpendingLimit>()
   const removal = useRemove<SpendingLimit>(api.limits.remove, 'Teto excluído.')
+  const summary = limits.data && limitsSummary(limits.data)
+  const counted = summary && summary.inside + summary.near + summary.over > 0 ? summary : null
   const taken = new Set(limits.data?.map((limit) => limit.category_id))
   const available = (categories.data ?? []).filter(
     (category) => category.kind === 'expense' && !category.archived && !taken.has(category.id),
@@ -50,14 +54,41 @@ export function LimitsPage() {
     <>
       <PageHeader
         title="Tetos"
-        description="Quanto você quer gastar no máximo em cada categoria, por mês; compras no cartão contam no mês em que a fatura vence. Eu aviso em 50%, 90% e 100%."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <MonthPicker month={month} onChange={setMonth} />
-            {newLimit}
-          </div>
+        month={month}
+        description="Quanto você quer gastar no máximo em cada categoria, por mês."
+        sentence={
+          limits.isPending ? (
+            <SentenceSkeleton />
+          ) : (
+            counted &&
+            (counted.over > 0 ? (
+              <>
+                <span className="text-expense">{counted.over}</span>{' '}
+                {counted.over === 1 ? 'teto passou do limite.' : 'tetos passaram do limite.'}
+              </>
+            ) : (
+              <>
+                Ainda dá para gastar <Amount cents={counted.freeCents} tone="income" /> nos tetos.
+              </>
+            ))
+          )
         }
+        chips={
+          counted && (
+            <>
+              {counted.inside > 0 && <Chip>{counted.inside} dentro</Chip>}
+              {counted.near > 0 && <Chip tone="warning">{counted.near} perto</Chip>}
+              {counted.over > 0 && (
+                <Chip tone="expense">{counted.over === 1 ? '1 passou' : `${counted.over} passaram`}</Chip>
+              )}
+            </>
+          )
+        }
+        actions={newLimit}
       />
+      <InfoNote>
+        Pelo mês de pagamento: compras no cartão contam no mês em que a fatura vence. Eu aviso em 50%, 90% e 100%.
+      </InfoNote>
       {limits.isError ? (
         <QueryError error={limits.error} onRetry={() => void limits.refetch()} />
       ) : limits.isPending ? (
