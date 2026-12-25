@@ -83,6 +83,28 @@ for (const path of [
   })
 }
 
+test('no celular, num mês com aporte, o rodapé de Lançamentos não empurra os valores para fora da tela', async ({
+  page,
+}) => {
+  await login(page)
+  await navigate(page, 'Lançamentos')
+  // Um mês só deste teste: o rodapé com "Investimentos listados" é o mais comprido que a lista tem.
+  const reserve = unique('Reserva')
+  await page.getByRole('button', { name: 'Novo lançamento' }).first().click()
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Descrição').fill(reserve)
+  await form.getByLabel('Valor').fill('300,00')
+  await form.getByLabel('Data').fill('2031-03-10')
+  await form.getByLabel('Categoria').selectOption({ label: '📈 Investimentos' })
+  await form.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.getByText('Lançamento salvo.').first()).toBeVisible()
+  await page.goto('/lancamentos?mes=2031-03')
+  const row = page.getByRole('row').filter({ hasText: reserve })
+  await expect(row.getByText('R$ 300,00')).toBeInViewport({ ratio: 1 })
+  await expect(row.getByRole('button', { name: `Excluir ${reserve}` })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByText(/Investimentos listados/)).toBeInViewport()
+})
+
 test('a tela de entrar cabe em 390px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')

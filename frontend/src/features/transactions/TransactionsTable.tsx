@@ -85,18 +85,22 @@ export function TransactionsTable({ rows, categories, cards, goals, onEdit, onDe
           </TableBody>
           <TableFooter>
             <TableRow>
-              <TableCell colSpan={6} className="text-right text-sm">
-                <span className="mr-4">
-                  Receitas listadas: <Amount cents={sumOf(rows, 'income')} tone="income" />
-                </span>
-                <span>
-                  Despesas listadas: <Amount cents={sumOf(rows, 'expense')} tone="expense" />
-                </span>
-                {invested > 0 && (
-                  <span className="ml-4">
-                    Investimentos listados: <Amount cents={invested} tone="savings" />
+              {/* O rodapé quebra a linha: sem nowrap, ele não estica a tabela e não leva os valores para fora da tela
+                  no celular. */}
+              <TableCell colSpan={6} className="text-sm whitespace-normal">
+                <div className="flex flex-wrap justify-end gap-x-4 gap-y-1">
+                  <span className="whitespace-nowrap">
+                    Receitas listadas: <Amount cents={sumOf(rows, 'income')} tone="income" />
                   </span>
-                )}
+                  <span className="whitespace-nowrap">
+                    Despesas listadas: <Amount cents={sumOf(rows, 'expense')} tone="expense" />
+                  </span>
+                  {invested > 0 && (
+                    <span className="whitespace-nowrap">
+                      Investimentos listados: <Amount cents={invested} tone="savings" />
+                    </span>
+                  )}
+                </div>
               </TableCell>
             </TableRow>
           </TableFooter>
