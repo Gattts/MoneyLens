@@ -25,11 +25,12 @@ NO_PERIOD = "Não encontrei o período do extrato."
 MINUS = "−"  # o PicPay imprime o sinal de menos tipográfico
 MONEY = rf"(?P<sign>[+{MINUS}-])?\s?R\$\s?(?P<value>{VALUE})"
 PERIOD_RE = re.compile(r"(\d{1,2}) de ([a-zç]+) de (\d{4}) a\b.*?(\d{1,2}) de ([a-zç]+) de (\d{4})", re.S)
-FINAL_RE = re.compile(rf"Saldo final do período.*?{MONEY}", re.S)
+FINAL_LABEL = "Saldo final do período"
+MONEY_RE = re.compile(MONEY)
 DAY_RE = re.compile(
     rf"^\s*(?P<day>\d{{1,2}}) de (?P<month>[a-zç]+) (?P<year>\d{{4}})\s+Saldo ao final do dia: {MONEY}\s*$"
 )
-ENTRY_RE = re.compile(rf"^\s*\d{{2}}:\d{{2}}\s{{2,}}(?P<body>\S.*?)\s{{2,}}{MONEY}\s*$")
+ENTRY_RE = re.compile(rf"^\s*\d{{2}}:\d{{2}}\s{{2,}}+(?P<body>\S(?:.*\S)?)\s{{2,}}+{MONEY}\s*$")
 HEADER_END_RE = re.compile(r"^\s*CPF:.*Conta:")
 FOOTER_START = "Documento emitido em"
 FOOTER_END_RE = re.compile(r"\b\d+ de \d+\s*$")
@@ -121,7 +122,13 @@ def _period(text: str) -> tuple[dt.date, dt.date]:
 
 
 def _final(text: str) -> int:
-    match = FINAL_RE.search(text)
+    """O primeiro valor depois do primeiro "Saldo final do período".
+
+    Procura o rótulo uma vez só: a regex "rótulo.*?valor" recomeçava a cada repetição dele e varria o resto do
+    texto.
+    """
+    start = text.find(FINAL_LABEL)
+    match = MONEY_RE.search(text, start + len(FINAL_LABEL)) if start >= 0 else None
     if match is None:
         raise invalid("file", MISMATCH)
     return _signed(match)

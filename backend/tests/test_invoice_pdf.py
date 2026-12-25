@@ -115,9 +115,21 @@ def test_lines_at_the_limit_pass(monkeypatch):
     assert len(_read().splitlines()) == MAX_LINES
 
 
+TEXT_BUDGET_S = 2.0  # quanto um texto no limite (MAX_LINES linhas de MAX_LINE_CHARS) pode levar em cada regex
+
+
 def _at_the_limit(start: str, end: str) -> str:
-    """Uma linha do tamanho máximo com um bloco de espaços no meio: o pior caso das regex de coluna."""
+    """Uma linha do tamanho máximo com um bloco de espaços no meio e um fim que não fecha ("R$ 1,0", "Y").
+
+    É o pior caso das regex de coluna: sem casar, elas tentam cada repartição do bloco antes de desistir.
+    """
     return start + " " * (MAX_LINE_CHARS - len(start) - len(end)) + end
+
+
+def _elapsed(read_line, line: str) -> float:
+    started = time.perf_counter()
+    read_line(line)
+    return time.perf_counter() - started
 
 
 SLOW_LINES = [
@@ -144,8 +156,19 @@ SLOW_LINES = [
         "extrato-picpay",
     ],
 )
-def test_line_regexes_are_fast_at_the_limit(read_line, line):
+def test_line_regexes_read_a_text_at_the_limit_in_seconds(read_line, line):
+    """Cada linha passa uma vez por cada regex: o pior caso de uma linha, vezes MAX_LINES, cabe no prazo."""
     assert len(line) == MAX_LINE_CHARS
+    best = min(_elapsed(read_line, line) for _ in range(3))
+    assert best * MAX_LINES < TEXT_BUDGET_S
+
+
+def test_picpay_final_balance_is_found_in_a_text_at_the_limit_in_seconds():
+    """Sem valor depois do "Saldo final do período", a busca não recomeça a cada repetição do rótulo."""
+    label = "Saldo final do período "
+    filler = label * (MAX_LINE_CHARS // len(label))
+    text = "\n".join(["PicPay", "1 de outubro de 2026 a 27 de outubro de 2026", *[filler] * (MAX_LINES - 2)])
     started = time.perf_counter()
-    read_line(line)
-    assert time.perf_counter() - started < 0.2
+    with pytest.raises(AppError):
+        picpay.parse_picpay(text)
+    assert time.perf_counter() - started < TEXT_BUDGET_S

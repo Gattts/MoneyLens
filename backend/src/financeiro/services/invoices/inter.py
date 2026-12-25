@@ -25,7 +25,8 @@ LINE_RE = re.compile(
 DATED_RE = re.compile(r"^\s*\d{2} de [a-zç]{3}\.? \d{4}\b")
 CARD_RE = re.compile(r"^\s*CARTÃO \d{4}\*{4}(?P<final>\d{4})\s*$")
 TOTAL_RE = re.compile(rf"^\s*Total CARTÃO \d{{4}}\*{{4}}(?P<final>\d{{4}})\s+R\$ (?P<value>{VALUE})\s*$")
-INSTALLMENT_RE = re.compile(r"\s*\(Parcela (?P<number>\d{1,2}) de (?P<total>\d{1,2})\)\s*$")
+# o (?<!\s) faz a busca começar só no início de um bloco de espaços, e não de novo dentro dele
+INSTALLMENT_RE = re.compile(r"(?<!\s)\s*\(Parcela (?P<number>\d{1,2}) de (?P<total>\d{1,2})\)\s*$")
 DUE_DATE_RE = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
 DUE_MARK = "Data de Vencimento"
 STOP_MARK = "Próxima fatura"  # parcelas futuras, que não são desta fatura

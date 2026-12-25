@@ -22,7 +22,7 @@ SIGNED = rf"(?P<sign>[+-])?\s?(?P<value>{VALUE})"
 PERIOD_RE = re.compile(r"(\d{2}) DE ([A-ZÇ]+) DE (\d{4}) a (\d{2}) DE ([A-ZÇ]+) DE (\d{4})")
 DAY_RE = re.compile(r"^(?P<day>\d{2}) (?P<month>[A-Z]{3}) (?P<year>\d{4})(?=\s|$)")
 BLOCK_RE = re.compile(rf"^\s*Total de (?P<kind>entradas|saídas)\s+{SIGNED}\s*$")
-ENTRY_RE = re.compile(rf"^\s*(?P<body>\S.*?)\s{{2,}}(?P<value>{VALUE})\s*$")
+ENTRY_RE = re.compile(rf"^\s*(?P<body>\S(?:.*\S)?)\s{{2,}}+(?P<value>{VALUE})\s*$")
 DOCUMENT_RE = re.compile(
     r"^(?:•••\.\d{3}\.\d{3}-••|\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2})$"
 )
