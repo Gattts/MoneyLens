@@ -119,3 +119,37 @@ export async function loginAsNewUser(page: Page): Promise<string> {
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
   return username
 }
+
+/**
+ * Passa o foco pela página com Tab e volta com Shift+Tab. Devolve os elementos que, ao receber o foco, ficaram atrás
+ * da barra do topo (presa) ou da barra flutuante: a pessoa que navega pelo teclado não veria onde está.
+ */
+export async function focusCoveredByBars(page: Page, presses = 40): Promise<string[]> {
+  // O Mais ainda fechando teria os atalhos dele na frente do Tab: começa com a folha fora da tela.
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const covered: string[] = []
+  for (const key of ['Tab', 'Shift+Tab']) {
+    for (let i = 0; i < presses; i++) {
+      await page.keyboard.press(key)
+      const hit = await page.evaluate(() => {
+        const focused = document.activeElement
+        if (!(focused instanceof HTMLElement) || focused === document.body) return null
+        const topBar = Array.from(document.querySelectorAll('header')).find(
+          (header) => getComputedStyle(header).position === 'sticky',
+        )
+        const dock = document.querySelector('nav[aria-label="Principal"]')?.parentElement
+        const bars = [topBar, dock].filter((bar): bar is HTMLElement => bar instanceof HTMLElement)
+        if (bars.some((bar) => bar.contains(focused))) return null
+        const box = focused.getBoundingClientRect()
+        const behind = bars.some((bar) => {
+          const area = bar.getBoundingClientRect()
+          return box.left < area.right && box.right > area.left && box.top < area.bottom && box.bottom > area.top
+        })
+        const name = focused.getAttribute('aria-label') ?? focused.textContent?.trim().slice(0, 30)
+        return behind ? `${name} (${Math.round(box.top)}–${Math.round(box.bottom)})` : null
+      })
+      if (hit) covered.push(`${key}: ${hit}`)
+    }
+  }
+  return covered
+}

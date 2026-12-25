@@ -334,6 +334,10 @@
   }
   html {
     @apply font-sans;
+    /* Quando o foco do teclado desce ou sobe para fora da vista, a página rola até ele ficar fora das barras: a do
+       topo, presa, e a flutuante de baixo. Sem isto, o navegador para na borda da janela, atrás delas. */
+    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: calc(7rem + env(safe-area-inset-bottom));
   }
   /* O fundo fica preso à janela: no body ele se esticaria pela página, e o fixed do background falha no iPhone. */
   body::before {

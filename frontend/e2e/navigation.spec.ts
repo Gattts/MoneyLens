@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { createTransaction, login, navigate, unique } from './helpers'
+import { createTransaction, focusCoveredByBars, login, navigate, unique } from './helpers'
 
 test('o olho esconde os valores e lembra ao recarregar', async ({ page }) => {
   await login(page)
@@ -30,6 +30,13 @@ test('o fim de uma página longa fica acima da barra', async ({ page }) => {
   const last = await page.locator('main').getByRole('button').last().boundingBox()
   const dock = await page.getByRole('navigation', { name: 'Principal' }).boundingBox()
   expect(last!.y + last!.height).toBeLessThanOrEqual(dock!.y)
+})
+
+test('numa janela baixa, o foco do teclado nunca fica atrás das barras', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 })
+  await login(page)
+  await navigate(page, 'Importar')
+  expect(await focusCoveredByBars(page)).toEqual([])
 })
 
 test('o Mais abre acima da barra, leva o mês para Tetos e fecha com Esc', async ({ page }) => {

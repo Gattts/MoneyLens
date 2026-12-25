@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { createTransaction, login, navigate, unique } from './helpers'
+import { createTransaction, focusCoveredByBars, login, navigate, unique } from './helpers'
 
 test('no celular, a barra flutuante navega e dá para lançar um gasto', async ({ page }) => {
   await login(page)
@@ -37,6 +37,12 @@ test('no celular, o fim de uma página longa fica acima da barra', async ({ page
   const last = await page.locator('main').getByRole('button').last().boundingBox()
   const dock = await page.getByRole('navigation', { name: 'Principal' }).boundingBox()
   expect(last!.y + last!.height).toBeLessThanOrEqual(dock!.y)
+})
+
+test('no celular, o foco do teclado nunca fica atrás das barras', async ({ page }) => {
+  await login(page)
+  await navigate(page, 'Categorias')
+  expect(await focusCoveredByBars(page)).toEqual([])
 })
 
 test('no celular, a lente abre os atalhos dentro da tela', async ({ page }) => {
