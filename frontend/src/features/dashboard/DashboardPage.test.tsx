@@ -100,6 +100,7 @@ const AUGUST_DUE: Invoice = {
   paid_on: '2026-08-10',
   transactions: [],
   payments: [],
+  neighbors: [],
 }
 
 // Por padrão, sem saldo informado: o 4º número fica como "Resultado do mês". A previsão responde em todos os testes:

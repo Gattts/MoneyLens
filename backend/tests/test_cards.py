@@ -35,6 +35,14 @@ def test_invoice_uses_the_billing_cycle(client, card_with_purchases):
     assert [t["date"] for t in invoice["transactions"]] == ["2026-10-15", "2026-10-20"]
 
 
+def test_invoice_lists_the_due_dates_of_its_neighbors(client, card_with_purchases):
+    response = client.get(f"/api/cards/{card_with_purchases['id']}/invoice", params={"month": "2026-11"})
+    assert response.json()["neighbors"] == [
+        {"month": "2026-10", "shown_due_date": "2026-10-17"},
+        {"month": "2026-12", "shown_due_date": "2026-12-17"},
+    ]
+
+
 def test_past_invoice_and_default_month(client, card_with_purchases):
     url = f"/api/cards/{card_with_purchases['id']}/invoice"
     october = client.get(url, params={"month": "2026-10"}).json()

@@ -51,6 +51,10 @@ function invoice(overrides: Partial<Invoice>): Invoice {
     paid_on: null,
     transactions: [],
     payments: [],
+    neighbors: [
+      { month: '2026-09', shown_due_date: '2026-09-30' },
+      { month: '2026-11', shown_due_date: '2026-11-30' },
+    ],
     ...overrides,
   }
 }
@@ -187,11 +191,13 @@ describe('InvoiceDialog, fatura da compra', () => {
     vi.mocked(api.transactions.chooseInvoice).mockResolvedValue([{ ...PURCHASE, invoice_month: '2026-11' }])
     const user = renderDialog()
     await user.click(await screen.findByRole('button', { name: 'Mover Mercado' }))
-    expect(screen.getByRole('button', { name: 'Para a fatura de setembro de 2026' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Para a fatura de novembro de 2026' }))
+    expect(
+      screen.getByRole('button', { name: 'Para a fatura de setembro de 2026 (vence em 30/09)' }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Para a fatura de novembro de 2026 (vence em 30/11)' }))
     expect(api.transactions.chooseInvoice).toHaveBeenCalledWith(41, '2026-11')
     await vi.waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Compra movida para a fatura de novembro de 2026.'),
+      expect(toast.success).toHaveBeenCalledWith('Compra movida para a fatura de novembro de 2026 (vence em 30/11).'),
     )
   })
 
@@ -222,10 +228,10 @@ describe('InvoiceDialog, fatura da compra', () => {
     ])
     const user = renderDialog()
     await user.click(await screen.findByRole('button', { name: 'Mover Mercado' }))
-    await user.click(screen.getByRole('button', { name: 'Para a fatura de setembro de 2026' }))
+    await user.click(screen.getByRole('button', { name: 'Para a fatura de setembro de 2026 (vence em 30/09)' }))
     await vi.waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Compra movida para a fatura de setembro de 2026. As parcelas seguintes foram junto.',
+        'Compra movida para a fatura de setembro de 2026 (vence em 30/09). As parcelas seguintes foram junto.',
       ),
     )
   })
@@ -249,7 +255,7 @@ describe('InvoiceDialog, fatura da compra', () => {
     )
     const user = renderDialog()
     await user.click(await screen.findByRole('button', { name: 'Mover Mercado' }))
-    await user.click(screen.getByRole('button', { name: 'Para a fatura de novembro de 2026' }))
+    await user.click(screen.getByRole('button', { name: 'Para a fatura de novembro de 2026 (vence em 30/11)' }))
     await vi.waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         'A compra só pode ir para a fatura anterior ou para a seguinte à da data dela.',
@@ -258,8 +264,8 @@ describe('InvoiceDialog, fatura da compra', () => {
   })
 
   // Banca 15 (testador): depois de mover, as opções vizinhas e as travas enquanto o pedido corre.
-  const NEXT = 'Para a fatura de novembro de 2026'
-  const PREVIOUS = 'Para a fatura de setembro de 2026'
+  const NEXT = 'Para a fatura de novembro de 2026 (vence em 30/11)'
+  const PREVIOUS = 'Para a fatura de setembro de 2026 (vence em 30/09)'
 
   function deferred<T>() {
     let resolve!: (value: T) => void
@@ -349,7 +355,7 @@ describe('InvoiceDialog, fatura da compra', () => {
     await user.click(await screen.findByRole('button', { name: 'Mover Mercado' }))
     await user.click(screen.getByRole('button', { name: NEXT }))
     await vi.waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Compra movida para a fatura de novembro de 2026.'),
+      expect(toast.success).toHaveBeenCalledWith('Compra movida para a fatura de novembro de 2026 (vence em 30/11).'),
     )
   })
 })

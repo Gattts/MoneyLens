@@ -60,6 +60,7 @@ const INVOICE = {
   paid_on: null,
   transactions: [],
   payments: [],
+  neighbors: [],
 } as Invoice
 
 const duplicate = (overrides: Partial<Notice> = {}) =>

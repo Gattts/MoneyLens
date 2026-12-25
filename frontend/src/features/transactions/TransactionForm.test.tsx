@@ -218,10 +218,10 @@ describe('TransactionForm', () => {
       goal_id: null,
       notes: '',
     } as Transaction
-    setup({ initial: { ...initial, invoice_month: '2026-11' } })
+    setup({ initial: { ...initial, invoice_month: '2026-11', payment_date: '2026-11-17' } })
     expect(
       screen.getByText(
-        'Esta compra está na fatura de novembro de 2026, onde o banco cobrou. Mudar a data, a forma de ' +
+        'Esta compra está na fatura de novembro de 2026 (vence em 17/11), onde o banco cobrou. Mudar a data, a forma de ' +
           'pagamento ou o cartão a devolve à fatura da data.',
       ),
     ).toBeInTheDocument()
@@ -244,11 +244,12 @@ describe('TransactionForm', () => {
       installment_number: 1,
       installment_total: 3,
       invoice_month: '2027-01',
+      payment_date: '2027-01-05',
     } as Transaction
     setup({ initial: parcel })
     expect(
       screen.getByText(
-        'Esta parcela está na fatura de janeiro de 2027, onde o banco cobrou. Mudar a data a devolve à fatura da ' +
+        'Esta parcela está na fatura de janeiro de 2027 (vence em 05/01), onde o banco cobrou. Mudar a data a devolve à fatura da ' +
           'data; as parcelas seguintes ficam onde estão.',
       ),
     ).toBeInTheDocument()

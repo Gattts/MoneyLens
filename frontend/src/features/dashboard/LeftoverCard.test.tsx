@@ -56,6 +56,7 @@ const NOVEMBER: Invoice = {
   paid_on: null,
   transactions: [],
   payments: [],
+  neighbors: [],
 }
 
 function renderCard() {

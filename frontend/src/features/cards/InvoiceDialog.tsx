@@ -6,7 +6,7 @@ import { LoadingBlock, QueryError } from '@/components/query-state'
 import { FormDialog } from '@/components/FormDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { addMonths, formatDate, formatMonthLabel } from '@/lib/dates'
+import { addMonths, formatDate, formatDayMonth, formatMonthLabel } from '@/lib/dates'
 import { toast } from 'sonner'
 
 import { useSingleFlight } from '@/hooks/useSingleFlight'
@@ -81,24 +81,29 @@ function PaymentsSection({ cardId, invoice }: { cardId: number; invoice: Invoice
   )
 }
 
+/** "outubro de 2026 (vence em 17/10)": o mês da fatura e o dia em que ela vence. */
+function invoiceName(invoice: Invoice['neighbors'][number]): string {
+  return `${formatMonthLabel(invoice.month)} (vence em ${formatDayMonth(invoice.shown_due_date)})`
+}
+
 /**
  * Uma compra da fatura. A que está aqui pela data pode ir para a fatura anterior ou para a seguinte (onde o banco
  * cobrou); a que veio de outra fatura pode voltar para a da data.
  */
-function PurchaseRow({ purchase, month }: { purchase: Transaction; month: string }) {
+function PurchaseRow({ purchase, neighbors }: { purchase: Transaction; neighbors: Invoice['neighbors'] }) {
   const refresh = useRefreshData()
   const choosing = useSingleFlight()
   const [moving, setMoving] = useState(false)
 
-  function choose(target: string | null) {
+  function choose(target: Invoice['neighbors'][number] | null) {
     void choosing.run(async () => {
       try {
-        const changed = await api.transactions.chooseInvoice(purchase.id, target)
+        const changed = await api.transactions.chooseInvoice(purchase.id, target?.month ?? null)
         const followers = changed.length > 1 ? ' As parcelas seguintes foram junto.' : ''
         toast.success(
           target === null
             ? 'Compra de volta à fatura da data.'
-            : `Compra movida para a fatura de ${formatMonthLabel(target)}.${followers}`,
+            : `Compra movida para a fatura de ${invoiceName(target)}.${followers}`,
         )
         setMoving(false)
         void refresh()
@@ -154,15 +159,15 @@ function PurchaseRow({ purchase, month }: { purchase: Transaction; month: string
       ) : (
         moving && (
           <div className="flex flex-wrap gap-2">
-            {[addMonths(month, -1), addMonths(month, 1)].map((target) => (
+            {neighbors.map((target) => (
               <Button
-                key={target}
+                key={target.month}
                 size="sm"
                 variant="outline"
                 disabled={choosing.pending}
                 onClick={() => choose(target)}
               >
-                Para a fatura de {formatMonthLabel(target)}
+                Para a fatura de {invoiceName(target)}
               </Button>
             ))}
           </div>
@@ -229,7 +234,7 @@ export function InvoiceDialog({
           ) : (
             <ul className="flex flex-col divide-y">
               {invoice.data.transactions.map((purchase) => (
-                <PurchaseRow key={purchase.id} purchase={purchase} month={invoice.data.month} />
+                <PurchaseRow key={purchase.id} purchase={purchase} neighbors={invoice.data.neighbors} />
               ))}
             </ul>
           )}

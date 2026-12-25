@@ -1622,6 +1622,19 @@ export interface components {
       /** Month */
       month: string
     }
+    /**
+     * InvoiceNeighbor
+     * @description A fatura anterior ou a seguinte, para os textos de mover compra: "outubro (vence em 17/10)".
+     */
+    InvoiceNeighbor: {
+      /** Month */
+      month: string
+      /**
+       * Shown Due Date
+       * Format: date
+       */
+      shown_due_date: string
+    }
     /** InvoiceOut */
     InvoiceOut: {
       /** Month */
@@ -1660,6 +1673,8 @@ export interface components {
       card_id: number
       /** Also Due */
       also_due: string[]
+      /** Neighbors */
+      neighbors: components['schemas']['InvoiceNeighbor'][]
       /**
        * Period Start
        * Format: date

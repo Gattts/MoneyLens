@@ -9,7 +9,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { ClassificationFields } from '@/features/entries/EntryFields'
 import { KIND_OPTIONS, defaultBucketOf, kindChange, selectable } from '@/features/entries/entry-rules'
-import { formatMonthLabel } from '@/lib/dates'
+import { formatDayMonth, formatMonthLabel } from '@/lib/dates'
 import { fieldA11y, showServerErrors } from '@/lib/forms'
 import { parseMoneyToCents } from '@/lib/money'
 import type { Card, Category, Goal, Kind, Transaction, TransactionCreate } from '@/lib/types'
@@ -26,6 +26,11 @@ import {
   toPayload,
   transactionSchema,
 } from './schema'
+
+/** "janeiro de 2027 (vence em 05/01)": a fatura escolhida para a compra e o dia em que ela vence. */
+function chosenInvoice(month: string, paymentDate: string | null): string {
+  return `${formatMonthLabel(month)}${paymentDate ? ` (vence em ${formatDayMonth(paymentDate)})` : ''}`
+}
 
 export interface TransactionFormProps {
   categories: Category[]
@@ -85,10 +90,10 @@ export function TransactionForm({
       {initial?.invoice_month && (
         <p className="rounded-md border p-3 text-sm text-muted-foreground">
           {initial.installment_group
-            ? `Esta parcela está na fatura de ${formatMonthLabel(initial.invoice_month)}, onde o banco cobrou. Mudar a ` +
-              'data a devolve à fatura da data; as parcelas seguintes ficam onde estão.'
-            : `Esta compra está na fatura de ${formatMonthLabel(initial.invoice_month)}, onde o banco cobrou. Mudar a ` +
-              'data, a forma de pagamento ou o cartão a devolve à fatura da data.'}
+            ? `Esta parcela está na fatura de ${chosenInvoice(initial.invoice_month, initial.payment_date)}, onde o banco cobrou. Mudar a data a devolve à ` +
+              'fatura da data; as parcelas seguintes ficam onde estão.'
+            : `Esta compra está na fatura de ${chosenInvoice(initial.invoice_month, initial.payment_date)}, onde o banco cobrou. Mudar a data, a forma de ` +
+              'pagamento ou o cartão a devolve à fatura da data.'}
         </p>
       )}
       <FieldGroup className="gap-4">
