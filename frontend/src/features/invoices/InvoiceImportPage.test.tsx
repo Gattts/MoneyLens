@@ -360,6 +360,12 @@ describe('AppTotalCheck', () => {
     expect(document.querySelector('.text-income, .text-expense')).toBeNull()
   })
 
+  it('fatura com mais crédito que compras mostra o impresso como crédito, sem "-R$"', () => {
+    render(<AppTotalCheck invoice={detail({ ...confirmed, total_cents: -4_000, app_total_cents: 1_000 })} />)
+    expect(text()).toContain('No app: R$ 10,00 · Na fatura: crédito de R$ 40,00 · Diferença: R$ 50,00.')
+    expect(text()).not.toMatch(/-\s?R\$/)
+  })
+
   it('sem o total do app (não confirmada ou extrato), não mostra nada', () => {
     render(<AppTotalCheck invoice={detail({ total_cents: 125_000, app_total_cents: null })} />)
     render(<AppTotalCheck invoice={detail({ ...confirmed, source: 'account_statement', app_total_cents: null })} />)

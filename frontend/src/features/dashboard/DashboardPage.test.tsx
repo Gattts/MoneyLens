@@ -254,6 +254,15 @@ describe('DashboardPage, card de cartões', () => {
     expect(section.textContent).not.toMatch(/-\s?R\$/)
   })
 
+  it('com crédito sobrando no cartão, a barra do limite fica em 0%, e não negativa', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, used_cents: -16_500, available_cents: 516_500 }])
+    renderAt('/?mes=2026-08')
+    const section = await cardsSection()
+    const bar = await within(section).findByRole('progressbar', { name: 'Limite usado' })
+    expect(bar).toHaveAttribute('aria-valuenow', '0')
+    expect(section.textContent).not.toMatch(/-\s?\d+(,\d+)?%/)
+  })
+
   it('a fatura aberta antecipada mostra o antecipado', async () => {
     const month = currentMonth()
     const open = {

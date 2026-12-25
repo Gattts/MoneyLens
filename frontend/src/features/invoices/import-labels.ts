@@ -1,3 +1,4 @@
+import { invoiceTotalText } from '@/features/cards/invoice-status'
 import { formatDate } from '@/lib/dates'
 import { bankName } from '@/lib/labels'
 import { formatCents } from '@/lib/money'
@@ -19,7 +20,12 @@ export function importHeading(item: InvoiceImport): string {
 }
 
 export function importDescription(detail: InvoiceImportDetail): string {
-  if (!isStatement(detail)) return `${importHeading(detail)} · total ${formatCents(detail.total_cents)}`
+  if (!isStatement(detail)) {
+    // A fatura do Nubank com mais crédito que compras imprime um total negativo: vira "crédito de R$ X".
+    const total =
+      detail.total_cents < 0 ? invoiceTotalText(detail.total_cents) : `total ${formatCents(detail.total_cents)}`
+    return `${importHeading(detail)} · ${total}`
+  }
   const income = detail.lines.filter((line) => line.is_credit).reduce((sum, line) => sum + line.amount_cents, 0)
   return `${importHeading(detail)} · entradas ${formatCents(income)} · saídas ${formatCents(detail.total_cents)}`
 }

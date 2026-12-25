@@ -4,10 +4,11 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { Amount } from '@/components/money-display'
+import { Amount, MaskedText } from '@/components/money-display'
 import { PageHeader } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
+import { invoiceTotalText } from '@/features/cards/invoice-status'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { api } from '@/lib/api'
 import { useCards, useCategories, useInvoiceImport, useRefreshData } from '@/lib/queries'
@@ -35,9 +36,9 @@ export function AppTotalCheck({ invoice }: { invoice: InvoiceImportDetail }) {
   }
   return (
     <p className="text-sm text-muted-foreground">
-      No app: <Amount cents={app} /> · Na fatura: <Amount cents={invoice.total_cents} /> · Diferença:{' '}
-      <Amount cents={Math.abs(app - invoice.total_cents)} />. Confira as linhas que ficaram de fora e as compras
-      lançadas à mão nesta fatura.
+      No app: <Amount cents={app} /> · Na fatura: <MaskedText text={invoiceTotalText(invoice.total_cents)} /> ·
+      Diferença: <Amount cents={Math.abs(app - invoice.total_cents)} />. Confira as linhas que ficaram de fora e as
+      compras lançadas à mão nesta fatura.
     </p>
   )
 }

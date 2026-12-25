@@ -358,7 +358,7 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
       </div>
       <ProgressBar
         label="Limite usado"
-        value={card.used_cents}
+        value={Math.max(card.used_cents, 0)} // com crédito sobrando, nada do limite está usado
         max={card.limit_cents}
         tone="neutral"
         detail={invoice.data ? `${invoiceDates(invoice.data)} · ${available}` : available}
