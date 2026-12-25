@@ -257,26 +257,32 @@ def _line(
     existing = _existing_parcel(session, card_id, line, claimed)
     if existing is not None:
         # A linha aponta para a parcela existente: o "desfazer" de outra fatura não a apaga por baixo dela.
+        # A parcela longe da fatura importada é de outra série parecida com esta: não se liga nem se move.
+        near = bool(existing) and _near_imported(card, existing, imported, session)
         return InvoiceLine(
             **fields,
             status=LineStatus.SKIPPED,
             skip_reason=SkipReason.EXISTING_INSTALLMENT,
-            transaction_id=existing or None,
+            transaction_id=existing if near else None,
         )
     duplicate = possible_duplicate(session, card_id, line)
     if duplicate is not None:
-        by_date = card.calendar.invoice_month_for(session.get_one(Transaction, duplicate).date)
-        near = abs(months_between(by_date, imported)) <= MAX_MOVE
         return InvoiceLine(
             **fields,
             status=LineStatus.SKIPPED,
             skip_reason=SkipReason.DUPLICATE,
-            duplicate_of_id=duplicate if near else None,
+            duplicate_of_id=duplicate if _near_imported(card, duplicate, imported, session) else None,
         )
     rule = find_rule(key, rules, Kind.EXPENSE)  # compra no cartão é sempre despesa
     if rule is None:
         return InvoiceLine(**fields, status=LineStatus.PENDING)
     return InvoiceLine(**fields, status=LineStatus.IDENTIFIED, category_id=rule.category_id, rule_id=rule.id)
+
+
+def _near_imported(card: CreditCard, transaction_id: int, imported: date, session: Session) -> bool:
+    """A fatura da data do lançamento está a até `MAX_MOVE` da importada: a confirmação pode levá-lo."""
+    by_date = card.calendar.invoice_month_for(session.get_one(Transaction, transaction_id).date)
+    return abs(months_between(by_date, imported)) <= MAX_MOVE
 
 
 def _existing_parcel(session: Session, card_id: int, line: ParsedLine, claimed: set[int]) -> int | None:
