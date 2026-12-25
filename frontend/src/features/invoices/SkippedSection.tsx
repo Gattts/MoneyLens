@@ -33,6 +33,12 @@ function reasonText(line: InvoiceLine): string | null {
       ? `Parece o pagamento da fatura ${suggestion.card_name} (venc. ${formatDayMonth(suggestion.due_date)})`
       : 'Pagamento de fatura: escolha o cartão e a fatura'
   }
+  // A trava de distância deixou onde está a parcela parecida de outra compra: nada foi ligado a esta linha.
+  if (line.skip_reason === 'existing_installment' && line.transaction_id === null) {
+    const { installment_number: number, installment_total: total } = line
+    const parcel = number && total ? `a parcela ${number}/${total}` : 'uma parcela'
+    return `Parece ${parcel} de uma compra já lançada, mas ela está longe desta fatura e ficou onde está. Se for uma compra nova, lance à mão.`
+  }
   if (line.duplicate_of) return `Parece a fixa ${line.duplicate_of}: confirme a fixa no Início.`
   return line.skip_reason && SKIP_REASON_LABELS[line.skip_reason]
 }

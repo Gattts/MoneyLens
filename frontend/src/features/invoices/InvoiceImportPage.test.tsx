@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
 import { setValuesHidden } from '@/lib/hidden-values'
-import type { Card } from '@/lib/types'
+import type { Card, InvoiceLine } from '@/lib/types'
 import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { IdentifiedSection } from './IdentifiedSection'
@@ -132,6 +132,28 @@ describe('SkippedSection', () => {
     await user.click(screen.getByRole('button', { name: 'Importar mesmo assim' }))
     expect(include).toHaveBeenCalledWith(7)
     expect(onChanged).toHaveBeenCalled()
+  })
+})
+
+describe('parcela já lançada fora da importação', () => {
+  it('a que a trava deixou solta, sem lançamento ligado, não diz já lançada e pede para lançar à mão', async () => {
+    const user = userEvent.setup()
+    const parcel: Partial<InvoiceLine> = {
+      status: 'skipped',
+      skip_reason: 'existing_installment',
+      installment_number: 4,
+      installment_total: 10,
+    }
+    const lines = [
+      line({ ...parcel, id: 7, description: 'TV LOJA', transaction_id: 42 }),
+      line({ ...parcel, id: 8, description: 'SOFA LOJA', transaction_id: null }),
+    ]
+    renderWithQueries(<SkippedSection lines={lines} onChanged={vi.fn()} />)
+    await user.click(screen.getByText('Fora da importação (2)'))
+    const item = (text: string) => screen.getAllByRole('listitem').find((li) => li.textContent?.includes(text))!
+    expect(within(item('TV LOJA')).getByText('Parcela já lançada')).toBeInTheDocument()
+    expect(within(item('SOFA LOJA')).queryByText('Parcela já lançada')).not.toBeInTheDocument()
+    expect(item('SOFA LOJA').textContent).toMatch(/parcela 4\/10 .*lance à mão/)
   })
 })
 
