@@ -27,7 +27,13 @@ export function TransactionDialog({ open, onOpenChange, transaction, month }: Tr
   async function save(payload: TransactionCreate) {
     if (transaction) {
       await api.transactions.update(transaction.id, payload)
-      toast.success('Lançamento atualizado.')
+      // Como no servidor: a parcela que estava em outra fatura e mudou de data volta, com as seguintes, à da data.
+      const back = transaction.installment_group && transaction.invoice_month && payload.date !== transaction.date
+      toast.success(
+        back
+          ? 'Lançamento atualizado. Ela e as parcelas seguintes voltaram à fatura da data.'
+          : 'Lançamento atualizado.',
+      )
     } else {
       const created = await api.transactions.create(payload)
       toast.success(created.length > 1 ? `Compra lançada em ${created.length} parcelas.` : 'Lançamento salvo.')
