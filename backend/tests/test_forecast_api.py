@@ -259,7 +259,9 @@ def test_investment_fixa_on_the_card_counts_in_the_month_the_invoice_is_due(clie
     assert body["total"]["savings_cents"] == 50_000
 
 
-def test_investment_fixa_on_the_card_due_next_month_stays_out_of_this_forecast(client, monkeypatch, investments):
+def test_investment_fixa_on_the_card_due_next_month_stays_out_of_this_forecast(
+    client, monkeypatch, investments
+):
     """A de 15/10 cai na fatura de outubro, que vence em 05/11: conta em novembro, não em outubro."""
     _fixed_prediction(monkeypatch, 0.5, 0.9)
     card = create_card(client, closing_day=29, due_day=5)
