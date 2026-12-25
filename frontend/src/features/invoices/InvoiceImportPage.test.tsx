@@ -1,15 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import type { Card } from '@/lib/types'
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { IdentifiedSection } from './IdentifiedSection'
 import { ImportActions } from './ImportActions'
-import { AppTotalCheck } from './InvoiceImportPage'
+import { AppTotalCheck, InvoiceImportPage } from './InvoiceImportPage'
 import { SkippedSection } from './SkippedSection'
 import { StandbySection } from './StandbySection'
 import { category, detail, line, statement } from './test-data'
@@ -21,7 +24,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
     api: {
       ...original.api,
       invoiceLines: { update: vi.fn(), include: vi.fn(), ignore: vi.fn(), registerPayment: vi.fn() },
-      cards: { ...original.api.cards, invoiceMonth: vi.fn() },
+      cards: { ...original.api.cards, invoiceMonth: vi.fn(), list: vi.fn() },
+      invoices: { ...original.api.invoices, get: vi.fn() },
+      categories: { ...original.api.categories, list: vi.fn() },
     },
   }
 })
@@ -188,7 +193,9 @@ describe('SkippedSection no extrato', () => {
       <SkippedSection lines={lines} investment={{ applied_cents: 105000, redeemed_cents: 2700 }} onChanged={vi.fn()} />,
     )
     await user.click(screen.getByText('Fora da importação (1)'))
-    expect(screen.getByText('Aplicou R$ 1.050,00, resgatou R$ 27,00.')).toBeInTheDocument()
+    expect(screen.getByText(/^Aplicou/).textContent?.replace(/\s/g, ' ')).toBe(
+      'Aplicou R$ 1.050,00, resgatou R$ 27,00.',
+    )
     expect(screen.getByText('Investimento ou cofrinho (veja o resumo acima)')).toBeInTheDocument()
   })
 })
@@ -335,5 +342,37 @@ describe('AppTotalCheck', () => {
     render(<AppTotalCheck invoice={detail({ total_cents: 125_000, app_total_cents: null })} />)
     render(<AppTotalCheck invoice={detail({ ...confirmed, source: 'account_statement', app_total_cents: null })} />)
     expect(text()).toBe('')
+  })
+})
+
+describe('olho fechado', () => {
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      vi.mocked(api.categories.list).mockResolvedValue(CATEGORIES)
+      vi.mocked(api.cards.list).mockResolvedValue([])
+      vi.mocked(api.invoices.get).mockResolvedValue(
+        detail({
+          confirmed_at: '2026-10-28T13:00:00Z',
+          app_total_cents: 7_000,
+          lines: [
+            line({ id: 1, status: 'identified', category_id: 10, description: 'UBER' }),
+            line({ id: 2, status: 'pending', description: 'LOJA NOVA' }),
+            line({ id: 3, status: 'skipped', skip_reason: 'ignored', description: 'ESTORNO', is_credit: true }),
+          ],
+        }),
+      )
+      renderWithQueries(
+        <MemoryRouter initialEntries={['/faturas/5']}>
+          <Routes>
+            <Route path="/faturas/:id" element={<InvoiceImportPage />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+      await screen.findByText(/^No app/)
+      expectNoMaskSpoken()
+    } finally {
+      setValuesHidden(false)
+    }
   })
 })

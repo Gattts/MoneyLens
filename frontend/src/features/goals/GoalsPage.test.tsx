@@ -4,7 +4,10 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import type { Goal } from '@/lib/types'
+
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { GoalsPage } from './GoalsPage'
 
@@ -41,6 +44,20 @@ function renderPage(path = '/metas') {
 }
 
 describe('GoalsPage', () => {
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      vi.mocked(api.goals.list).mockResolvedValue([
+        goal({ id: 1, name: 'Viagem', target_date: '2027-12-31', months_left: 12, monthly_needed_cents: 6_000 }),
+      ])
+      renderPage()
+      await screen.findByText(/Viagem/)
+      expectNoMaskSpoken()
+    } finally {
+      setValuesHidden(false)
+    }
+  })
+
   it('a meta atrasada ganha o selo "atrasada" e a barra âmbar; a em dia, a barra da marca', async () => {
     vi.mocked(api.goals.list).mockResolvedValue([
       goal({ id: 1, name: 'Viagem', target_date: '2020-01-31', months_left: 0, monthly_needed_cents: 80_000 }),

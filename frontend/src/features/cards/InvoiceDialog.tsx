@@ -1,7 +1,7 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { useState } from 'react'
 
-import { Amount } from '@/components/money-display'
+import { Amount, MaskedText } from '@/components/money-display'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { FormDialog } from '@/components/FormDialog'
 import { Badge } from '@/components/ui/badge'
@@ -12,7 +12,6 @@ import { toast } from 'sonner'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { api } from '@/lib/api'
 import { PAYMENT_SOURCE_LABELS } from '@/lib/labels'
-import { formatCents } from '@/lib/money'
 import { useInvoice, useRefreshData } from '@/lib/queries'
 import type { Card, CardPayment, Invoice, InvoiceStatus, Transaction } from '@/lib/types'
 
@@ -46,7 +45,7 @@ function PaymentsSection({ cardId, invoice }: { cardId: number; invoice: Invoice
           {invoice.payments.map((payment) => (
             <li key={payment.id} className="flex items-center justify-between gap-2">
               <span>
-                Pago em {formatDate(payment.paid_on)} · {formatCents(payment.amount_cents)} ·{' '}
+                Pago em {formatDate(payment.paid_on)} · <Amount cents={payment.amount_cents} /> ·{' '}
                 {PAYMENT_SOURCE_LABELS[payment.source]}
               </span>
               {payment.source !== 'card_invoice' && (
@@ -217,10 +216,14 @@ export function InvoiceDialog({
           <div className="grid grid-cols-2 gap-3 rounded-lg border p-3 text-sm">
             <div>
               <p className="text-muted-foreground">Total</p>
-              <p className="text-lg font-semibold tabular-nums">{invoiceTotalText(invoice.data.total_cents)}</p>
+              <p className="text-lg font-semibold tabular-nums">
+                <MaskedText text={invoiceTotalText(invoice.data.total_cents)} />
+              </p>
             </div>
             <div className="text-right">
-              <Badge variant="outline">{invoiceStatusText(invoice.data)}</Badge>
+              <Badge variant="outline">
+                <MaskedText text={invoiceStatusText(invoice.data)} />
+              </Badge>
             </div>
             <p className="text-muted-foreground">Fecha em {formatDate(invoice.data.closing_date)}</p>
             <p className="text-right text-muted-foreground">Vence em {formatDate(invoice.data.due_date)}</p>

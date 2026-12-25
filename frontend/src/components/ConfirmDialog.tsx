@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { MaskedText } from '@/components/money-display'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import {
   AlertDialog,
@@ -47,7 +48,9 @@ export function ConfirmDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
+          <AlertDialogDescription>
+            {typeof description === 'string' ? <MaskedText text={description} /> : description}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{cancelLabel}</AlertDialogCancel>

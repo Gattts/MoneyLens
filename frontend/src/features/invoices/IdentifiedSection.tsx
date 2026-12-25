@@ -7,7 +7,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { formatDate } from '@/lib/dates'
-import { formatCents } from '@/lib/money'
 import type { Category, InvoiceLine } from '@/lib/types'
 
 import { CategorySelect } from './CategorySelect'
@@ -72,7 +71,7 @@ export function IdentifiedSection({
                     {group.category.icon} {group.category.name}
                   </span>
                   <span className="text-sm text-muted-foreground">
-                    {group.lines.length} lançamento(s) · {formatCents(group.totalCents)}
+                    {group.lines.length} lançamento(s) · <Amount cents={group.totalCents} />
                   </span>
                 </summary>
                 <ul className="mt-3 flex flex-col gap-2">

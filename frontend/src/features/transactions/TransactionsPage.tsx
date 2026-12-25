@@ -105,7 +105,7 @@ export function TransactionsPage() {
             `Nenhuma saída em ${formatMonthName(month)}.`
           ) : (
             <>
-              {future ? 'Devem sair' : 'Saíram'} <Amount cents={totals.expenseCents} tone="expense" /> em{' '}
+              {future ? 'Devem sair' : 'Saíram'} <Amount cents={totals.expenseCents} tone="expense" spoken={false} /> em{' '}
               {formatMonthName(month)}.
             </>
           )
@@ -115,11 +115,19 @@ export function TransactionsPage() {
             <>
               <Chip>
                 {labels.income}{' '}
-                <Amount cents={totals.incomeCents} tone={totals.incomeCents > 0 ? 'income' : undefined} />
+                <Amount
+                  cents={totals.incomeCents}
+                  tone={totals.incomeCents > 0 ? 'income' : undefined}
+                  spoken={false}
+                />
               </Chip>
               <Chip>
                 {labels.expense}{' '}
-                <Amount cents={totals.expenseCents} tone={totals.expenseCents > 0 ? 'expense' : undefined} />
+                <Amount
+                  cents={totals.expenseCents}
+                  tone={totals.expenseCents > 0 ? 'expense' : undefined}
+                  spoken={false}
+                />
               </Chip>
               {totals.savingsCents > 0 && (
                 <Chip>

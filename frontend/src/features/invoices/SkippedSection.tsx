@@ -6,7 +6,6 @@ import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { api } from '@/lib/api'
 import { formatDate, formatDayMonth } from '@/lib/dates'
 import { SKIP_REASON_LABELS } from '@/lib/labels'
-import { formatCents } from '@/lib/money'
 import type { Card, InvoiceImportDetail, InvoiceLine } from '@/lib/types'
 
 import { CardPaymentActions } from './CardPaymentActions'
@@ -69,7 +68,7 @@ export function SkippedSection({
       <summary className="cursor-pointer font-medium">Fora da importação ({skipped.length})</summary>
       {investment && (investment.applied_cents > 0 || investment.redeemed_cents > 0) && (
         <p className="mt-3 text-sm">
-          Aplicou {formatCents(investment.applied_cents)}, resgatou {formatCents(investment.redeemed_cents)}.
+          Aplicou <Amount cents={investment.applied_cents} />, resgatou <Amount cents={investment.redeemed_cents} />.
         </p>
       )}
       <ul className="mt-3 flex flex-col gap-2">

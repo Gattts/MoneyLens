@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { useYearParam } from '@/hooks/usePeriodParams'
 import { currentMonth, formatMonthLabel, formatMonthShort } from '@/lib/dates'
 import { THERMOMETER_LABELS } from '@/lib/labels'
-import { directionOf, formatAxisValue, formatCents } from '@/lib/money'
+import { directionOf, formatAxisValue } from '@/lib/money'
 import { useYearSummary } from '@/lib/queries'
 import type { PeriodTotals, YearMonth } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -40,10 +40,18 @@ function MonthRow({ month }: { month: YearMonth }) {
         {label}
         {pending && <span title="Inclui fixas ainda não confirmadas"> *</span>}
       </TableCell>
-      <TableCell className="text-right tabular-nums">{formatCents(month.income.total_cents)}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatCents(month.needs.total_cents)}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatCents(month.wants.total_cents)}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatCents(month.savings.total_cents)}</TableCell>
+      <TableCell className="text-right tabular-nums">
+        <Amount cents={month.income.total_cents} />
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        <Amount cents={month.needs.total_cents} />
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        <Amount cents={month.wants.total_cents} />
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        <Amount cents={month.savings.total_cents} />
+      </TableCell>
       <TableCell className="text-right font-medium">
         <Amount cents={month.balance_cents} tone={directionOf(month.balance_cents)} />
       </TableCell>
@@ -81,12 +89,12 @@ export function AnnualPage() {
           ) : settled.balance_cents >= 0 ? (
             <>
               Em {settled.year}, {closed ? 'sobraram' : 'devem sobrar'}{' '}
-              <Amount cents={settled.balance_cents} tone={directionOf(settled.balance_cents)} />.
+              <Amount cents={settled.balance_cents} tone={directionOf(settled.balance_cents)} spoken={false} />.
             </>
           ) : (
             <>
               Em {settled.year}, {closed ? 'faltaram' : 'devem faltar'}{' '}
-              <Amount cents={settled.balance_cents} tone="expense" />.
+              <Amount cents={settled.balance_cents} tone="expense" spoken={false} />.
             </>
           )
         }
@@ -98,10 +106,11 @@ export function AnnualPage() {
                 <Amount
                   cents={settled.income.total_cents}
                   tone={settled.income.total_cents > 0 ? 'income' : undefined}
+                  spoken={false}
                 />
               </Chip>
               <Chip>
-                {labels.spent} <Amount cents={spent} tone={spent > 0 ? 'expense' : undefined} />
+                {labels.spent} <Amount cents={spent} tone={spent > 0 ? 'expense' : undefined} spoken={false} />
               </Chip>
               {invested > 0 && (
                 <Chip>
@@ -183,7 +192,7 @@ export function AnnualPage() {
                             {chartConfig[name as keyof typeof chartConfig]?.label ?? name}
                           </span>
                           <span className="font-medium tabular-nums">
-                            {formatCents(Math.round(Number(value) * 100))}
+                            <Amount cents={Math.round(Number(value) * 100)} />
                           </span>
                         </div>
                       )}
@@ -219,16 +228,16 @@ export function AnnualPage() {
                 <TableRow>
                   <TableCell>Total</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCents(summary.data.income.total_cents)}
+                    <Amount cents={summary.data.income.total_cents} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCents(summary.data.needs.total_cents)}
+                    <Amount cents={summary.data.needs.total_cents} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCents(summary.data.wants.total_cents)}
+                    <Amount cents={summary.data.wants.total_cents} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCents(summary.data.savings.total_cents)}
+                    <Amount cents={summary.data.savings.total_cents} />
                   </TableCell>
                   <TableCell className="text-right">
                     <Amount cents={summary.data.balance_cents} tone={directionOf(summary.data.balance_cents)} />

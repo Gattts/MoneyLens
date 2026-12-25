@@ -169,7 +169,7 @@ describe('com o olho fechado, os formulários mostram o valor real', () => {
     fireEvent.change(screen.getByLabelText('Melhor dia de compra (fechamento)'), { target: { value: '2027-01-04' } })
     await user.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(plain((await screen.findByText(/^Mercado 04\/01/)).textContent)).toBe(
-      'Mercado 04/01 (R$ •••••) vai para a fatura de fevereiro de 2027',
+      'Mercado 04/01 (R$ •••••valor oculto) vai para a fatura de fevereiro de 2027',
     )
   })
 })

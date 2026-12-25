@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { setValuesHidden } from '@/lib/hidden-values'
 
-import { Amount, ProgressBar, StatCard } from './money-display'
+import { spokenText } from '@/test/spoken-text'
+
+import { Amount, MaskedText, ProgressBar, StatCard } from './money-display'
 
 const text = (element: Element | null | undefined) => (element?.textContent ?? '').replace(/\s/g, ' ')
 const statValue = (container: HTMLElement) => container.querySelector('[data-slot="card-title"]')
@@ -155,5 +157,43 @@ describe('com os valores escondidos', () => {
     setValuesHidden(true)
     render(<Amount cents={5000} tone="income" visible />)
     expect(screen.getByText('R$ 50,00')).toBeInTheDocument()
+  })
+})
+
+describe('olho fechado no leitor de tela', () => {
+  afterEach(() => setValuesHidden(false))
+
+  it('MaskedText lê a máscara dentro do texto como "valor oculto"', () => {
+    setValuesHidden(true)
+    const { container } = render(<MaskedText text="disponível R$ •••••" />)
+    expect(spokenText(container)).toBe('disponível valor oculto')
+    expect(text(container)).toContain('R$ •••••')
+  })
+
+  it('MaskedText sem máscara devolve o texto como está', () => {
+    const { container } = render(<MaskedText text="disponível R$ 10,00" />)
+    expect(spokenText(container)).toBe('disponível R$ 10,00')
+  })
+
+  it('Amount com spoken={false} não diz "saída"; o padrão diz', () => {
+    const quiet = render(<Amount cents={-100} tone="expense" spoken={false} />)
+    expect(text(quiet.container)).toBe('↓ R$ 1,00')
+    expect(quiet.container.textContent).not.toContain('saída')
+    quiet.unmount()
+    const { container } = render(<Amount cents={-100} tone="expense" />)
+    expect(text(container)).toBe('saída, ↓ R$ 1,00')
+  })
+
+  it('o detalhe da barra e a dica do card, em texto, leem a máscara como "valor oculto"', () => {
+    setValuesHidden(true)
+    const { container } = render(
+      <>
+        <ProgressBar label="Mercado" value={1} max={2} tone="needs" detail="R$ ••••• de R$ •••••" />
+        <StatCard title="Gastos" cents={100} tone="expense" hint="R$ ••••• ainda previsto" />
+      </>,
+    )
+    expect(spokenText(container)).not.toContain('•')
+    expect(spokenText(container)).toContain('valor oculto de valor oculto')
+    expect(spokenText(container)).toContain('valor oculto ainda previsto')
   })
 })

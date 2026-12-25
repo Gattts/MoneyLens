@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
-import { Amount, ProgressBar, StatCard, StatCardSkeleton } from '@/components/money-display'
+import { Amount, MaskedText, ProgressBar, StatCard, StatCardSkeleton } from '@/components/money-display'
 import { PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
@@ -137,10 +137,15 @@ function BudgetSection({ summary }: { summary: MonthSummary }) {
               overflowIsBad={line.bucket !== 'savings'}
               detail={
                 <>
-                  {formatCents(line.used_cents)} de {formatCents(line.planned_cents)} ·{' '}
+                  <Amount cents={line.used_cents} /> de <Amount cents={line.planned_cents} /> ·{' '}
                   {line.remaining_cents >= 0
-                    ? `${line.bucket === 'savings' ? 'faltam' : 'sobram'} ${formatCents(line.remaining_cents)}`
-                    : `${line.bucket === 'savings' ? 'passou da meta em' : 'estourou em'} ${formatCents(-line.remaining_cents)}`}
+                    ? line.bucket === 'savings'
+                      ? 'faltam'
+                      : 'sobram'
+                    : line.bucket === 'savings'
+                      ? 'passou da meta em'
+                      : 'estourou em'}{' '}
+                  <Amount cents={Math.abs(line.remaining_cents)} />
                 </>
               }
             />
@@ -237,7 +242,7 @@ function CategoriesSection({ summary }: { summary: MonthSummary }) {
               max={largest}
               tone="neutral"
               overflowIsBad={false}
-              detail={formatCents(category.total_cents)}
+              detail={<Amount cents={category.total_cents} />}
             />
           ))}
         </div>
@@ -340,8 +345,12 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
           </Button>
         ) : invoice.data ? (
           <span className="flex items-center gap-2">
-            <span className="tabular-nums">{invoiceTotalText(invoice.data.total_cents)}</span>
-            <Badge variant="outline">{invoiceStatusText(invoice.data)}</Badge>
+            <span className="tabular-nums">
+              <MaskedText text={invoiceTotalText(invoice.data.total_cents)} />
+            </span>
+            <Badge variant="outline">
+              <MaskedText text={invoiceStatusText(invoice.data)} />
+            </Badge>
           </span>
         ) : (
           <span className="text-muted-foreground">Carregando…</span>
@@ -363,9 +372,14 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
       {showOpen && (
         <div className="flex flex-wrap items-baseline gap-x-2">
           <p className="text-xs text-muted-foreground">
-            Aberta agora: {invoiceTotalText(open.total_cents)}
-            {open.paid_cents > 0 && ` · antecipado ${formatCents(open.paid_cents)}`} · fecha{' '}
-            {sourced(formatDayMonth(open.closing_date), open.closing_source)} · vence{' '}
+            Aberta agora: <MaskedText text={invoiceTotalText(open.total_cents)} />
+            {open.paid_cents > 0 && (
+              <>
+                {' '}
+                · antecipado <Amount cents={open.paid_cents} />
+              </>
+            )}{' '}
+            · fecha {sourced(formatDayMonth(open.closing_date), open.closing_source)} · vence{' '}
             {sourced(formatDayMonth(open.due_date), open.due_source)}
           </p>
           {canCheck(open) && <CheckDatesButton invoice={open} onClick={() => setChecking(open)} />}
@@ -403,7 +417,7 @@ function DeferredSection({ deferred }: { deferred: MonthSummary['deferred'] }) {
           >
             <span className="font-medium">{item.card_name}</span>
             <span className="tabular-nums">
-              {formatCents(item.total_cents)} · entra em {formatMonthShort(item.payment_month)}
+              <Amount cents={item.total_cents} /> · entra em {formatMonthShort(item.payment_month)}
             </span>
           </li>
         ))}
@@ -421,7 +435,7 @@ function StandbyNotice() {
     <SectionCard title="Importações com itens em standby">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span>
-          {count} item(ns) em standby ({formatCents(cents)})
+          {count} item(ns) em standby (<Amount cents={cents} />)
         </span>
         <Button asChild size="sm" variant="outline">
           <Link to="/faturas">Resolver</Link>
@@ -461,7 +475,11 @@ export function DashboardPage() {
           summary.isError ? undefined : stat ? (
             <>
               {stat.sentence.before}
-              <Amount cents={stat.cents} tone={stat.tone === 'danger' ? 'expense' : directionOf(stat.cents)} />
+              <Amount
+                cents={stat.cents}
+                tone={stat.tone === 'danger' ? 'expense' : directionOf(stat.cents)}
+                spoken={!stat.sentence.saysDirection}
+              />
               {stat.sentence.after}
             </>
           ) : (

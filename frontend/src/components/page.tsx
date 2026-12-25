@@ -1,6 +1,7 @@
 import { InfoIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { MaskedText } from '@/components/money-display'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatMonthName } from '@/lib/dates'
 import { cn } from '@/lib/utils'
@@ -41,7 +42,11 @@ export function PageHeader({
         ) : (
           <>
             <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">{title}</h1>
-            {description && <p className="text-sm text-muted-foreground">{description}</p>}
+            {description && (
+              <p className="text-sm text-muted-foreground">
+                <MaskedText text={description} />
+              </p>
+            )}
           </>
         )}
         {chips && <div className="flex flex-wrap items-center gap-2 pt-1">{chips}</div>}
@@ -108,7 +113,11 @@ export function SectionCard({
       <CardHeader className="flex flex-row items-start justify-between gap-2">
         <div className="flex flex-col gap-1">
           <CardTitle>{title}</CardTitle>
-          {description && <CardDescription>{description}</CardDescription>}
+          {description && (
+            <CardDescription>
+              <MaskedText text={description} />
+            </CardDescription>
+          )}
         </div>
         {action}
       </CardHeader>

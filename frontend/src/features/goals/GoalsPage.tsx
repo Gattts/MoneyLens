@@ -1,7 +1,7 @@
 import { ArchiveIcon, ArchiveRestoreIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { Amount, ProgressBar } from '@/components/money-display'
+import { Amount, MaskedText, ProgressBar } from '@/components/money-display'
 import { Chip, InfoNote, PageHeader, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -133,8 +133,16 @@ export function GoalsPage() {
                     overflowIsBad={false}
                     detail={`${formatCents(goal.saved_cents)} de ${formatCents(goal.target_cents)}`}
                   />
-                  {goal.remaining_cents > 0 && <p className="text-sm">Faltam {formatCents(goal.remaining_cents)}.</p>}
-                  {pace(goal) && <p className="text-sm text-muted-foreground">{pace(goal)}</p>}
+                  {goal.remaining_cents > 0 && (
+                    <p className="text-sm">
+                      Faltam <Amount cents={goal.remaining_cents} />.
+                    </p>
+                  )}
+                  {pace(goal) && (
+                    <p className="text-sm text-muted-foreground">
+                      <MaskedText text={pace(goal) ?? ''} />
+                    </p>
+                  )}
                 </CardContent>
                 <CardFooter className="flex flex-wrap gap-2">
                   <Button variant="ghost" size="sm" onClick={() => editor.edit(goal)}>

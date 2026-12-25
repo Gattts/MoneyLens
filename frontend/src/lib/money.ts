@@ -40,6 +40,11 @@ export function formatCents(cents: number): string {
   return areValuesHidden() ? MASKED_AMOUNT : formatCentsVisible(cents)
 }
 
+/** O valor para o leitor de tela num `aria-label` ou `title`: com o olho fechado, "valor oculto". */
+export function spokenCents(cents: number): string {
+  return areValuesHidden() ? 'valor oculto' : formatCentsVisible(cents)
+}
+
 /** O valor real mesmo com o olho fechado: formulários (campos e textos de ajuda). */
 export function formatCentsVisible(cents: number): string {
   return currency.format(cents / 100)

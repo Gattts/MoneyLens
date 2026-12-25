@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-import { Amount } from '@/components/money-display'
+import { Amount, MaskedText } from '@/components/money-display'
 import { SectionCard } from '@/components/page'
 import { LoadingBlock } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
@@ -142,7 +142,11 @@ export function LeftoverCard() {
           <p className="text-muted-foreground">{nothingText(data)}</p>
         ) : (
           <>
-            {!data.balance && <p>{outflowText(data)}</p>}
+            {!data.balance && (
+              <p>
+                <MaskedText text={outflowText(data)} />
+              </p>
+            )}
             <ul className="flex flex-col gap-2">
               {items.map((item, index) => {
                 const detail = itemDetail(item)
@@ -184,7 +188,7 @@ export function LeftoverCard() {
                 (data.end_cents ?? 0) < 0 && 'text-expense',
               )}
             >
-              {footerText(data)}
+              <MaskedText text={footerText(data)} />
             </p>
             {negative && <p className="text-expense">{negative}</p>}
           </div>

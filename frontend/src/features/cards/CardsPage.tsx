@@ -10,7 +10,7 @@ import {
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-import { Amount, ProgressBar } from '@/components/money-display'
+import { Amount, MaskedText, ProgressBar } from '@/components/money-display'
 import { Chip, InfoNote, PageHeader, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -152,10 +152,12 @@ export function CardsPage() {
                 <div className="rounded-lg bg-muted/60 p-3 text-sm">
                   <div className="flex items-center justify-between gap-2">
                     <span>Fatura atual</span>
-                    <Badge variant="outline">{invoiceStatusText(card.current_invoice)}</Badge>
+                    <Badge variant="outline">
+                      <MaskedText text={invoiceStatusText(card.current_invoice)} />
+                    </Badge>
                   </div>
                   <p className="mt-1 text-xl font-semibold tabular-nums">
-                    {invoiceTotalText(card.current_invoice.total_cents)}
+                    <MaskedText text={invoiceTotalText(card.current_invoice.total_cents)} />
                   </p>
                   <p className="text-xs text-muted-foreground">
                     Fecha em {formatDate(card.current_invoice.closing_date)} · vence em{' '}

@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 
+import { MaskedText } from '@/components/money-display'
 import { PageHeader, SectionCard } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
@@ -24,7 +25,7 @@ function ImportRow({ item, cards }: { item: InvoiceImport; cards: Card[] }) {
         <span>
           <span className="font-medium">{importHeading(item)}</span>
           <span className="block text-sm text-muted-foreground">
-            {name} · {item.line_count} linhas · {total}
+            {name} · {item.line_count} linhas · <MaskedText text={total} />
           </span>
         </span>
         <span className="flex flex-wrap gap-2">

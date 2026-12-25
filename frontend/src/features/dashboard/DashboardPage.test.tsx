@@ -2,14 +2,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MonthPill } from '@/components/layout/MonthPill'
 import { api, ApiError } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import type { Card, Invoice, MonthSummary, Transaction } from '@/lib/types'
 
 import { forecast } from '../forecast/test-data'
 import { addMonths, currentMonth, formatMonthLabel } from '@/lib/dates'
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { DashboardPage } from './DashboardPage'
 import { leftover, withoutBalance } from './test-data'
@@ -485,7 +487,7 @@ describe('DashboardPage, quanto vai sobrar', () => {
       vi.mocked(api.summary.month).mockResolvedValue({ ...SUMMARY, month: '2026-11', balance_cents: 184_000 })
       renderAt('/?mes=2026-11')
       expect(screen.getByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
-      expect(await screen.findByText(/^Sobraram/)).toHaveTextContent('Sobraram entrada, ↑ R$ 1.840,00 em novembro.')
+      expect(await screen.findByText(/^Sobraram/)).toHaveTextContent('Sobraram ↑ R$ 1.840,00 em novembro.')
     } finally {
       vi.useRealTimers()
     }
@@ -586,7 +588,7 @@ describe('DashboardPage, aviso de standby', () => {
   it('fala de importações, não só de faturas', async () => {
     renderAt('/?mes=2026-08')
     expect(await screen.findByText('Importações com itens em standby')).toBeInTheDocument()
-    expect(screen.getByText('2 item(ns) em standby (R$ 50,00)')).toBeInTheDocument()
+    expect(plain(screen.getByText(/item\(ns\) em standby/).textContent)).toBe('2 item(ns) em standby (R$ 50,00)')
   })
 })
 
@@ -795,5 +797,35 @@ describe('DashboardPage, fixas a confirmar', () => {
     await user.click(await screen.findByRole('button', { name: 'Confirmar Netflix' }))
     expect(api.recurring.confirm).toHaveBeenCalledWith(9, { month: '2026-08' })
     expect(screen.queryByLabelText('Dia em que o dinheiro saiu')).not.toBeInTheDocument()
+  })
+})
+
+describe('DashboardPage, olho fechado', () => {
+  afterEach(() => setValuesHidden(false))
+
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    const month = currentMonth()
+    const flow = { realized_cents: 10_000, pending_cents: 30_000, total_cents: 40_000 }
+    vi.mocked(api.summary.month).mockResolvedValue({
+      ...SUMMARY,
+      month,
+      income: flow,
+      needs: flow,
+      savings: flow,
+      balance_cents: 12_000,
+      by_category: [{ category_id: 1, name: 'Mercado', icon: '', total_cents: 5_000 }],
+      deferred: [{ card_id: 7, card_name: 'PicPay', payment_month: addMonths(month, 1), total_cents: 31_905 }],
+    })
+    const open = { ...CARD.current_invoice, month, total_cents: 99_900, paid_cents: 10_000 }
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, current_invoice: open }])
+    vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, month: addMonths(month, -1) })
+    vi.mocked(api.invoices.list).mockResolvedValue({ imports: [], standby_count: 2, standby_cents: 5_000 })
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ end_cents: 5_000 }))
+    setValuesHidden(true)
+    renderAt(`/?mes=${month}`)
+    await screen.findByText('Mercado')
+    await within(await cardsSection()).findByText(/Aberta agora/)
+    await screen.findByText(/item\(ns\) em standby/)
+    expectNoMaskSpoken()
   })
 })

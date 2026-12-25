@@ -4,7 +4,9 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import type { MonthSummary, RecurringRule } from '@/lib/types'
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { RecurringPage } from './RecurringPage'
 
@@ -92,6 +94,17 @@ describe('RecurringPage', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      renderPage()
+      await screen.findByText(/em fixas de saída por mês\.$/)
+      await screen.findByText('Aluguel')
+      expectNoMaskSpoken()
+    } finally {
+      setValuesHidden(false)
+    }
+  })
   it('a frase soma as fixas de saída ativas no mês; os chips mostram entradas, saídas e quantas faltam confirmar', async () => {
     renderPage()
     expect(screen.getByRole('heading', { level: 1, name: 'Fixas' })).toBeInTheDocument()

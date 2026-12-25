@@ -4,7 +4,10 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
 import type { Card } from '@/lib/types'
+
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { CardsPage } from './CardsPage'
 
@@ -62,6 +65,23 @@ const chipTexts = () =>
   Array.from(document.querySelectorAll('[data-slot="chip"]'), (chip) => (chip.textContent ?? '').replace(/\s/g, ' '))
 
 describe('CardsPage', () => {
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      const partial = card(1, 'Inter', 12_345)
+      vi.mocked(api.cards.list).mockResolvedValue([
+        { ...partial, current_invoice: { ...partial.current_invoice, status: 'partially_paid', paid_cents: 5_000 } },
+        card(2, 'Sem limite', 2_000, { limit_cents: 0 }),
+        card(3, 'Crédito', -5_000),
+      ])
+      renderPage()
+      await screen.findByText(/^As faturas atuais somam/)
+      expectNoMaskSpoken()
+    } finally {
+      setValuesHidden(false)
+    }
+  })
+
   it('avisa que a compra no cartão conta no mês em que a fatura vence', async () => {
     vi.mocked(api.cards.list).mockResolvedValue([])
     renderPage()

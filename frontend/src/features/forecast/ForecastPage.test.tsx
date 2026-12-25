@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { setValuesHidden } from '@/lib/hidden-values'
+import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { ForecastPage } from './ForecastPage'
 import { MODELS, forecast } from './test-data'
@@ -35,6 +37,17 @@ describe('ForecastPage', () => {
     vi.mocked(api.forecast.models).mockReset().mockResolvedValue(MODELS)
   })
 
+  it('com o olho fechado, nenhum valor é lido como bolinhas', async () => {
+    setValuesHidden(true)
+    try {
+      renderPage()
+      await screen.findByText(/Comida fora/)
+      await screen.findByText('Versão 2')
+      expectNoMaskSpoken()
+    } finally {
+      setValuesHidden(false)
+    }
+  })
   it('mostra cada categoria com gasto, provável, teto e estatística, e o selo de alerta', async () => {
     renderPage()
     const row = (await screen.findByText(/Comida fora/)).closest('tr')!
@@ -49,8 +62,9 @@ describe('ForecastPage', () => {
     renderPage()
     expect(await screen.findByText('Versão 2')).toBeInTheDocument()
     expect(screen.getByText('Em uso')).toBeInTheDocument()
-    expect(screen.getByText('Erro médio do modelo: R$ 12,34')).toBeInTheDocument()
-    expect(screen.getByText('Da estatística: R$ 20,00')).toBeInTheDocument()
+    const spoken = (start: RegExp) => screen.getByText(start).textContent?.replace(/\s/g, ' ')
+    expect(spoken(/^Erro médio do modelo/)).toBe('Erro médio do modelo: R$ 12,34')
+    expect(spoken(/^Da estatística/)).toBe('Da estatística: R$ 20,00')
     expect(screen.getByText('O máximo provável cobriu 88% dos casos')).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Máximo provável' })).toBeInTheDocument()
   })

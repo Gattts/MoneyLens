@@ -3,7 +3,6 @@ import { PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { formatDate, formatMonthLabel, formatMonthName } from '@/lib/dates'
-import { formatCents } from '@/lib/money'
 import { useForecast, useForecastModels } from '@/lib/queries'
 import type { ForecastModelInfo } from '@/lib/types'
 
@@ -41,10 +40,18 @@ function MonthTable() {
               <td className="py-2">
                 {item.icon} {item.name}
               </td>
-              <td className="py-2">{formatCents(item.committed_cents)}</td>
-              <td className="py-2">{formatCents(item.p50_cents)}</td>
-              <td className="py-2">{formatCents(item.p90_cents)}</td>
-              <td className="py-2">{formatCents(item.baseline_cents)}</td>
+              <td className="py-2">
+                <Amount cents={item.committed_cents} />
+              </td>
+              <td className="py-2">
+                <Amount cents={item.p50_cents} />
+              </td>
+              <td className="py-2">
+                <Amount cents={item.p90_cents} />
+              </td>
+              <td className="py-2">
+                <Amount cents={item.baseline_cents} />
+              </td>
               <td className="py-2">{item.alert && <Badge variant="destructive">Acima do normal</Badge>}</td>
             </tr>
           ))}
@@ -66,8 +73,12 @@ function ModelItem({ model }: { model: ForecastModelInfo }) {
         </span>
       </span>
       <span className="flex flex-wrap gap-x-4 text-muted-foreground">
-        <span>{`Erro médio do modelo: ${formatCents(modelError)}`}</span>
-        <span>{`Da estatística: ${formatCents(baselineError)}`}</span>
+        <span>
+          Erro médio do modelo: <Amount cents={modelError} />
+        </span>
+        <span>
+          Da estatística: <Amount cents={baselineError} />
+        </span>
         <span>{`O máximo provável cobriu ${Math.round(coverage * 100)}% dos casos`}</span>
       </span>
     </li>
