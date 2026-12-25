@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 
+import { Amount } from '@/components/money-display'
 import { Button } from '@/components/ui/button'
 import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { api } from '@/lib/api'
@@ -78,7 +79,8 @@ export function SkippedSection({
             <li key={line.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="min-w-0">
                 <span className="block truncate">
-                  {formatDate(line.date)} · {line.description} · {formatCents(line.amount_cents)}
+                  {formatDate(line.date)} · {line.description} ·{' '}
+                  <Amount cents={line.amount_cents} tone={line.is_credit ? 'income' : 'expense'} />
                 </span>
                 <span className="text-muted-foreground">{reasonText(line)}</span>
               </span>

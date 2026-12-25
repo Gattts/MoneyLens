@@ -16,7 +16,7 @@ import { formatCents } from '@/lib/money'
 import { useInvoice, useRefreshData } from '@/lib/queries'
 import type { Card, CardPayment, Invoice, InvoiceStatus, Transaction } from '@/lib/types'
 
-import { invoiceStatusText } from './invoice-status'
+import { invoiceStatusText, invoiceTotalText } from './invoice-status'
 import { PaymentForm } from './PaymentForm'
 
 // A fatura aberta também recebe pagamento: é a antecipação (a parte mandada à dona do cartão, por exemplo).
@@ -212,7 +212,7 @@ export function InvoiceDialog({
           <div className="grid grid-cols-2 gap-3 rounded-lg border p-3 text-sm">
             <div>
               <p className="text-muted-foreground">Total</p>
-              <p className="text-lg font-semibold tabular-nums">{formatCents(invoice.data.total_cents)}</p>
+              <p className="text-lg font-semibold tabular-nums">{invoiceTotalText(invoice.data.total_cents)}</p>
             </div>
             <div className="text-right">
               <Badge variant="outline">{invoiceStatusText(invoice.data)}</Badge>

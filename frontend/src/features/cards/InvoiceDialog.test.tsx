@@ -88,6 +88,13 @@ describe('InvoiceDialog, pagamentos', () => {
     vi.mocked(api.cardPayments.remove).mockReset().mockResolvedValue(undefined)
   })
 
+  it('fatura com crédito maior que as compras mostra o crédito, sem "-R$"', async () => {
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ total_cents: -5_000, remaining_cents: 0 }))
+    renderDialog()
+    expect(await screen.findByText('crédito de R$ 50,00')).toBeInTheDocument()
+    expect(screen.queryByText(/-R\$/)).toBeNull()
+  })
+
   it('fatura fechada: marcar como paga com hoje e o que falta', async () => {
     vi.mocked(api.cards.invoice).mockResolvedValue(invoice({}))
     const user = renderDialog()

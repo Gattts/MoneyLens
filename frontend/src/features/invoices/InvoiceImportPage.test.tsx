@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api'
 import type { Card } from '@/lib/types'
 
+import { IdentifiedSection } from './IdentifiedSection'
 import { ImportActions } from './ImportActions'
 import { SkippedSection } from './SkippedSection'
 import { StandbySection } from './StandbySection'
@@ -125,6 +126,39 @@ describe('SkippedSection', () => {
     await user.click(screen.getByRole('button', { name: 'Importar mesmo assim' }))
     expect(include).toHaveBeenCalledWith(7)
     expect(onChanged).toHaveBeenCalled()
+  })
+})
+
+describe('valor das linhas da importação', () => {
+  const arrowOf = (text: string) => {
+    const amount = screen.getByText(new RegExp(text)).querySelector('.tabular-nums')
+    return {
+      text: amount?.textContent,
+      income: amount?.classList.contains('text-income'),
+      expense: amount?.classList.contains('text-expense'),
+    }
+  }
+
+  it('fora da importação, o crédito leva ↑ de entrada e a compra leva ↓ de saída', async () => {
+    const user = userEvent.setup()
+    const lines = [
+      line({ id: 7, status: 'skipped', skip_reason: 'ignored', description: 'ESTORNO LOJA', is_credit: true }),
+      line({ id: 8, status: 'skipped', skip_reason: 'ignored', description: 'PADARIA', amount_cents: 2_500 }),
+    ]
+    renderWithQueries(<SkippedSection lines={lines} onChanged={vi.fn()} />)
+    await user.click(screen.getByText('Fora da importação (2)'))
+    expect(arrowOf('ESTORNO LOJA')).toEqual({ text: 'entrada, ↑ R$\u00a010,00', income: true, expense: false })
+    expect(arrowOf('PADARIA')).toEqual({ text: 'saída, ↓ R$\u00a025,00', income: false, expense: true })
+  })
+
+  it('nos identificados, o crédito leva ↑ de entrada e a compra leva ↓ de saída', () => {
+    const lines = [
+      line({ id: 7, status: 'identified', category_id: 10, description: 'ESTORNO LOJA', is_credit: true }),
+      line({ id: 8, status: 'identified', category_id: 10, description: 'PADARIA', amount_cents: 2_500 }),
+    ]
+    renderWithQueries(<IdentifiedSection lines={lines} categories={CATEGORIES} onChanged={vi.fn()} />)
+    expect(arrowOf('ESTORNO LOJA')).toEqual({ text: 'entrada, ↑ R$\u00a010,00', income: true, expense: false })
+    expect(arrowOf('PADARIA')).toEqual({ text: 'saída, ↓ R$\u00a025,00', income: false, expense: true })
   })
 })
 

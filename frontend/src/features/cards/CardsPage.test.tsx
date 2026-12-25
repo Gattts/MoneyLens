@@ -94,6 +94,19 @@ describe('CardsPage', () => {
     expect(chipTexts()).toEqual(['Inter R$ 0,00'])
   })
 
+  it('fatura com crédito maior que as compras mostra o crédito, sem "-R$", também na linha do limite', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([
+      card(1, 'Inter', -5_000),
+      card(2, 'Sem limite', -2_000, { limit_cents: 0, available_cents: 2_000 }),
+    ])
+    renderPage()
+    expect(await screen.findByText('crédito de R$ 50,00')).toBeInTheDocument()
+    expect(screen.getByText('crédito de R$ 50,00 · disponível R$ 5.050,00')).toBeInTheDocument()
+    expect(screen.getAllByText('crédito de R$ 20,00')).toHaveLength(2)
+    expect(screen.queryByText(/-R\$/)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/-\s?R\$/)
+  })
+
   it('a linha do limite diz quanto sobra, quanto passou ou, sem limite, só o usado; nunca "-R$"', async () => {
     vi.mocked(api.cards.list).mockResolvedValue([
       card(1, 'Inter', 100_000),

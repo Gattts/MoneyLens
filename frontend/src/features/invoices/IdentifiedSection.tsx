@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { Amount } from '@/components/money-display'
 import { SectionCard } from '@/components/page'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -78,7 +79,8 @@ export function IdentifiedSection({
                   {group.lines.map((line) => (
                     <li key={line.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="min-w-0 truncate">
-                        {formatDate(line.date)} · {line.description} · {formatCents(line.amount_cents)}
+                        {formatDate(line.date)} · {line.description} ·{' '}
+                        <Amount cents={line.amount_cents} tone={line.is_credit ? 'income' : 'expense'} />
                       </span>
                       {line.status === 'imported' ? (
                         <Badge variant="secondary">Lançado</Badge>

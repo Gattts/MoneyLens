@@ -9,7 +9,7 @@ import { PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { invoiceStatusText } from '@/features/cards/invoice-status'
+import { invoiceStatusText, invoiceTotalText } from '@/features/cards/invoice-status'
 import { availableText } from '@/features/cards/limit-text'
 import { ruleText } from '@/features/cards/rule-text'
 import { ForecastCard } from '@/features/forecast/ForecastCard'
@@ -334,7 +334,7 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
           </Button>
         ) : invoice.data ? (
           <span className="flex items-center gap-2">
-            <span className="tabular-nums">{formatCents(invoice.data.total_cents)}</span>
+            <span className="tabular-nums">{invoiceTotalText(invoice.data.total_cents)}</span>
             <Badge variant="outline">{invoiceStatusText(invoice.data)}</Badge>
           </span>
         ) : (
@@ -357,7 +357,7 @@ function CardInvoiceRow({ card, month }: { card: Card; month: string }) {
       {showOpen && (
         <div className="flex flex-wrap items-baseline gap-x-2">
           <p className="text-xs text-muted-foreground">
-            Aberta agora: {formatCents(open.total_cents)}
+            Aberta agora: {invoiceTotalText(open.total_cents)}
             {open.paid_cents > 0 && ` · antecipado ${formatCents(open.paid_cents)}`} · fecha{' '}
             {sourced(formatDayMonth(open.closing_date), open.closing_source)} · vence{' '}
             {sourced(formatDayMonth(open.due_date), open.due_source)}

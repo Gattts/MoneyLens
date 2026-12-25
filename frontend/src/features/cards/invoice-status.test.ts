@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { invoiceStatusText } from './invoice-status'
+import { invoiceStatusText, invoiceTotalText } from './invoice-status'
 
 // formatCents separa "R$" do valor com espaço não separável.
 const plain = (text: string) => text.replace(/\u00a0/g, ' ')
@@ -22,5 +22,16 @@ describe('invoiceStatusText', () => {
     [{ status: 'future', paid_on: null, remaining_cents: 0 }, 'Futura'],
   ] as const)('%o → %s', (invoice, expected) => {
     expect(plain(invoiceStatusText(invoice))).toBe(expected)
+  })
+})
+
+describe('invoiceTotalText', () => {
+  it('crédito maior que as compras vira "crédito de", sem "-R$"', () => {
+    expect(plain(invoiceTotalText(-5_000))).toBe('crédito de R$ 50,00')
+  })
+
+  it('fatura com compras mostra só o valor', () => {
+    expect(plain(invoiceTotalText(12_345))).toBe('R$ 123,45')
+    expect(plain(invoiceTotalText(0))).toBe('R$ 0,00')
   })
 })

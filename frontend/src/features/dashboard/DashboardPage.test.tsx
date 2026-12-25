@@ -232,6 +232,25 @@ describe('DashboardPage, card de cartões', () => {
     )
   })
 
+  it('fatura com crédito maior que as compras mostra o crédito, sem "-R$", na que vence e na aberta', async () => {
+    const month = currentMonth()
+    const open = {
+      ...CARD.current_invoice,
+      month,
+      closing_date: `${month}-29`,
+      due_date: `${addMonths(month, 1)}-05`,
+      total_cents: -2_000,
+    }
+    vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, closing_day: 29, due_day: 5, current_invoice: open }])
+    vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, month: addMonths(month, -1), total_cents: -5_000 })
+    renderAt(`/?mes=${month}`)
+    const section = await cardsSection()
+    expect(await within(section).findByText('crédito de R$ 50,00')).toBeInTheDocument()
+    const line = await within(section).findByText(/Aberta agora/)
+    expect(plain(line.textContent)).toMatch(/^Aberta agora: crédito de R\$ 20,00 · /)
+    expect(section.textContent).not.toMatch(/-\s?R\$/)
+  })
+
   it('a fatura aberta antecipada mostra o antecipado', async () => {
     const month = currentMonth()
     const open = {
