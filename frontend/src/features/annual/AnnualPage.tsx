@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/chart'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useYearParam } from '@/hooks/usePeriodParams'
-import { formatMonthLabel, formatMonthShort } from '@/lib/dates'
+import { currentMonth, formatMonthLabel, formatMonthShort } from '@/lib/dates'
 import { THERMOMETER_LABELS } from '@/lib/labels'
 import { directionOf, formatAxisValue, formatCents } from '@/lib/money'
 import { useYearSummary } from '@/lib/queries'
@@ -59,6 +59,8 @@ export function AnnualPage() {
   // Guardar não é gastar: o Saiu soma necessidades e desejos, e a poupança vai à parte, no Investido.
   const spent = settled ? settled.needs.total_cents + settled.wants.total_cents : 0
   const invested = settled?.savings.total_cents ?? 0
+  // Só o ano que já acabou fica no passado: o de agora e os próximos ainda têm fixas e meses por vir.
+  const closed = settled !== null && settled.year < Number(currentMonth().slice(0, 4))
 
   return (
     <>
@@ -70,12 +72,13 @@ export function AnnualPage() {
             <SentenceSkeleton />
           ) : settled.balance_cents >= 0 ? (
             <>
-              Em {settled.year}, sobraram{' '}
+              Em {settled.year}, {closed ? 'sobraram' : 'devem sobrar'}{' '}
               <Amount cents={settled.balance_cents} tone={directionOf(settled.balance_cents)} />.
             </>
           ) : (
             <>
-              Em {settled.year}, faltaram <Amount cents={settled.balance_cents} tone="expense" />.
+              Em {settled.year}, {closed ? 'faltaram' : 'devem faltar'}{' '}
+              <Amount cents={settled.balance_cents} tone="expense" />.
             </>
           )
         }

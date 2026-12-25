@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
 import type { YearSummary } from '@/lib/types'
@@ -51,6 +51,13 @@ function renderPage(path = '/anual?ano=2026') {
   )
 }
 
+// Hoje é 25/12/2026: 2025 é ano fechado; 2026 e 2027 ainda têm previsão.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-25T12:00:00'))
+})
+afterEach(() => vi.useRealTimers())
+
 beforeAll(() => {
   // O gráfico mede o espaço com ResizeObserver, que o jsdom não tem.
   globalThis.ResizeObserver ??= class {
@@ -72,17 +79,17 @@ describe('AnnualPage', () => {
     expect(document.body.textContent).not.toMatch(/-\s?R\$/)
   })
 
-  it('ano no vermelho: "Em 2026, faltaram ↓ …", e os chips mostram o que entrou e o que saiu; sem poupança, sem "Investido"', async () => {
+  it('o ano corrente no vermelho: "Em 2026, devem faltar ↓ …", e os chips mostram o que entrou e o que saiu; sem poupança, sem "Investido"', async () => {
     vi.mocked(api.summary.year).mockResolvedValue(summary())
     renderPage()
     expect(screen.getByRole('heading', { level: 1, name: 'Balanço anual' })).toBeInTheDocument()
-    const sentence = await screen.findByText(/^Em 2026, faltaram/)
-    expect(sentence).toHaveTextContent('Em 2026, faltaram saída, ↓ R$ 150,00.')
+    const sentence = await screen.findByText(/^Em 2026, devem faltar/)
+    expect(sentence).toHaveTextContent('Em 2026, devem faltar saída, ↓ R$ 150,00.')
     expect(sentence.querySelector('.text-expense')).not.toBeNull()
     expect(chipTexts()).toEqual(['Entrou entrada, ↑ R$ 10.000,00', 'Saiu saída, ↓ R$ 10.150,00'])
   })
 
-  it('ano com sobra: "Em 2026, sobraram ↑ …"; o Saiu soma necessidades e desejos, e a poupança vai no "Investido"', async () => {
+  it('o ano corrente com sobra: "Em 2026, devem sobrar ↑ …"; o Saiu soma necessidades e desejos, e a poupança vai no "Investido"', async () => {
     vi.mocked(api.summary.year).mockResolvedValue({
       ...summary(),
       income: flow(1_200_000),
@@ -90,8 +97,8 @@ describe('AnnualPage', () => {
       balance_cents: 123_000,
     })
     renderPage()
-    const sentence = await screen.findByText(/^Em 2026, sobraram/)
-    expect(sentence).toHaveTextContent('Em 2026, sobraram entrada, ↑ R$ 1.230,00.')
+    const sentence = await screen.findByText(/^Em 2026, devem sobrar/)
+    expect(sentence).toHaveTextContent('Em 2026, devem sobrar entrada, ↑ R$ 1.230,00.')
     expect(sentence.querySelector('.text-income')).not.toBeNull()
     expect(chipTexts()).toEqual(['Entrou entrada, ↑ R$ 12.000,00', 'Saiu saída, ↓ R$ 10.150,00', 'Investido R$ 620,00'])
     expect(screen.getByText('Investido').closest('[data-slot="chip"]')!.querySelector('.text-savings')).not.toBeNull()
@@ -102,11 +109,32 @@ describe('AnnualPage', () => {
       year === 2026 ? Promise.resolve(summary()) : new Promise<YearSummary>(() => {}),
     )
     renderPage()
-    await screen.findByText(/^Em 2026, faltaram/)
+    await screen.findByText(/^Em 2026, devem faltar/)
     await userEvent.click(screen.getByRole('button', { name: 'Ano anterior' }))
     await vi.waitFor(() => expect(api.summary.year).toHaveBeenCalledWith(2025))
     expect(screen.queryByText(/^Em 20\d\d,/)).not.toBeInTheDocument()
     expect(chipTexts()).toEqual([])
+  })
+
+  it('ano fechado fica no passado: "Em 2025, sobraram ↑ …" e "Em 2025, faltaram ↓ …"', async () => {
+    vi.mocked(api.summary.year).mockResolvedValue({ ...summary(), year: 2025, balance_cents: 50_000 })
+    renderPage('/anual?ano=2025')
+    expect(await screen.findByText(/^Em 2025, sobraram/)).toHaveTextContent('Em 2025, sobraram entrada, ↑ R$ 500,00.')
+  })
+
+  it('ano fechado no vermelho também fica no passado', async () => {
+    vi.mocked(api.summary.year).mockResolvedValue({ ...summary(), year: 2025 })
+    renderPage('/anual?ano=2025')
+    expect(await screen.findByText(/^Em 2025, faltaram/)).toHaveTextContent('Em 2025, faltaram saída, ↓ R$ 150,00.')
+  })
+
+  it('o ano que vem é só previsão: "Em 2027, devem faltar ↓ …", sem "-"', async () => {
+    vi.mocked(api.summary.year).mockResolvedValue({ ...summary(), year: 2027, balance_cents: -2_095_590 })
+    renderPage('/anual?ano=2027')
+    const sentence = await screen.findByText(/^Em 2027, devem faltar/)
+    expect(sentence).toHaveTextContent('Em 2027, devem faltar saída, ↓ R$ 20.955,90.')
+    expect(sentence.querySelector('.text-expense')).not.toBeNull()
+    expect(sentence.textContent).not.toMatch(/-\s?R\$/)
   })
 
   it('a explicação do * fica junto da tabela Mês a mês', async () => {
