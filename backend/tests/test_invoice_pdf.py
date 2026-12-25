@@ -13,8 +13,9 @@ import pytest
 from financeiro.errors import AppError
 from financeiro.services.invoices import inter, nubank, nubank_invoice, pdf, pdf_child, picpay
 from financeiro.services.invoices.pdf import LIMITS, MAX_LINE_CHARS, MAX_LINES, Limits, PdfText, read_pdf_text
-from tests.invoice_samples import inter_pdf, inter_text, row
+from tests.invoice_samples import inter_pdf, inter_text, row, upload, wide_pdf
 
+MIB = 1024 * 1024
 SAMPLE = inter_text([("1111****2222", [row("23 de ago. 2026", "LOJA X", "R$ 46,00")], "R$ 46,00")])
 LOCKED = inter_pdf(SAMPLE, password="4321")
 
@@ -418,3 +419,46 @@ def test_the_limits_are_1000_characters_and_5000_lines(monkeypatch, text, error)
         assert _read() == text
     else:
         assert _error(b"%PDF") == ("file", error)
+
+
+def _outcomes(caplog) -> list[str]:
+    return [record.getMessage().split()[3] for record in caplog.records if record.name == pdf.__name__]
+
+
+def test_a_pdf_past_the_cpu_limit_is_refused_in_seconds(caplog):
+    """Sem teto, o pypdf leva ~10 s neste PDF até a recusa por linha longa; os 2 s de CPU o cortam antes."""
+    started = time.perf_counter()
+    with caplog.at_level(logging.INFO, logger=pdf.__name__):
+        assert _error(wide_pdf(5_000, step=10_000)) == ("file", "Não consegui ler este PDF.")
+    assert time.perf_counter() - started < 8
+    assert _outcomes(caplog) == ["unreadable"]
+
+
+def test_a_pdf_past_the_memory_limit_is_refused_and_a_real_invoice_fits(monkeypatch, caplog):
+    """A fatura precisa de ~62 MB (o próprio Python com o pypdf); este PDF, de mais de 95 MB."""
+    monkeypatch.setattr(pdf, "LIMITS", Limits(memory_bytes=80 * MIB, cpu_seconds=30))
+    with caplog.at_level(logging.INFO, logger=pdf.__name__):
+        assert _error(wide_pdf(3_000, step=10_000)) == ("file", "Não consegui ler este PDF.")
+        assert read_pdf_text(inter_pdf(SAMPLE), password=None, saved_password=None).text
+    assert _outcomes(caplog) == ["too_heavy", "ok"]
+
+
+def test_a_reading_past_the_wall_clock_is_refused(monkeypatch):
+    monkeypatch.setattr(pdf, "LIMITS", Limits(wall_seconds=0.01))  # só abrir o filho já leva ~0,08 s
+    assert _error(inter_pdf(SAMPLE)) == ("file", "Não consegui ler este PDF.")
+
+
+def test_the_hackers_30_page_wide_pdf_stops_at_the_first_page():
+    started = time.perf_counter()
+    assert _error(wide_pdf(800, pages=30, step=10_000)) == (
+        "file",
+        "O PDF tem linhas longas demais para uma fatura ou um extrato.",
+    )
+    assert time.perf_counter() - started < 5
+
+
+def test_a_pdf_that_exhausts_the_reader_gets_422_and_the_server_keeps_answering(client, card):
+    response = upload(client, card["id"], wide_pdf(5_000, step=10_000))
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [{"field": "file", "message": "Não consegui ler este PDF."}]
+    assert client.get("/api/health").status_code == 200

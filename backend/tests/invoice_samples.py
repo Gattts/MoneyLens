@@ -9,7 +9,14 @@ import sys
 from pathlib import Path
 
 from pypdf import PdfWriter
-from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+from pypdf.generic import (
+    ArrayObject,
+    DecodedStreamObject,
+    DictionaryObject,
+    IndirectObject,
+    NameObject,
+    NumberObject,
+)
 
 DESCRIPTION_COLUMN = 19
 BENEFICIARY_COLUMN = 80
@@ -75,10 +82,8 @@ def inter_pdf(text: str, *, password: str | None = None, extra_pages: int = 0) -
     return pdf_from_pages(pages, password=password, extra_pages=extra_pages)
 
 
-def pdf_from_pages(pages: list[list[str]], *, password: str | None = None, extra_pages: int = 0) -> bytes:
-    """Uma página de PDF por lista de linhas (a página cresce se as linhas não couberem)."""
-    writer = PdfWriter()
-    font = writer._add_object(
+def _font(writer: PdfWriter) -> IndirectObject:
+    return writer._add_object(
         DictionaryObject(
             {
                 NameObject("/Type"): NameObject("/Font"),
@@ -97,15 +102,40 @@ def pdf_from_pages(pages: list[list[str]], *, password: str | None = None, extra
             }
         )
     )
+
+
+def _add_page(writer: PdfWriter, font: IndirectObject, content: bytes, height: int) -> None:
+    page = writer.add_blank_page(width=PAGE_WIDTH, height=height)
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+    )
+    stream = DecodedStreamObject()
+    stream.set_data(content)
+    page[NameObject("/Contents")] = writer._add_object(stream)
+
+
+def wide_pdf(jumps: int, *, pages: int = 1, step: int = 1_000) -> bytes:
+    """O PDF "largo" do hacker (H-I-1): no modo layout, cada salto para a direita vira uma fila de espaços.
+
+    O pypdf monta esse texto com um custo que cresce com o quadrado do tamanho dele.
+    """
+    writer = PdfWriter()
+    font = _font(writer)
+    content = b"BT /F1 7 Tf 15 600 Td (a) Tj" + b" %d 0 Td (a) Tj" % step * jumps + b" ET"
+    for _ in range(pages):
+        _add_page(writer, font, content, PAGE_HEIGHT)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def pdf_from_pages(pages: list[list[str]], *, password: str | None = None, extra_pages: int = 0) -> bytes:
+    """Uma página de PDF por lista de linhas (a página cresce se as linhas não couberem)."""
+    writer = PdfWriter()
+    font = _font(writer)
     for lines in pages:
         height = max(PAGE_HEIGHT, 52 + len(lines) * 12)
-        page = writer.add_blank_page(width=PAGE_WIDTH, height=height)
-        page[NameObject("/Resources")] = DictionaryObject(
-            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
-        )
-        stream = DecodedStreamObject()
-        stream.set_data(_draw(lines, height))
-        page[NameObject("/Contents")] = writer._add_object(stream)
+        _add_page(writer, font, _draw(lines, height), height)
     for _ in range(extra_pages):
         writer.add_blank_page(width=PAGE_WIDTH, height=PAGE_HEIGHT)
     if password is not None:
