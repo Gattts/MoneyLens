@@ -90,6 +90,33 @@ test('a lente leva cada atalho ao lugar certo', async ({ page }) => {
   await expect.poll(path).toBe('/faturas')
 })
 
+// Review Focus 2: "sem clique" de verdade, não só fora da árvore de acessibilidade.
+test('com a janela aberta, a barra flutuante e a lente ficam atrás do véu: o clique não chega nelas', async ({
+  page,
+}) => {
+  await login(page)
+  await page.getByRole('button', { name: 'Novo lançamento' }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Novo lançamento' })).toBeVisible()
+  for (const selector of ['button[aria-label="Criar"]', 'nav[aria-label="Principal"] a']) {
+    const box = (await page.locator(selector).first().boundingBox())!
+    const reached = await page.evaluate(
+      ({ x, y, target }) => Boolean(document.elementFromPoint(x, y)?.closest(target)),
+      { x: box.x + box.width / 2, y: box.y + box.height / 2, target: selector },
+    )
+    expect(reached, selector).toBe(false)
+  }
+})
+
+test('o aviso rápido não cobre a pílula do mês: logo depois de salvar, o Próximo mês responde', async ({ page }) => {
+  await login(page)
+  await navigate(page, 'Lançamentos')
+  await createTransaction(page, unique('Aviso'), '12,34', '🍽️ Comida fora') // espera o "Lançamento salvo."
+  const before = new URL(page.url()).searchParams.get('mes')
+  // Com o aviso por cima, o clique não chega no botão (e o aviso não some com o mouse em cima dele).
+  await page.getByRole('button', { name: 'Próximo mês' }).click({ timeout: 3000 })
+  await expect.poll(() => new URL(page.url()).searchParams.get('mes')).not.toBe(before)
+})
+
 test('com a janela aberta, a lente fica fora do alcance', async ({ page }) => {
   await login(page)
   await page.getByRole('button', { name: 'Novo lançamento' }).first().click()

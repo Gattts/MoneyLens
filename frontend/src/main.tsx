@@ -35,7 +35,13 @@ createRoot(document.getElementById('root')!).render(
           <AuthGate>
             <App />
           </AuthGate>
-          <Toaster richColors position="top-center" />
+          {/* Abaixo da barra do topo (h-14, 3,5rem): o aviso não cobre a pílula do mês nem os botões da barra. */}
+          <Toaster
+            richColors
+            position="top-center"
+            offset={{ top: 'calc(3.5rem + 12px)' }}
+            mobileOffset={{ top: 'calc(3.5rem + 8px)' }}
+          />
         </TooltipProvider>
       </BrowserRouter>
     </QueryClientProvider>

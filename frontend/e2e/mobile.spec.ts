@@ -9,6 +9,18 @@ test('no celular, a barra flutuante navega e dá para lançar um gasto', async (
   await createTransaction(page, unique('Café'), '7,50', '🍽️ Comida fora')
 })
 
+test('no celular, o aviso rápido não cobre a pílula do mês: logo depois de salvar, o Próximo mês responde', async ({
+  page,
+}) => {
+  await login(page)
+  await navigate(page, 'Lançamentos')
+  await createTransaction(page, unique('Aviso'), '12,34', '🍽️ Comida fora') // espera o "Lançamento salvo."
+  const before = new URL(page.url()).searchParams.get('mes')
+  // Com o aviso por cima, o toque não chega no botão (e o aviso não some com o dedo em cima dele).
+  await page.getByRole('button', { name: 'Próximo mês' }).click({ timeout: 3000 })
+  await expect.poll(() => new URL(page.url()).searchParams.get('mes')).not.toBe(before)
+})
+
 test('no celular, Metas fica no Mais', async ({ page }) => {
   await login(page)
   await expect(
