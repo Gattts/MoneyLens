@@ -21,6 +21,8 @@ const ME: Me = { username: 'ana', is_admin: false, palette: 'cobre', theme_mode:
 function renderSection() {
   const user = userEvent.setup()
   const queryClient = new QueryClient()
+  // Como no app: a seção só existe com alguém logado, e o AuthGate guarda a conta no cache.
+  queryClient.setQueryData(['me'], ME)
   render(
     <QueryClientProvider client={queryClient}>
       <AppearanceSection />
@@ -77,10 +79,48 @@ describe('AppearanceSection', () => {
     await waitFor(() => expect(api.auth.saveAppearance).toHaveBeenCalledTimes(2))
     expect(api.auth.saveAppearance).toHaveBeenLastCalledWith({ palette: 'pb', theme_mode: 'auto' })
     expect(document.documentElement.dataset.palette).toBe('pb')
+    // A resposta do meio não vai para o cache do /me: o AuthGate repintaria a Lente até a última chegar.
+    expect(queryClient.getQueryData(['me'])).toEqual(ME)
 
     pending[1]({ ...ME, palette: 'pb' })
     await waitFor(() => expect(queryClient.getQueryData(['me'])).toEqual({ ...ME, palette: 'pb' }))
     expect(document.documentElement.dataset.palette).toBe('pb')
+  })
+
+  // Uma volta do laço de eventos: as continuações da gravação, já sem nada a esperar, terminam antes dela.
+  const settle = () => new Promise((done) => setTimeout(done, 0))
+
+  it('saiu com a gravação no caminho: a resposta não põe a conta de volta no cache', async () => {
+    let answer: (me: Me) => void = () => {}
+    vi.mocked(api.auth.saveAppearance).mockImplementation(
+      () =>
+        new Promise<Me>((resolve) => {
+          answer = resolve
+        }),
+    )
+    const { user, queryClient } = renderSection()
+    await user.click(screen.getByRole('radio', { name: /Preto e branco/ }))
+    queryClient.setQueryData(['me'], null) // o Sair do AuthGate
+    answer({ ...ME, palette: 'pb' })
+    await settle()
+    expect(queryClient.getQueryData(['me'])).toBeNull()
+  })
+
+  it('saiu com a gravação no caminho e ela falhou: nada de aviso na tela de entrar', async () => {
+    let fail: (error: unknown) => void = () => {}
+    vi.mocked(api.auth.saveAppearance).mockImplementation(
+      () =>
+        new Promise<Me>((_, reject) => {
+          fail = reject
+        }),
+    )
+    const { user, queryClient } = renderSection()
+    await user.click(screen.getByRole('radio', { name: /Preto e branco/ }))
+    queryClient.setQueryData(['me'], null) // o Sair do AuthGate
+    fail(new ApiError(401, 'Sua sessão expirou.'))
+    await settle()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(queryClient.getQueryData(['me'])).toBeNull()
   })
 
   it('as opções de paleta e de modo afundam ao pressionar', () => {

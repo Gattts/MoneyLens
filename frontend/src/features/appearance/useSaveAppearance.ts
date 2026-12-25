@@ -35,12 +35,14 @@ export function useSaveAppearance(): { save: (next: Appearance) => Promise<void>
           try {
             const me = await api.auth.saveAppearance(value)
             confirmed = normalizeAppearance(me)
-            // Só a última resposta vai para o cache: a do meio faria a tela voltar por um instante (AuthGate).
-            if (!queued) queryClient.setQueryData(keys.me, me)
+            // Só a última resposta vai para o cache: a do meio faria a tela voltar por um instante (AuthGate). E só com
+            // alguém logado: depois do Sair, a resposta atrasada montaria o app de novo, e ele cairia em "sessão expirou".
+            if (!queued && queryClient.getQueryData(keys.me)) queryClient.setQueryData(keys.me, me)
           } catch {
             if (!queued) {
               setAppearance(confirmed)
-              toast.error(SAVE_APPEARANCE_ERROR)
+              // Depois do Sair, o pedido falha por isso mesmo: nada de aviso na tela de entrar.
+              if (queryClient.getQueryData(keys.me)) toast.error(SAVE_APPEARANCE_ERROR)
             }
           }
         }
