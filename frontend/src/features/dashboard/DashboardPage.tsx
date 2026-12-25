@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
-import { Amount, ProgressBar, StatCard } from '@/components/money-display'
+import { Amount, ProgressBar, StatCard, StatCardSkeleton } from '@/components/money-display'
 import { PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
@@ -56,7 +56,7 @@ function pendingHint(pendingCents: number, reason: string) {
   return pendingCents > 0 ? `${formatCents(pendingCents)} ainda previsto (${reason})` : 'Tudo confirmado'
 }
 
-function Overview({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat }) {
+function Overview({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat | null }) {
   const spending = summary.needs.total_cents + summary.wants.total_cents
   const spendingPending = summary.needs.pending_cents + summary.wants.pending_cents
   return (
@@ -79,21 +79,25 @@ function Overview({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat
         tone="savings"
         hint={pendingHint(summary.savings.pending_cents, 'fixas a confirmar')}
       />
-      <StatCard
-        title={stat.title}
-        cents={stat.cents}
-        tone={stat.tone}
-        hint={
-          <span className={cn(stat.hintDanger && 'text-expense')}>
-            {stat.hint}
-            {stat.hintCents !== null && (
-              <>
-                : <Amount cents={stat.hintCents} tone={directionOf(stat.hintCents)} />
-              </>
-            )}
-          </span>
-        }
-      />
+      {stat === null ? (
+        <StatCardSkeleton />
+      ) : (
+        <StatCard
+          title={stat.title}
+          cents={stat.cents}
+          tone={stat.tone}
+          hint={
+            <span className={cn(stat.hintDanger && 'text-expense')}>
+              {stat.hint}
+              {stat.hintCents !== null && (
+                <>
+                  : <Amount cents={stat.hintCents} tone={directionOf(stat.hintCents)} />
+                </>
+              )}
+            </span>
+          }
+        />
+      )}
     </div>
   )
 }
@@ -436,10 +440,14 @@ export function DashboardPage() {
   const [creating, setCreating] = useState(false)
   // No mês atual, com saldo informado, o 4º número diz quanto vai sobrar até a véspera do salário; a frase do título
   // repete esse número. Enquanto o resumo do mês novo não chega (o da tela ainda é o do mês anterior), fica o esqueleto;
-  // se ele falha, o título fica simples.
+  // se ele falha, o título fica simples. No mês atual, a frase e o 4º número esperam também o "Vai sobrar", para não
+  // mostrar o "Resultado do mês" e trocar logo depois; se ele falha, fica o "Resultado do mês".
   const leftover = useLeftover(isCurrent)
+  const waiting = isCurrent && leftover.isPending
   const statOf = (data: MonthSummary) =>
-    leftoverStat(isCurrent ? leftover.data : undefined, data.balance_cents, data.realized_balance_cents, month)
+    waiting
+      ? null
+      : leftoverStat(isCurrent ? leftover.data : undefined, data.balance_cents, data.realized_balance_cents, month)
   const stat = summary.data && !summary.isPlaceholderData ? statOf(summary.data) : null
 
   return (

@@ -532,7 +532,6 @@ describe('DashboardPage, quanto vai sobrar', () => {
 
   it.each([
     ['sem saldo', () => vi.mocked(api.leftover.get).mockResolvedValue(withoutBalance()), currentMonth()],
-    ['carregando', () => vi.mocked(api.leftover.get).mockReturnValue(new Promise(() => {})), currentMonth()],
     ['com erro', () => vi.mocked(api.leftover.get).mockRejectedValue(new Error('falhou')), currentMonth()],
     ['em outro mês', () => vi.mocked(api.leftover.get).mockResolvedValue(leftover()), '2026-08'],
   ])('%s mostra Resultado do mês', async (_, arrange, month) => {
@@ -542,6 +541,27 @@ describe('DashboardPage, quanto vai sobrar', () => {
     expect(plain(within(card).getByText(/^Realizado até agora/).textContent)).toBe(
       'Realizado até agora: entrada, ↑ R$ 500,00',
     )
+  })
+
+  it('no mês atual, a frase e o 4º número esperam o "Vai sobrar"', async () => {
+    let release!: (value: Awaited<ReturnType<typeof api.leftover.get>>) => void
+    vi.mocked(api.leftover.get).mockReturnValue(new Promise((done) => (release = done)))
+    renderAt(`/?mes=${currentMonth()}`)
+    await statCard('Receitas')
+    expect(screen.queryAllByText(/Resultado do mês/)).toHaveLength(0)
+    expect(screen.queryByText(/^(Sobram|Sobraram|Faltam|Faltaram)/)).not.toBeInTheDocument()
+    expect(document.querySelector('header .animate-pulse')).not.toBeNull()
+
+    release(leftover({ end_cents: 5_000, first_negative: null }))
+    expect(await statCard('Vai sobrar até 24/12')).toBeInTheDocument()
+    expect(document.querySelector('header .animate-pulse')).toBeNull()
+  })
+
+  it('se o "Vai sobrar" falha, fica o "Resultado do mês", também na frase', async () => {
+    vi.mocked(api.leftover.get).mockRejectedValue(new Error('falhou'))
+    renderAt(`/?mes=${currentMonth()}`)
+    expect(await statCard('Resultado do mês')).toBeInTheDocument()
+    expect(document.querySelector('header .animate-pulse')).toBeNull()
   })
 
   it('o card fica acima de Fixas a confirmar, só no mês atual', async () => {
