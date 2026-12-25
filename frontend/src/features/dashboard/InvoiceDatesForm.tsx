@@ -9,7 +9,7 @@ import { useSingleFlight } from '@/hooks/useSingleFlight'
 import { ApiError, api } from '@/lib/api'
 import { addDays, daysUntil, formatDate, formatDayMonth, formatMonthLabel } from '@/lib/dates'
 import { fieldA11y } from '@/lib/forms'
-import { formatCentsVisible } from '@/lib/money'
+import { formatCents } from '@/lib/money'
 import { useRefreshData } from '@/lib/queries'
 import type { Card, InvoiceDatesInput, InvoiceDatesPreview, InvoiceSummary } from '@/lib/types'
 
@@ -196,9 +196,10 @@ export function InvoiceDatesForm({ card, invoice, onDone }: { card: Card; invoic
                 <p className="font-medium">{movedTitle(preview.moved.length)}</p>
                 <ul className="flex flex-col gap-0.5">
                   {preview.moved.map((item) => (
+                    // Aqui a pessoa edita datas, não valores: com o olho fechado, o valor da compra fica escondido.
                     <li key={item.id}>
-                      {item.description} {formatDayMonth(item.date)} ({formatCentsVisible(item.amount_cents)}) vai para
-                      a fatura de {formatMonthLabel(item.to_month)}
+                      {item.description} {formatDayMonth(item.date)} ({formatCents(item.amount_cents)}) vai para a
+                      fatura de {formatMonthLabel(item.to_month)}
                     </li>
                   ))}
                 </ul>
