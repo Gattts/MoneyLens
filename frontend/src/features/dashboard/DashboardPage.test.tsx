@@ -102,9 +102,11 @@ const AUGUST_DUE: Invoice = {
   payments: [],
 }
 
-// Por padrão, sem saldo informado: o 4º número fica como "Resultado do mês".
+// Por padrão, sem saldo informado: o 4º número fica como "Resultado do mês". A previsão responde em todos os testes:
+// sem resposta, a consulta devolveria undefined e o TanStack Query reclamaria no stderr.
 beforeEach(() => {
   vi.mocked(api.leftover.get).mockReset().mockResolvedValue(withoutBalance())
+  vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
 })
 
 function renderAt(path: string) {

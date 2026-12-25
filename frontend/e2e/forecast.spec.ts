@@ -27,7 +27,7 @@ test('a previsão do mês aparece resumida no Início e completa na página Prev
   await navigate(page, 'Início')
   await expect(page.getByText('Previsão do mês')).toBeVisible()
   // O resumo do Início só aparece com 3 meses fechados; o banco do E2E pode ter menos, conforme a ordem dos testes.
-  await expect(page.getByText(/Dados insuficientes para prever|Gasto até agora/).first()).toBeVisible()
+  await expect(page.getByText(/Dados insuficientes para prever|Já comprometido/).first()).toBeVisible()
 
   await navigate(page, 'Previsão')
   await expect(page.getByRole('heading', { name: 'Previsão' })).toBeVisible()
