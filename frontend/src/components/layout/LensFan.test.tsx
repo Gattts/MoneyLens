@@ -120,6 +120,29 @@ describe('LensFan', () => {
     expect(lens).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('o Tab no último atalho fecha o leque, mesmo quando o foco sai da página (sem destino)', async () => {
+    render(
+      <MemoryRouter>
+        <LensFan onNewTransaction={vi.fn()} />
+      </MemoryRouter>,
+    )
+    const lens = screen.getByRole('button', { name: 'Criar' })
+    await userEvent.click(lens)
+    await userEvent.keyboard('{End}')
+    expect(screen.getByRole('menuitem', { name: 'Meta' })).toHaveFocus()
+    await userEvent.tab()
+    expect(lens).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('o Shift+Tab no último atalho fica no leque', async () => {
+    const { lens } = renderFan()
+    await userEvent.click(lens)
+    await userEvent.keyboard('{End}')
+    await userEvent.tab({ shift: true })
+    expect(screen.getByRole('menuitem', { name: 'Fatura' })).toHaveFocus()
+    expect(lens).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('os atalhos têm fundo opaco: na Lente, o cartão é translúcido e o texto de baixo apareceria', async () => {
     const { lens } = renderFan()
     await userEvent.click(lens)

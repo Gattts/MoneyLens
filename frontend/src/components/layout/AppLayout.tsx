@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { Suspense, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
 
 import { LoadingBlock } from '@/components/query-state'
@@ -24,6 +24,8 @@ export function AppLayout() {
 
 function Shell() {
   const [moreOpen, setMoreOpen] = useState(false)
+  // A folha do Mais não tem gatilho próprio (o botão mora na barra): ao fechar, o foco volta para ele por aqui.
+  const moreButton = useRef<HTMLButtonElement>(null)
   const [newTransaction, setNewTransaction] = useState(false)
   // A URL muda na hora, mas a página antiga fica na tela até o código da nova chegar: `data-route` diz qual está
   // de fato aparecendo (os testes de ponta a ponta esperam por ela antes de clicar).
@@ -48,10 +50,10 @@ function Shell() {
           </div>
         </Suspense>
       </main>
-      <Dock moreOpen={moreOpen} onOpenMore={() => setMoreOpen(true)}>
+      <Dock moreOpen={moreOpen} onOpenMore={() => setMoreOpen(true)} moreRef={moreButton}>
         <LensFan onNewTransaction={() => setNewTransaction(true)} />
       </Dock>
-      <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} />
+      <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} returnFocusTo={moreButton} />
       <TransactionDialog open={newTransaction} onOpenChange={setNewTransaction} month={month} />
     </div>
   )

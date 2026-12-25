@@ -81,6 +81,14 @@ describe('AppLayout', () => {
     expect(screen.queryByRole('navigation', { name: 'Principal' })).not.toBeInTheDocument()
   })
 
+  it('o Esc no Mais fecha a folha e devolve o foco ao botão Mais', async () => {
+    renderLayout(false)
+    await openMore()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Tudo no MoneyLens' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mais' })).toHaveFocus()
+  })
+
   it('escolher um item do Mais fecha a folha', async () => {
     renderLayout(false, '/')
     const sheet = await openMore()

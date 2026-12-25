@@ -1,3 +1,4 @@
+import type { RefObject } from 'react'
 import { NavLink, useLocation } from 'react-router'
 
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -10,7 +11,16 @@ import { NAV_ITEMS, navLinkTarget } from './nav-items'
  * Tudo que não está na barra: no celular, uma folha que sobe de baixo; no computador, um painel acima da barra.
  * Metas aparece só no celular (no computador ela está na barra). Com menos movimento, aparece sem deslizar.
  */
-export function MoreSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function MoreSheet({
+  open,
+  onOpenChange,
+  returnFocusTo,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Para onde o foco volta quando a folha fecha (o botão Mais). Sem gatilho, o Radix o deixaria no body. */
+  returnFocusTo?: RefObject<HTMLElement | null>
+}) {
   const { user } = useAuth()
   const { pathname, search } = useLocation()
   const items = NAV_ITEMS.filter((item) => item.placement !== 'dock' && (!item.adminOnly || user.is_admin))
@@ -18,6 +28,11 @@ export function MoreSheet({ open, onOpenChange }: { open: boolean; onOpenChange:
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
+        onCloseAutoFocus={(event) => {
+          if (!returnFocusTo?.current) return
+          event.preventDefault()
+          returnFocusTo.current.focus()
+        }}
         className="gap-0 rounded-t-3xl pb-[env(safe-area-inset-bottom)] motion-reduce:animate-none! md:mx-auto md:max-w-xl md:rounded-3xl md:border md:bottom-28!"
       >
         <SheetHeader>

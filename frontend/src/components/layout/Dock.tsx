@@ -1,5 +1,5 @@
 import { LayoutGridIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { NavLink, useLocation } from 'react-router'
 
 import { cn } from '@/lib/utils'
@@ -17,10 +17,13 @@ const ITEM =
 export function Dock({
   moreOpen,
   onOpenMore,
+  moreRef,
   children,
 }: {
   moreOpen: boolean
   onOpenMore: () => void
+  /** O botão Mais, para a folha devolver o foco a ele quando fecha. */
+  moreRef?: Ref<HTMLButtonElement>
   children?: ReactNode
 }) {
   const { pathname, search } = useLocation()
@@ -46,6 +49,7 @@ export function Dock({
             </NavLink>
           ))}
           <button
+            ref={moreRef}
             type="button"
             aria-haspopup="dialog"
             aria-expanded={moreOpen}

@@ -91,6 +91,12 @@ export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) 
     const current = items.current.findIndex((item) => item === document.activeElement)
     if (current === -1) return
     const last = FAN_SHORTCUTS.length - 1
+    // O Tab no último atalho sai do leque, muitas vezes para fora da página: um foco sem destino, que o onBlur ignora
+    // de propósito (Safari). Fecha aqui, sem segurar o foco.
+    if (event.key === 'Tab' && !event.shiftKey && current === last) {
+      close(false)
+      return
+    }
     const target: Record<string, number> = {
       ArrowRight: current + 1,
       ArrowDown: current + 1,
