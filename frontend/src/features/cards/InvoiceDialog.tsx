@@ -163,6 +163,8 @@ function PurchaseRow({ purchase, neighbors }: { purchase: Transaction; neighbors
                 key={target.month}
                 size="sm"
                 variant="outline"
+                // o nome com o vencimento é longo: no celular estreito, o botão quebra a linha em vez de sair da tela
+                className="h-auto max-w-full py-1 text-left whitespace-normal"
                 disabled={choosing.pending}
                 onClick={() => choose(target)}
               >

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
 import { createTransaction, focusCoveredByBars, login, navigate, unique } from './helpers'
 
@@ -133,7 +133,8 @@ test('a tela de entrar cabe em 390px', async ({ page }) => {
   await expect(page.getByLabel('Usuário')).toBeInViewport({ ratio: 1 })
 })
 
-test('no celular, a janela da fatura corta a descrição longa e mostra o Mover', async ({ page }) => {
+/** Um cartão com uma compra de descrição longa na fatura aberta, e a janela dessa fatura aberta em Cartões. */
+async function openInvoiceWithLongPurchase(page: Page) {
   await login(page)
   const name = unique('Longa')
   const card = await (
@@ -164,8 +165,28 @@ test('no celular, a janela da fatura corta a descrição longa e mostra o Mover'
     .click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('button', { name: `Mover ${description}` })).toBeVisible()
+  return { dialog, description }
+}
 
+test('no celular, a janela da fatura corta a descrição longa e mostra o Mover', async ({ page }) => {
+  const { dialog, description } = await openInvoiceWithLongPurchase(page)
   expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
   await expect(dialog.getByRole('button', { name: `Mover ${description}` })).toBeInViewport()
   await expect(dialog.getByRole('button', { name: 'Próxima fatura' })).toBeInViewport()
+})
+
+test.describe('num celular de 360 px', () => {
+  test.use({ viewport: { width: 360, height: 740 } })
+
+  test('os botões do Mover cabem na tela, com o vencimento inteiro', async ({ page }) => {
+    const { dialog, description } = await openInvoiceWithLongPurchase(page)
+    await dialog.getByRole('button', { name: `Mover ${description}` }).click()
+    const targets = dialog.getByRole('button', { name: /^Para a fatura de / })
+    await expect(targets).toHaveCount(2)
+    for (const target of await targets.all()) {
+      await expect(target).toHaveText(/\(vence em \d\d\/\d\d\)$/)
+      await expect(target).toBeInViewport({ ratio: 1 })
+      expect(await target.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
+    }
+  })
 })
