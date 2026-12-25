@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils'
 /**
  * O tom de uma quantia. Entrada e saída levam seta (a seta substitui o sinal e o valor sai sem "-"); `negative` é
  * o saldo da conta abaixo de zero, em vermelho com ↓, que o leitor de tela ouve como "negativo". Destaque e
- * poupança só pintam. Sem tom, a quantia herda a cor de quem a contém.
+ * poupança só pintam. Sem tom, a quantia herda a cor de quem a contém. Zero não entra nem sai: fica neutro, sem
+ * seta e sem cor, qualquer que seja o tom.
  */
 export type MoneyTone = 'income' | 'expense' | 'negative' | 'accent' | 'savings'
 
@@ -38,7 +39,7 @@ export function Amount({
   visible?: boolean
 }) {
   const hidden = useValuesHidden() && !visible
-  const style = tone ? TONES[tone] : undefined
+  const style = tone && cents !== 0 ? TONES[tone] : undefined
   const arrow = style?.arrow
   return (
     <span className={cn('whitespace-nowrap tabular-nums', style?.className, className)}>

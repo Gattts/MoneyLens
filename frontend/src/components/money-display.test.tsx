@@ -7,6 +7,11 @@ import { Amount, ProgressBar, StatCard } from './money-display'
 
 const text = (element: Element | null | undefined) => (element?.textContent ?? '').replace(/\s/g, ' ')
 const statValue = (container: HTMLElement) => container.querySelector('[data-slot="card-title"]')
+/** As classes de cor do dinheiro que o elemento tem (o `not.toHaveClass(a, b)` só falha com todas juntas). */
+const moneyColors = (element: ChildNode | Element | null | undefined) =>
+  [...((element as Element | null)?.classList ?? [])].filter((name) =>
+    ['text-income', 'text-expense', 'text-primary', 'text-savings'].includes(name),
+  )
 
 describe('Amount', () => {
   it('a seta não se separa do valor numa quebra de linha', () => {
@@ -38,6 +43,15 @@ describe('Amount', () => {
     expect(screen.getByText('R$ 50,00').tagName).toBe('SPAN')
   })
 
+  it.each(['income', 'expense', 'savings', 'accent'] as const)(
+    'zero fica neutro mesmo com o tom %s: sem seta e sem cor',
+    (tone) => {
+      const { container } = render(<Amount cents={0} tone={tone} />)
+      expect(text(container)).toBe('R$ 0,00')
+      expect(moneyColors(container.firstChild)).toEqual([])
+    },
+  )
+
   it('destaque e poupança saem sem seta; sem tom, herda a cor', () => {
     const accent = render(<Amount cents={1000} tone="accent" />)
     expect(text(accent.container)).toBe('R$ 10,00')
@@ -47,7 +61,7 @@ describe('Amount', () => {
     expect(savings.container.firstChild).toHaveClass('text-savings')
     const plain = render(<Amount cents={3000} />)
     expect(text(plain.container)).toBe('R$ 30,00')
-    expect(plain.container.firstChild).not.toHaveClass('text-income', 'text-expense', 'text-primary', 'text-savings')
+    expect(moneyColors(plain.container.firstChild)).toEqual([])
   })
 })
 
@@ -75,6 +89,12 @@ describe('StatCard', () => {
     const expense = render(<StatCard title="Gastos" cents={320000} tone="expense" />)
     expect(text(statValue(expense.container))).toBe('saída, ↓ R$ 3.200,00')
     expect(statValue(expense.container)?.firstElementChild).toHaveClass('text-expense')
+  })
+
+  it('Receitas de um mês vazio saem neutras, sem ↑ e sem verde', () => {
+    const { container } = render(<StatCard title="Receitas" cents={0} tone="income" />)
+    expect(text(statValue(container))).toBe('R$ 0,00')
+    expect(moneyColors(statValue(container)?.firstElementChild)).toEqual([])
   })
 
   it('Poupança fica em petróleo, sem seta', () => {
