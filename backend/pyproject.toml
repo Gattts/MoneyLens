@@ -11,7 +11,9 @@ dependencies = [
     "psycopg[binary]>=3.3.6",
     "pydantic>=2.14.1",
     "pydantic-settings>=2.16.1",
-    "pypdf[crypto]>=6.1.1",
+    # a 7.2 corrige o CVE das cmaps; a 7.4 mudou o espaçamento do modo layout (PR #4608), de que os leitores
+    # dependem: sobe depois de comparar nas faturas reais
+    "pypdf[crypto]>=7.2,<7.4",
     "python-multipart>=0.0.20",
     "sqlalchemy>=2.1.6",
     "uvicorn[standard]>=0.54.0",
