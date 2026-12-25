@@ -93,6 +93,14 @@ describe('ForecastPage, mês de pagamento', () => {
     ).toBeInTheDocument()
     expect(screen.getByText(/compras no cartão contam no mês em que a fatura vence/)).toBeInTheDocument()
   })
+
+  it('o card "Este mês" diz que o investimento entra só pelas fixas e parcelas, e os aportes avulsos ficam de fora', async () => {
+    renderPage()
+    await screen.findByText(/Mercado/)
+    expect(
+      screen.getByText(/Investimento entra só pelas fixas e parcelas; aportes avulsos ficam de fora\.$/),
+    ).toBeInTheDocument()
+  })
 })
 
 describe('ForecastPage, fonte da previsão', () => {
