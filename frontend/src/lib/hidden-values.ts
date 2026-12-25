@@ -32,6 +32,18 @@ export function setValuesHidden(next: boolean): void {
   listeners.forEach((listener) => listener())
 }
 
+// O olho vale para o aparelho inteiro: quando outra aba o fecha ou abre, o navegador avisa as demais com o evento
+// storage (que não chega a quem gravou). Sem chave (key null), outra aba limpou o armazenamento.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== HIDDEN_VALUES_STORAGE_KEY && event.key !== null) return
+    const next = readDeviceChoice()
+    if (next === hidden) return
+    hidden = next
+    listeners.forEach((listener) => listener())
+  })
+}
+
 export function subscribeHiddenValues(listener: () => void): () => void {
   listeners.add(listener)
   return () => {

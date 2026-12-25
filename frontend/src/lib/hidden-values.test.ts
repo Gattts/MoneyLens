@@ -41,6 +41,22 @@ describe('ocultar valores', () => {
     expect(fresh.areValuesHidden()).toBe(false)
   })
 
+  it('quando outra aba fecha ou abre o olho, esta acompanha e avisa quem escuta', () => {
+    const listener = vi.fn()
+    const unsubscribe = subscribeHiddenValues(listener)
+    // A outra aba grava no aparelho; o navegador avisa as demais com o evento storage.
+    localStorage.setItem(HIDDEN_VALUES_STORAGE_KEY, '1')
+    window.dispatchEvent(new StorageEvent('storage', { key: HIDDEN_VALUES_STORAGE_KEY, newValue: '1' }))
+    expect(areValuesHidden()).toBe(true)
+    expect(listener).toHaveBeenCalledTimes(1)
+    localStorage.setItem(HIDDEN_VALUES_STORAGE_KEY, '0')
+    window.dispatchEvent(new StorageEvent('storage', { key: HIDDEN_VALUES_STORAGE_KEY, newValue: '0' }))
+    expect(areValuesHidden()).toBe(false)
+    window.dispatchEvent(new StorageEvent('storage', { key: 'outra-chave', newValue: '1' }))
+    expect(listener).toHaveBeenCalledTimes(2)
+    unsubscribe()
+  })
+
   it('quando o aparelho não deixa gravar, a escolha vale nesta aba', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('cheio')

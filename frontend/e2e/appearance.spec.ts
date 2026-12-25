@@ -56,3 +56,36 @@ test('trocar paleta e modo em Configurações vale depois de recarregar e em out
   await backMode
   await expect(html).toHaveAttribute('data-palette', 'cobre')
 })
+
+test('com duas abas, a escolha feita numa vale na outra sem recarregar, e o olho também', async ({ page, context }) => {
+  const isSave = (response: { url(): string }) => response.url().endsWith('/api/auth/me/aparencia')
+  await login(page)
+  const other = await context.newPage()
+  await other.goto('/')
+  await expect(other.getByRole('heading', { name: 'Início' })).toBeVisible()
+
+  await navigate(page, 'Configurações')
+  const saved = page.waitForResponse(isSave)
+  await page.getByRole('radiogroup', { name: 'Paleta' }).getByText('Lente').click()
+  await saved
+  await expect(other.locator('html')).toHaveAttribute('data-palette', 'lente')
+
+  // O claro/escuro da outra aba parte da Lente: não devolve à conta a paleta que ela tinha.
+  const toggled = other.waitForResponse(isSave)
+  await other.getByRole('button', { name: 'Usar tema escuro' }).click()
+  expect(await (await toggled).json()).toMatchObject({ palette: 'lente', theme_mode: 'escuro' })
+  await expect(page.locator('html')).toHaveClass(/dark/)
+
+  // O olho fechado numa aba esconde os valores na outra.
+  await page.getByRole('button', { name: 'Ocultar valores' }).click()
+  await expect(other.getByRole('button', { name: 'Mostrar valores' })).toBeVisible()
+
+  // O banco do e2e é de todos os testes: volta ao padrão.
+  const back = page.waitForResponse(isSave)
+  await page.getByRole('radiogroup', { name: 'Paleta' }).getByText('Cobre e petróleo').click()
+  await back
+  const backMode = page.waitForResponse(isSave)
+  await page.getByRole('radiogroup', { name: 'Modo' }).getByText('Automático').click()
+  await backMode
+  await expect(other.locator('html')).toHaveAttribute('data-palette', 'cobre')
+})

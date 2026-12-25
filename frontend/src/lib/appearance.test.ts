@@ -180,6 +180,49 @@ describe('o store da aparência', () => {
     unsubscribe()
   })
 
+  it('quando outra aba grava a aparência, esta passa a mostrar a mesma (o próximo toque parte dela)', () => {
+    fakeDevice(false)
+    startAppearance()
+    const listener = vi.fn()
+    const unsubscribe = subscribeAppearance(listener)
+    // A outra aba grava a cópia do aparelho; o navegador avisa as demais com o evento storage.
+    const value = JSON.stringify({ palette: 'lente', theme_mode: 'escuro' })
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, value)
+    window.dispatchEvent(new StorageEvent('storage', { key: APPEARANCE_STORAGE_KEY, newValue: value }))
+    expect(getAppearance()).toEqual({ palette: 'lente', theme_mode: 'escuro' })
+    expect(rootState()).toEqual({ palette: 'lente', dark: true, scheme: 'dark' })
+    expect(listener).toHaveBeenCalledTimes(1)
+    unsubscribe()
+  })
+
+  it('o aviso de outra chave não mexe na aparência; o armazenamento limpo em outra aba volta ao padrão', () => {
+    fakeDevice(false)
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify({ palette: 'pb', theme_mode: 'claro' }))
+    startAppearance()
+    const listener = vi.fn()
+    const unsubscribe = subscribeAppearance(listener)
+    window.dispatchEvent(new StorageEvent('storage', { key: 'outra-chave', newValue: 'x' }))
+    expect(listener).not.toHaveBeenCalled()
+    expect(getAppearance()).toEqual({ palette: 'pb', theme_mode: 'claro' })
+    localStorage.clear()
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
+    expect(getAppearance()).toEqual(DEFAULT_APPEARANCE)
+    unsubscribe()
+  })
+
+  it('startAppearance outra vez não deixa a escuta de outras abas dobrada', () => {
+    fakeDevice(false)
+    startAppearance()
+    startAppearance()
+    const listener = vi.fn()
+    const unsubscribe = subscribeAppearance(listener)
+    const value = JSON.stringify({ palette: 'lente', theme_mode: 'claro' })
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, value)
+    window.dispatchEvent(new StorageEvent('storage', { key: APPEARANCE_STORAGE_KEY, newValue: value }))
+    expect(listener).toHaveBeenCalledTimes(1)
+    unsubscribe()
+  })
+
   it('useAppearance devolve o mesmo objeto até a aparência mudar', () => {
     fakeDevice(true)
     startAppearance()

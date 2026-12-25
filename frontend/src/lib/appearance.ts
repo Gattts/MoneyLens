@@ -91,19 +91,30 @@ export function subscribeAppearance(listener: () => void): () => void {
   }
 }
 
-/** Lê a cópia do aparelho, aplica e passa a acompanhar o claro/escuro do aparelho (vale no Automático). */
+/**
+ * Lê a cópia do aparelho, aplica e passa a acompanhar o claro/escuro do aparelho (vale no Automático) e as outras
+ * abas: quando uma grava a aparência, o navegador avisa as demais (o evento storage não chega a quem gravou), que
+ * passam a mostrar a mesma. Assim o próximo toque de uma aba antiga parte da escolha nova e não devolve a velha à conta.
+ */
 export function startAppearance(): void {
   stopWatchingDevice?.()
   const query = darkQuery()
   prefersDark = query?.matches ?? false
   publish(readDeviceCopy())
-  if (!query) return
   const onChange = (event: { matches: boolean }) => {
     prefersDark = event.matches
     if (snapshot.appearance.theme_mode === 'auto') publish(snapshot.appearance)
   }
-  query.addEventListener('change', onChange)
-  stopWatchingDevice = () => query.removeEventListener('change', onChange)
+  // Sem chave (key null), outra aba limpou o armazenamento.
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) publish(readDeviceCopy())
+  }
+  query?.addEventListener('change', onChange)
+  window.addEventListener('storage', onStorage)
+  stopWatchingDevice = () => {
+    query?.removeEventListener('change', onChange)
+    window.removeEventListener('storage', onStorage)
+  }
 }
 
 const getSnapshot = () => snapshot
