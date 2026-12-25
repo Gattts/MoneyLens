@@ -96,6 +96,39 @@ def _read(data: bytes = b"%PDF") -> str:
     return read_pdf_text(data, password=None, saved_password=None).text
 
 
+class _CountingPage:
+    """Página falsa que anota quando é extraída: mostra até onde a leitura foi antes de recusar."""
+
+    def __init__(self, number: int, text: str, extracted: list[int]) -> None:
+        self.number, self.text, self.extracted = number, text, extracted
+
+    def extract_text(self, **_options) -> str:
+        self.extracted.append(self.number)
+        return self.text
+
+
+def _with_pages(monkeypatch, texts: list[str]) -> list[int]:
+    """O leitor devolve uma página por texto; a lista devolvida ganha o número de cada página extraída."""
+    extracted: list[int] = []
+    reader = _FakeReader("")
+    reader.pages = [_CountingPage(number, text, extracted) for number, text in enumerate(texts, start=1)]
+    monkeypatch.setattr("financeiro.services.invoices.pdf.PdfReader", lambda _data: reader)
+    return extracted
+
+
+def test_a_long_line_stops_the_reading_at_its_page(monkeypatch):
+    extracted = _with_pages(monkeypatch, ["X" * (MAX_LINE_CHARS + 1), "ok", "ok"])
+    assert _error(b"%PDF") == ("file", "O PDF tem linhas longas demais para uma fatura ou um extrato.")
+    assert extracted == [1]
+
+
+def test_too_many_lines_stop_the_reading_at_the_page_that_passes_the_limit(monkeypatch):
+    page = "\n".join(["L"] * 2_600)
+    extracted = _with_pages(monkeypatch, [page, page, page])
+    assert _error(b"%PDF") == ("file", "O PDF tem linhas demais para uma fatura ou um extrato.")
+    assert extracted == [1, 2]
+
+
 def test_line_longer_than_the_limit_is_refused(monkeypatch):
     _with_text(monkeypatch, "X" + " " * (MAX_LINE_CHARS - 1) + "Y")
     assert _error(b"%PDF") == ("file", "O PDF tem linhas longas demais para uma fatura ou um extrato.")
