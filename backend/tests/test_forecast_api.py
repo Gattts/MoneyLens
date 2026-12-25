@@ -259,6 +259,25 @@ def test_investment_fixa_on_the_card_counts_in_the_month_the_invoice_is_due(clie
     assert body["total"]["savings_cents"] == 50_000
 
 
+def test_investment_fixa_on_the_card_due_next_month_stays_out_of_this_forecast(client, monkeypatch, investments):
+    """A de 15/10 cai na fatura de outubro, que vence em 05/11: conta em novembro, não em outubro."""
+    _fixed_prediction(monkeypatch, 0.5, 0.9)
+    card = create_card(client, closing_day=29, due_day=5)
+    create_recurring(
+        client,
+        investments["id"],
+        description="Aporte no cartão",
+        amount_cents=50_000,
+        day_of_month=15,
+        payment_method="credit_card",
+        card_id=card["id"],
+        start_month="2026-10",
+    )
+    body = client.get("/api/forecast").json()
+    assert [line for line in body["categories"] if line["category_id"] == investments["id"]] == []
+    assert body["total"]["savings_cents"] == 0
+
+
 def test_spending_and_planned_investment_in_one_category_add_up(client, monkeypatch):
     _fixed_prediction(monkeypatch, 0.0, 0.0)  # o modelo não espera mais nada dos gastos
     market = create_category(client)
