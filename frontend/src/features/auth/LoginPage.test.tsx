@@ -72,6 +72,19 @@ describe('LoginPage', () => {
     expect(password).toHaveAttribute('type', 'password')
   })
 
+  it('depois de um login recusado, a senha volta a ficar escondida', async () => {
+    const onLogin = vi.fn().mockRejectedValue(new ApiError(401, 'Usuário ou senha incorretos.'))
+    renderLogin(onLogin)
+    await userEvent.type(screen.getByLabelText('Usuário'), 'ana')
+    await userEvent.type(screen.getByLabelText('Senha'), 'errada')
+    await userEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
+    expect(screen.getByLabelText('Senha')).toHaveAttribute('type', 'text')
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Usuário ou senha incorretos.')
+    expect(screen.getByLabelText('Senha')).toHaveAttribute('type', 'password')
+    expect(screen.getByRole('button', { name: 'Mostrar senha' })).toBeInTheDocument()
+  })
+
   it('o olho não envia o formulário', () => {
     renderLogin(vi.fn())
     expect(screen.getByRole('button', { name: 'Mostrar senha' })).toHaveAttribute('type', 'button')

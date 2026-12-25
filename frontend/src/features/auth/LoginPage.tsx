@@ -33,6 +33,8 @@ export function LoginPage({ onLogin, notice }: LoginPageProps) {
   const [showPassword, setShowPassword] = useState(false)
 
   async function submit(values: LoginValues) {
+    // No envio, a senha volta a ficar escondida: depois de um erro, ela não fica à mostra na tela.
+    setShowPassword(false)
     try {
       await onLogin(values.username, values.password)
     } catch (error) {
