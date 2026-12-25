@@ -287,3 +287,12 @@ def test_nubank_emission_before_2000_is_refused(client, nubank):
     assert response.json()["errors"] == [
         {"field": "file", "message": "A fatura traz uma data de emissão fora de 2000 a 2100."}
     ]
+
+
+def test_nubank_expected_total_is_the_printed_total(client, nubank, transport):
+    """O total do Nubank já desconta o estorno: o par compra e estorno não muda o esperado."""
+    body = upload(client, nubank["id"], _sample_pdf()).json()
+    assert [line["skip_reason"] for line in body["lines"]].count("refund") == 2
+    assert client.post(f"/api/invoice-imports/{body['id']}/confirm").status_code == 200
+    detail = client.get(f"/api/invoice-imports/{body['id']}").json()
+    assert detail["expected_cents"] == detail["total_cents"] == 9_875

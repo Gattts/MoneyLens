@@ -70,6 +70,9 @@ class InvoiceImportDetailOut(InvoiceImportOut):
     already_imported: bool = False
     # só na fatura de cartão confirmada: o total dela no app, o mesmo de Cartões, para conferir com o impresso
     app_total_cents: int | None = None
+    # O que o app deve ter da fatura confirmada: o impresso, sem as compras que um estorno da mesma fatura
+    # anulou quando o banco não as desconta do impresso (o Inter). Nulo antes de confirmar e no extrato.
+    expected_cents: int | None = None
 
 
 class InvoiceImportListOut(OutputModel):

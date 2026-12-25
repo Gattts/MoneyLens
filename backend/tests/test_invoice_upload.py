@@ -229,6 +229,26 @@ def test_confirmed_invoice_reports_the_app_total(client, card, transport):
     assert detail["app_total_cents"] == invoice["total_cents"]
 
 
+REFUND = row("08 de set. 2026", "UBER *TRIP", "R$ 23,90", credit=True)
+UBER_EATS = row("09 de set. 2026", "UBER EATS", "R$ 10,00")
+
+
+def test_inter_refund_pair_is_left_out_of_the_expected_total(client, card, transport):
+    """O Inter imprime só os débitos (o estorno fica no "valor antecipado"): o esperado não tem a compra."""
+    created = _confirmed(client, card["id"], invoice_pdf(UBER, REFUND, UBER_EATS, total="R$ 33,90"))
+    detail = client.get(f"/api/invoice-imports/{created['id']}").json()
+    assert [line["skip_reason"] for line in detail["lines"]] == ["refund", "refund", None]
+    assert (detail["total_cents"], detail["expected_cents"], detail["app_total_cents"]) == (
+        3_390,
+        1_000,
+        1_000,
+    )
+
+
+def test_expected_total_is_null_before_confirming(client, card, transport):
+    assert upload(client, card["id"], invoice_pdf(UBER, LOJA)).json()["expected_cents"] is None
+
+
 def test_app_total_counts_purchases_the_pdf_does_not_have(client, card, transport):
     created = _confirmed(client, card["id"], invoice_pdf(UBER, total="R$ 23,90"))
     create_transaction(
@@ -242,6 +262,7 @@ def test_app_total_counts_purchases_the_pdf_does_not_have(client, card, transpor
     detail = client.get(f"/api/invoice-imports/{created['id']}").json()
     assert detail["total_cents"] == 2_390  # o UBER, a única linha, já lançada na confirmação
     assert detail["app_total_cents"] == detail["total_cents"] + 1_000
+    assert detail["expected_cents"] == detail["total_cents"]  # sem estorno, o esperado é o impresso
 
 
 def test_statement_has_no_app_total(client):
@@ -249,4 +270,5 @@ def test_statement_has_no_app_total(client):
     created = upload_statement(client, pdf)
     assert created.status_code == 201, created.text
     assert client.post(f"/api/invoice-imports/{created.json()['id']}/confirm").status_code == 200
-    assert client.get(f"/api/invoice-imports/{created.json()['id']}").json()["app_total_cents"] is None
+    detail = client.get(f"/api/invoice-imports/{created.json()['id']}").json()
+    assert (detail["app_total_cents"], detail["expected_cents"]) == (None, None)
