@@ -62,6 +62,10 @@ echo 'FIN_DATABASE_URL=postgresql://financeiro:financeiro-local@127.0.0.1:5432/f
 | frontend | `npm run lint && npm run typecheck && npm run format:check` | ESLint, TypeScript e Prettier |
 | frontend | `npm run e2e` | fluxos completos num navegador de verdade (Playwright) |
 
+A suíte do backend não roda com `FIN_DATABASE_URL` no ambiente: alguns testes descem migrações e trocam senhas no
+banco configurado. Rode num terminal sem a variável (ou com `env -u FIN_DATABASE_URL`); para o Postgres de teste, use
+`FIN_TEST_DATABASE_URL`.
+
 O `npm run e2e` gera o build, sobe o backend com um banco temporário e roda os testes no desktop e no celular.
 Antes da primeira vez, rode `npx playwright install chromium`. A CI (`.github/workflows/ci.yml`) roda tudo isso
 a cada push.
