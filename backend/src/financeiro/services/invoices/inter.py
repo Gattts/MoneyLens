@@ -53,7 +53,10 @@ def _due_date(text: str) -> dt.date:
     if match is None:
         raise invalid("file", "Não encontrei a data de vencimento da fatura.")
     day, month, year = (int(part) for part in match.groups())
-    return dt.date(year, month, day)
+    try:
+        return dt.date(year, month, day)
+    except ValueError as error:  # 31/02, mês 13 ou ano 0: não é um vencimento de verdade
+        raise invalid("file", "Não encontrei a data de vencimento da fatura.") from error
 
 
 def _cents(value: str) -> int:

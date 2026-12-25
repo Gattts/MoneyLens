@@ -192,6 +192,15 @@ def test_due_date_outside_2000_2100_is_refused(client, card, due):
     ]
 
 
+@pytest.mark.parametrize("due", ["31/02/2026", "00/10/2026", "12/13/2026", "12/10/0000"])
+def test_impossible_due_date_is_refused_as_not_found(client, card, due):
+    response = upload(client, card["id"], invoice_pdf(UBER, LOJA, due=due))
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [
+        {"field": "file", "message": "Não encontrei a data de vencimento da fatura."}
+    ]
+
+
 def _confirmed(client, card_id: int, pdf: bytes) -> dict:
     created = upload(client, card_id, pdf)
     assert created.status_code == 201, created.text
