@@ -282,6 +282,15 @@ describe('InvoiceDialog, fatura da compra', () => {
     )
   })
 
+  it('com o servidor de antes, sem as faturas vizinhas, a janela abre e não oferece Mover', async () => {
+    const old: Partial<Invoice> = invoice({ transactions: [PURCHASE] })
+    delete old.neighbors
+    vi.mocked(api.cards.invoice).mockResolvedValue(old as Invoice)
+    renderDialog()
+    expect(await screen.findByText('Mercado')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mover Mercado' })).not.toBeInTheDocument()
+  })
+
   it('a compra movida diz que a data é de outra fatura e pode voltar', async () => {
     const moved = { ...PURCHASE, date: '2026-09-05', invoice_month: '2026-10' }
     vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ transactions: [moved] }))

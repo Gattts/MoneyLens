@@ -129,7 +129,7 @@ function PurchaseRow({ purchase, neighbors }: { purchase: Transaction; neighbors
         <div className="flex shrink-0 items-center gap-1">
           {/* Compra sai com ↓ e estorno (crédito na fatura) com ↑: a regra do dinheiro. */}
           <Amount cents={purchase.amount_cents} tone={purchase.kind} />
-          {!purchase.invoice_month && (
+          {!purchase.invoice_month && neighbors.length > 0 && (
             <Button
               size="sm"
               variant="ghost"
@@ -239,7 +239,8 @@ export function InvoiceDialog({
           ) : (
             <ul className="flex flex-col divide-y">
               {invoice.data.transactions.map((purchase) => (
-                <PurchaseRow key={purchase.id} purchase={purchase} neighbors={invoice.data.neighbors} />
+                // o servidor de antes (na janela entre os deploys) não manda as vizinhas: sem elas, nada de Mover
+                <PurchaseRow key={purchase.id} purchase={purchase} neighbors={invoice.data.neighbors ?? []} />
               ))}
             </ul>
           )}
