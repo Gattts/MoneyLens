@@ -9,7 +9,7 @@ from sqlalchemy.exc import ProgrammingError
 
 from financeiro.cli import run_migrations
 from financeiro.config import Settings, normalize_database_url
-from financeiro.domain.enums import NoticeKind
+from financeiro.domain.enums import NoticeKind, Palette, ThemeMode
 from financeiro.models import Base
 from tests.conftest import TEST_DATABASE_URL
 from tests.test_migrations import COPIED_BY_0012, USER_ROW, _config, copied_by_0012, fill_before_0012
@@ -77,6 +77,19 @@ def test_every_notice_kind_is_accepted_on_postgres(migrated):
             )
     with migrated.connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM notices")).scalar_one() == len(NoticeKind)
+
+
+def test_every_appearance_is_accepted_on_postgres(migrated):
+    with migrated.begin() as connection:
+        connection.execute(text(USER_ROW))
+        for palette in Palette:
+            for mode in ThemeMode:
+                connection.execute(
+                    text("UPDATE users SET palette = :palette, theme_mode = :mode"),
+                    {"palette": palette.value, "mode": mode.value},
+                )
+                row = connection.execute(text("SELECT palette, theme_mode FROM users")).one()
+                assert tuple(row) == (palette.value, mode.value)
 
 
 def test_the_0012_copy_of_imported_dues_on_postgres(tmp_path):

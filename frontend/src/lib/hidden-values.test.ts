@@ -57,6 +57,13 @@ describe('ocultar valores', () => {
     unsubscribe()
   })
 
+  it('o armazenamento limpo em outra aba volta a mostrar os valores', () => {
+    setValuesHidden(true)
+    localStorage.clear()
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
+    expect(areValuesHidden()).toBe(false)
+  })
+
   it('quando o aparelho não deixa gravar, a escolha vale nesta aba', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('cheio')

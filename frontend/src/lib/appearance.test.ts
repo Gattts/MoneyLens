@@ -223,6 +223,17 @@ describe('o store da aparência', () => {
     unsubscribe()
   })
 
+  it('sem matchMedia, também acompanha as outras abas', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(() => {
+      throw new Error('sem matchMedia')
+    })
+    startAppearance()
+    const value = JSON.stringify({ palette: 'lente', theme_mode: 'claro' })
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, value)
+    window.dispatchEvent(new StorageEvent('storage', { key: APPEARANCE_STORAGE_KEY, newValue: value }))
+    expect(getAppearance()).toEqual({ palette: 'lente', theme_mode: 'claro' })
+  })
+
   it('useAppearance devolve o mesmo objeto até a aparência mudar', () => {
     fakeDevice(true)
     startAppearance()

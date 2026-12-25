@@ -18,12 +18,26 @@ def test_login_returns_the_saved_appearance(anon_client, user, db):
     assert (body["palette"], body["theme_mode"]) == ("lente", "escuro")
 
 
+def _appearance(client) -> tuple[str, str]:
+    body = client.get("/api/auth/me").json()
+    return body["palette"], body["theme_mode"]
+
+
 def test_saving_the_appearance_changes_only_my_account(client, other_client):
     response = client.put(APPEARANCE_URL, json={"palette": "pb", "theme_mode": "claro"})
     assert response.status_code == 200
     assert (response.json()["palette"], response.json()["theme_mode"]) == ("pb", "claro")
-    assert client.get("/api/auth/me").json()["palette"] == "pb"
-    assert other_client.get("/api/auth/me").json()["palette"] == "cobre"
+    assert _appearance(client) == ("pb", "claro")
+    # A paleta e o modo: gravar um dos dois em todas as contas também é vazamento.
+    assert _appearance(other_client) == ("cobre", "auto")
+
+
+def test_the_other_account_saving_does_not_touch_mine(client, other_client):
+    """A volta do caso de cima: agora quem grava é a segunda conta."""
+    response = other_client.put(APPEARANCE_URL, json={"palette": "lente", "theme_mode": "escuro"})
+    assert response.status_code == 200
+    assert _appearance(other_client) == ("lente", "escuro")
+    assert _appearance(client) == ("cobre", "auto")
 
 
 @pytest.mark.parametrize(
