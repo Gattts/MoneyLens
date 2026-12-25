@@ -1,6 +1,7 @@
 """Fatura lida de um PDF, em formato neutro (igual para qualquer banco)."""
 
 import datetime as dt
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -53,20 +54,18 @@ def credit_reasons(lines: Sequence[ParsedLine]) -> dict[int, SkipReason]:
     com aviso para lançar à mão.
     """
     reasons: dict[int, SkipReason] = {}
-    debits = [line for line in lines if not line.is_credit]
+    # Os débitos por (estabelecimento, valor): cada crédito só procura entre os do seu grupo.
+    debits: dict[tuple[str, int], list[ParsedLine]] = defaultdict(list)
+    for line in lines:
+        if not line.is_credit:
+            debits[(merchant_key(line.description), line.amount_cents)].append(line)
     for credit in (line for line in lines if line.is_credit):
         if credit.is_payment:
             reasons[credit.position] = SkipReason.PAYMENT
             continue
-        key = merchant_key(credit.description)
+        group = debits.get((merchant_key(credit.description), credit.amount_cents), [])
         match = min(
-            (
-                debit
-                for debit in debits
-                if debit.position not in reasons
-                and debit.amount_cents == credit.amount_cents
-                and merchant_key(debit.description) == key
-            ),
+            (debit for debit in group if debit.position not in reasons),
             key=lambda debit: (
                 debit.date > credit.date,
                 abs((debit.date - credit.date).days),

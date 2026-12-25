@@ -1,3 +1,4 @@
+import time
 from datetime import date
 
 from financeiro.domain.enums import Kind, MatchType, SkipReason
@@ -82,6 +83,16 @@ def test_no_rule_returns_none():
         find_rule("PADARIA", [RuleView(1, "UBER", MatchType.CONTAINS, 10, Kind.EXPENSE)], Kind.EXPENSE)
         is None
     )
+
+
+def test_credit_reasons_is_linear_in_the_number_of_lines():
+    """5.000 linhas, o máximo do PDF: metade compras, metade créditos de outras lojas."""
+    debits = [_line(n, f"LOJA {n}", 1_000) for n in range(2_500)]
+    credits = [_line(2_500 + n, f"OUTRA {n}", 1_000, credit=True) for n in range(2_500)]
+    started = time.perf_counter()
+    reasons = credit_reasons(debits + credits)
+    assert time.perf_counter() - started < 1
+    assert reasons == {line.position: CREDIT for line in credits}
 
 
 def test_payment_refund_and_unmatched_credit():

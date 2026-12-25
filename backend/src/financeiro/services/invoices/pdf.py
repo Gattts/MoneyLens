@@ -8,6 +8,10 @@ from pypdf import PasswordType, PdfReader
 from financeiro.errors import AppError, invalid
 
 MAX_PAGES = 30
+# As faturas e os extratos reais ficam muito abaixo disto (a maior linha tem uns 170 caracteres, e o texto,
+# umas 500 linhas): mais que isso só vem de PDF montado para travar a leitura.
+MAX_LINE_CHARS = 1_000
+MAX_LINES = 5_000
 
 
 @dataclass(frozen=True)
@@ -24,11 +28,20 @@ def read_pdf_text(data: bytes, *, password: str | None, saved_password: str | No
         if len(reader.pages) > MAX_PAGES:
             raise invalid("file", f"A fatura tem mais de {MAX_PAGES} páginas.")
         text = "\n".join(page.extract_text(extraction_mode="layout") for page in reader.pages)
+        _check_size(text)
     except AppError:
         raise
     except Exception as error:  # o pypdf lança erros variados (KeyError, TypeError…) em PDFs malformados
         raise invalid("file", "O arquivo não é um PDF válido.") from error
     return PdfText(text, opened_with)
+
+
+def _check_size(text: str) -> None:
+    lines = text.splitlines()
+    if len(lines) > MAX_LINES:
+        raise invalid("file", "O PDF tem linhas demais para uma fatura ou um extrato.")
+    if any(len(line) > MAX_LINE_CHARS for line in lines):
+        raise invalid("file", "O PDF tem linhas longas demais para uma fatura ou um extrato.")
 
 
 def _unlock(reader: PdfReader, password: str | None, saved_password: str | None) -> str | None:
