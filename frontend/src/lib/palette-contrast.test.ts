@@ -183,7 +183,8 @@ describe.each(BLOCKS)('paleta $name', ({ selector, money }) => {
     }
 
     const texts = ['--foreground', '--card-foreground', '--muted-foreground', '--destructive']
-    const moneyTexts = ['--income', '--expense', '--warning']
+    // A poupança também é texto: o valor das linhas de aporte, o chip "Investido" e o cartão Poupança.
+    const moneyTexts = ['--income', '--expense', '--warning', '--savings']
     for (const surface of surfaces) {
       for (const name of [...texts, ...moneyTexts]) check(name, read(name), surface, 4.5)
       for (const name of ['--input', '--ring']) check(name, read(name), surface, 3)

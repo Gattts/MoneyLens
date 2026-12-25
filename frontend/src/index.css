@@ -181,7 +181,7 @@
   --dock-border: transparent;
   --needs: #27272a;
   --wants: #52525b;
-  --savings: #71717a;
+  --savings: #68686f; /* 4,86:1 sobre o fundo claro: a poupança também é texto */
   --chart-1: #18181b;
   --chart-2: #3f3f46;
   --chart-3: #52525b;
@@ -300,7 +300,7 @@
   --dock-border: transparent;
   --needs: #e4e4e7;
   --wants: #a1a1aa;
-  --savings: #71717a;
+  --savings: #85858e; /* 4,85:1 sobre o cartão escuro: a poupança também é texto */
   --chart-1: #fafafa;
   --chart-2: #d4d4d8;
   --chart-3: #a1a1aa;
