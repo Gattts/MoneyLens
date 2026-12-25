@@ -164,3 +164,65 @@ def test_upload_route_accepts_up_to_5_mib_and_others_keep_1_mib(anon_client):
     six_mib = b"x" * (6 * 1024 * 1024)
     assert anon_client.post("/api/invoice-imports", content=six_mib, headers=headers).status_code == 413
     assert anon_client.post("/api/auth/login", content=two_mib, headers=headers).status_code == 413
+
+
+REFUSED = (403, "Pedido de outro site recusado.")
+PUBLIC = {"x-forwarded-host": "moneylens.jpaulos.dev", "x-forwarded-proto": "https"}
+
+
+def _create_category(test_client, name: str, headers: dict[str, str]):
+    body = {"name": name, "icon": "🛒", "kind": "expense", "default_bucket": "needs"}
+    return test_client.post("/api/categories", json=body, headers=headers)
+
+
+def _refusal(response) -> tuple[int, str | None]:
+    return response.status_code, response.json().get("detail")
+
+
+def test_write_from_another_site_is_refused(client):
+    for site in ("cross-site", "same-site"):
+        assert _refusal(_create_category(client, site, {"sec-fetch-site": site})) == REFUSED
+
+
+def test_write_from_the_app_itself_passes(client):
+    for site in ("same-origin", "none"):
+        assert _create_category(client, site, {"sec-fetch-site": site}).status_code == 201
+
+
+def test_reads_from_another_site_are_not_blocked(client):
+    assert client.get("/api/categories", headers={"sec-fetch-site": "cross-site"}).status_code == 200
+
+
+def test_without_fetch_metadata_the_origin_decides(client):
+    assert _refusal(_create_category(client, "Mal", {"origin": "https://evil.example"})) == REFUSED
+    assert _create_category(client, "Daqui", {"origin": "http://testserver"}).status_code == 201
+    assert _create_category(client, "Programa", {}).status_code == 201
+
+
+def test_behind_the_worker_the_public_origin_is_accepted(settings, client):
+    """Pelo Worker, o Host é o do Render e a Origin, o domínio público, que o segredo confirma."""
+    settings.proxy_secret = PROXY_SECRET
+    headers = {"origin": "https://moneylens.jpaulos.dev", **PUBLIC}
+    assert (
+        _create_category(client, "Pelo Worker", headers | {"x-proxy-secret": PROXY_SECRET}).status_code == 201
+    )
+    assert _refusal(_create_category(client, "Sem segredo", headers)) == REFUSED
+
+
+def test_login_from_another_site_is_refused(anon_client, user):
+    response = anon_client.post(
+        "/api/auth/login",
+        json={"username": USERNAME, "password": PASSWORD},
+        headers={"sec-fetch-site": "same-site"},
+    )
+    assert _refusal(response) == REFUSED
+
+
+def test_pdf_upload_from_another_site_is_refused(client):
+    response = client.post(
+        "/api/invoice-imports",
+        data={"card_id": "1"},
+        files={"file": ("fatura.pdf", b"%PDF-1.4", "application/pdf")},
+        headers={"sec-fetch-site": "same-site"},
+    )
+    assert _refusal(response) == REFUSED

@@ -32,7 +32,13 @@ from financeiro.routers import (
     summary,
     transactions,
 )
-from financeiro.security import LoginRateLimiter, load_secret_key, require_trusted_proxy, require_user
+from financeiro.security import (
+    LoginRateLimiter,
+    load_secret_key,
+    require_same_origin_writes,
+    require_trusted_proxy,
+    require_user,
+)
 from financeiro.storage import ensure_private_dir
 
 CONTENT_SECURITY_POLICY = (
@@ -124,9 +130,10 @@ def _serve_frontend(app: FastAPI, dist: Path) -> None:
 
 def _api_router() -> APIRouter:
     api = APIRouter(prefix="/api")
-    # O health check da plataforma fica livre; o resto passa pela checagem do proxy (FIN_PROXY_ONLY).
+    # O health check da plataforma fica livre; o resto passa pela checagem do proxy (FIN_PROXY_ONLY) e só
+    # grava quando o pedido vem do próprio app.
     api.add_api_route("/health", _health, methods=["GET"], include_in_schema=False)
-    gated = APIRouter(dependencies=[Depends(require_trusted_proxy)])
+    gated = APIRouter(dependencies=[Depends(require_trusted_proxy), Depends(require_same_origin_writes)])
     gated.include_router(auth.router)
     protected = APIRouter(dependencies=[Depends(require_user)])
     for router in PROTECTED_ROUTERS:

@@ -138,6 +138,39 @@ def require_trusted_proxy(request: Request) -> None:
         raise AppError("Acesso direto à API não é permitido.", 403)
 
 
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+# `none`: o próprio navegador pediu (endereço digitado, favorito). `same-site` é outro subdomínio, recusado.
+OWN_FETCHES = frozenset({"same-origin", "none"})
+CROSS_SITE = "Pedido de outro site recusado."
+
+
+def app_origin(request: Request) -> str:
+    """A origem do app: pelo Worker confiável, o domínio público; sem ele, o esquema e o Host do pedido."""
+    host = request.headers.get("x-forwarded-host")
+    if host and from_trusted_proxy(request):
+        return f"{request.headers.get('x-forwarded-proto', 'https')}://{host}"
+    return f"{request.url.scheme}://{request.headers.get('host', '')}"
+
+
+def require_same_origin_writes(request: Request) -> None:
+    """Só o próprio app grava: outro site não usa o cookie de quem está logado para mudar os dados dele.
+
+    O navegador diz de onde vem o pedido pelo Sec-Fetch-Site (ou, nos antigos, pela Origin). Sem nenhum dos
+    dois, o pedido não veio de um navegador (programas, testes) e passa, porque só o navegador manda o cookie
+    da pessoa sem ela pedir.
+    """
+    if request.method in SAFE_METHODS:
+        return
+    fetch_site = request.headers.get("sec-fetch-site")
+    if fetch_site is not None:
+        if fetch_site not in OWN_FETCHES:
+            raise AppError(CROSS_SITE, 403)
+        return
+    origin = request.headers.get("origin")
+    if origin is not None and origin != app_origin(request):
+        raise AppError(CROSS_SITE, 403)
+
+
 def session_user(request: Request, session: Session) -> User | None:
     """Usuário do cookie de sessão, se o cookie ainda for válido (mesma versão de sessão do usuário)."""
     user_id = request.session.get(SESSION_USER_KEY)
