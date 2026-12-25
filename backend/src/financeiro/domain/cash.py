@@ -20,6 +20,15 @@ def payment_month(
     return calendar.payment_month_of(calendar.invoice_of(day, chosen))
 
 
+def payment_date(
+    day: date, kind: Kind, method: PaymentMethod, calendar: CardCalendar | None, chosen: date | None = None
+) -> date | None:
+    """O vencimento da fatura que paga a compra no cartão, como o banco mostra. Fora do cartão, nenhum."""
+    if kind is not Kind.EXPENSE or method is not PaymentMethod.CREDIT_CARD or calendar is None:
+        return None
+    return calendar.shown_due(calendar.invoice_of(day, chosen))
+
+
 def split_paid(amounts: list[int], paid_cents: int, total_cents: int) -> list[tuple[int, int]]:
     """(realizado, previsto) de cada compra de uma fatura, pela parte já paga dela.
 

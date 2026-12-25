@@ -274,3 +274,23 @@ def test_delete_one_installment_or_the_whole_purchase(client, needs, card):
     assert response.status_code == 204
     assert client.get("/api/transactions").json() == []
     assert client.delete("/api/transactions/999").status_code == 404
+
+
+def test_card_purchase_has_the_payment_date_of_its_invoice(client, card_with_purchases):
+    listed = client.get("/api/transactions", params={"card_id": card_with_purchases["id"]}).json()
+    by_date = {item["date"]: item for item in listed}
+    assert by_date["2026-10-05"]["payment_date"] == "2026-10-17"  # sábado: o banco mostra o dia do contrato
+    assert by_date["2026-10-15"]["payment_date"] == "2026-11-17"
+
+
+def test_purchase_off_card_has_no_payment_date(client, needs):
+    assert create_transaction(client, needs["id"])["payment_date"] is None  # Pix
+
+
+def test_typed_due_date_is_the_payment_date(client, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    body = {"invoice_month": "2026-11", "due_date": "2026-11-18"}
+    response = client.put(f"/api/cards/{card_id}/invoice-dates", json=body)
+    assert response.status_code == 200, response.text
+    listed = client.get("/api/transactions", params={"card_id": card_id}).json()
+    assert next(item for item in listed if item["date"] == "2026-10-15")["payment_date"] == "2026-11-18"

@@ -281,6 +281,13 @@ class Transaction(CreatedAtMixin, Base):
             self.date, self.kind, self.payment_method, _card_calendar(self), self.invoice_month
         )
 
+    @property
+    def payment_date(self) -> dt.date | None:
+        """Dia em que vence a fatura que paga a compra, como o banco mostra (só na despesa no cartão)."""
+        return cash.payment_date(
+            self.date, self.kind, self.payment_method, _card_calendar(self), self.invoice_month
+        )
+
 
 class BudgetSettings(Base):
     """Divisão da renda entre os grupos do orçamento, uma linha por usuário."""

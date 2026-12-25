@@ -2326,6 +2326,8 @@ export interface components {
       recurrence_month: string | null
       /** Payment Month */
       payment_month: string
+      /** Payment Date */
+      payment_date: string | null
       /** Invoice Month */
       invoice_month: string | null
     }

@@ -43,6 +43,7 @@ function row(id: number, kind: Transaction['kind'], amount_cents: number, descri
     recurring_rule_id: null,
     recurrence_month: null,
     payment_month: '2026-12',
+    payment_date: null,
     invoice_month: null,
   }
 }

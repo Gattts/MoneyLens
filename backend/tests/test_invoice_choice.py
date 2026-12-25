@@ -99,6 +99,12 @@ def test_moved_purchase_uses_the_limit_of_the_open_invoice(client, db, card_with
     assert _used(client, card_id) == before + 10_000
 
 
+def test_moved_purchase_has_the_payment_date_of_the_chosen_invoice(client, db, card_with_purchases):
+    card_id = card_with_purchases["id"]
+    _choose(db, _purchase_on(client, card_id, "2026-10-05")["id"], NOVEMBER)
+    assert _purchase_on(client, card_id, "2026-10-05")["payment_date"] == "2026-11-17"
+
+
 def test_moved_purchase_changes_the_payment_month(client, db, card_with_purchases):
     card_id = card_with_purchases["id"]
     purchase = _purchase_on(client, card_id, "2026-10-05")

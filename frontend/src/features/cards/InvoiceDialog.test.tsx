@@ -164,6 +164,7 @@ describe('InvoiceDialog, fatura da compra', () => {
     recurring_rule_id: null,
     recurrence_month: null,
     payment_month: '2026-10',
+    payment_date: '2026-10-17',
     invoice_month: null,
   } satisfies Transaction
 
