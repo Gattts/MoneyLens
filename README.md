@@ -163,7 +163,7 @@ cd frontend
 npx wrangler login
 # em wrangler.jsonc, troque BACKEND_ORIGIN pelo endereço HTTPS do backend
 npx wrangler secret put PROXY_SECRET        # cole o mesmo valor de FIN_PROXY_SECRET
-npm run cloudflare:deploy                   # build + publicação
+npm run cloudflare:deploy                   # npm ci (dependências do lock) + build + publicação
 ```
 
 Para publicar a cada push em vez de pela linha de comando, conecte o repositório em *Workers & Pages →
