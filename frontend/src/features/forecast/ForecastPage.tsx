@@ -4,7 +4,7 @@ import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { formatDate, formatMonthLabel, formatMonthName } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
-import { useForecast, useForecastModels } from '@/lib/queries'
+import { useCategories, useForecast, useForecastModels } from '@/lib/queries'
 import type { ForecastModelInfo } from '@/lib/types'
 
 import { MIN_HISTORY_MONTHS, SOURCE_LABELS, byAttention } from './forecast-labels'
@@ -92,21 +92,28 @@ function ModelHistory() {
 export function ForecastPage() {
   // A frase só aparece com histórico bastante, o mesmo mínimo do resumo da previsão no Início.
   const forecast = useForecast()
+  const categories = useCategories()
   const data = forecast.data
+  // Guardar não é gastar: com alguma linha de categoria da Poupança, a frase fala em investimentos também.
+  // Sem a lista de categorias (erro ao buscar), fica "em gastos", como antes. O número é o mesmo nos dois casos.
+  const savingsIds = new Set(
+    (categories.data ?? []).filter((category) => category.default_bucket === 'savings').map((category) => category.id),
+  )
+  const withSavings = data?.categories.some((item) => savingsIds.has(item.category_id)) ?? false
   return (
     <>
       <PageHeader
         title="Previsão"
         description="Quanto você deve gastar até o fim do mês, por categoria, e como o modelo está aprendendo."
         sentence={
-          forecast.isPending ? (
+          forecast.isPending || categories.isPending ? (
             <SentenceSkeleton />
           ) : (
             data &&
             data.history_months >= MIN_HISTORY_MONTHS && (
               <>
-                Previsão de <Amount cents={data.total.p50_cents} tone="accent" /> em gastos para{' '}
-                {formatMonthName(data.month)}.
+                Previsão de <Amount cents={data.total.p50_cents} tone="accent" /> em{' '}
+                {withSavings ? 'gastos e investimentos' : 'gastos'} para {formatMonthName(data.month)}.
               </>
             )
           )
