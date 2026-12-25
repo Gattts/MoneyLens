@@ -68,6 +68,8 @@ class InvoiceImportDetailOut(InvoiceImportOut):
     lines: list[InvoiceLineOut]
     investment: InvestmentOut | None = None  # só no extrato: aplicações e resgates novos
     already_imported: bool = False
+    # só na fatura de cartão confirmada: o total dela no app, o mesmo de Cartões, para conferir com o impresso
+    app_total_cents: int | None = None
 
 
 class InvoiceImportListOut(OutputModel):

@@ -6,6 +6,7 @@ from financeiro.models import CreditCard
 from financeiro.services.invoices import importer
 from tests.factories import create_card, create_transaction, create_transactions
 from tests.invoice_samples import LOJA, PAYMENT, UBER, invoice_pdf, row, upload
+from tests.statement_samples import Day, pix_out, statement_pages, statement_pdf, upload_statement
 
 
 def test_upload_classifies_lines(client, card, transport):
@@ -189,3 +190,44 @@ def test_due_date_outside_2000_2100_is_refused(client, card, due):
     assert response.json()["errors"] == [
         {"field": "file", "message": "A fatura traz um vencimento fora de 2000 a 2100."}
     ]
+
+
+def _confirmed(client, card_id: int, pdf: bytes) -> dict:
+    created = upload(client, card_id, pdf)
+    assert created.status_code == 201, created.text
+    confirmed = client.post(f"/api/invoice-imports/{created.json()['id']}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+    return created.json()
+
+
+def test_confirmed_invoice_reports_the_app_total(client, card, transport):
+    created = upload(client, card["id"], invoice_pdf(UBER, LOJA)).json()
+    assert created["app_total_cents"] is None
+
+    client.post(f"/api/invoice-imports/{created['id']}/confirm")
+    detail = client.get(f"/api/invoice-imports/{created['id']}").json()
+    invoice = client.get(f"/api/cards/{card['id']}/invoice", params={"month": "2026-10"}).json()
+    assert detail["app_total_cents"] == invoice["total_cents"]
+
+
+def test_app_total_counts_purchases_the_pdf_does_not_have(client, card, transport):
+    created = _confirmed(client, card["id"], invoice_pdf(UBER, total="R$ 23,90"))
+    create_transaction(
+        client,
+        transport["id"],
+        amount_cents=1_000,
+        date="2026-09-20",
+        payment_method="credit_card",
+        card_id=card["id"],
+    )
+    detail = client.get(f"/api/invoice-imports/{created['id']}").json()
+    assert detail["total_cents"] == 2_390  # o UBER, a única linha, já lançada na confirmação
+    assert detail["app_total_cents"] == detail["total_cents"] + 1_000
+
+
+def test_statement_has_no_app_total(client):
+    pdf = statement_pdf(statement_pages([Day("02 OUT 2026", outflows=[pix_out("PADARIA", "12,50")])]))
+    created = upload_statement(client, pdf)
+    assert created.status_code == 201, created.text
+    assert client.post(f"/api/invoice-imports/{created.json()['id']}/confirm").status_code == 200
+    assert client.get(f"/api/invoice-imports/{created.json()['id']}").json()["app_total_cents"] is None

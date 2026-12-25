@@ -9,6 +9,7 @@ import type { Card } from '@/lib/types'
 
 import { IdentifiedSection } from './IdentifiedSection'
 import { ImportActions } from './ImportActions'
+import { AppTotalCheck } from './InvoiceImportPage'
 import { SkippedSection } from './SkippedSection'
 import { StandbySection } from './StandbySection'
 import { category, detail, line, statement } from './test-data'
@@ -309,5 +310,30 @@ describe('ImportActions', () => {
     render(<ImportActions invoice={confirmed} busy={false} onConfirm={vi.fn()} onDelete={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /Confirmar/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Desfazer importação' })).toBeInTheDocument()
+  })
+})
+
+describe('AppTotalCheck', () => {
+  const text = () => (document.body.textContent ?? '').replace(/\s/g, ' ')
+  const confirmed = { confirmed_at: '2026-10-28T13:00:00Z', total_cents: 125_000 }
+
+  it('fatura confirmada com o mesmo total do app diz que conferiu', () => {
+    render(<AppTotalCheck invoice={detail({ ...confirmed, app_total_cents: 125_000 })} />)
+    expect(text()).toBe('Conferido: no app, esta fatura soma R$ 1.250,00, o mesmo do total impresso.')
+  })
+
+  it('fatura confirmada com total diferente mostra os dois, a diferença e onde olhar', () => {
+    render(<AppTotalCheck invoice={detail({ ...confirmed, app_total_cents: 123_000 })} />)
+    expect(text()).toBe(
+      'No app: R$ 1.230,00 · Na fatura: R$ 1.250,00 · Diferença: R$ 20,00. Confira as linhas que ficaram de ' +
+        'fora e as compras lançadas à mão nesta fatura.',
+    )
+    expect(document.querySelector('.text-income, .text-expense')).toBeNull()
+  })
+
+  it('sem o total do app (não confirmada ou extrato), não mostra nada', () => {
+    render(<AppTotalCheck invoice={detail({ total_cents: 125_000, app_total_cents: null })} />)
+    render(<AppTotalCheck invoice={detail({ ...confirmed, source: 'account_statement', app_total_cents: null })} />)
+    expect(text()).toBe('')
   })
 })
