@@ -36,9 +36,12 @@ export function AppTotalCheck({ invoice }: { invoice: InvoiceImportDetail }) {
   }
   return (
     <p className="text-sm text-muted-foreground">
-      No app: <Amount cents={app} /> · Na fatura: <MaskedText text={invoiceTotalText(invoice.total_cents)} /> ·
-      Diferença: <Amount cents={Math.abs(app - invoice.total_cents)} />. Confira as linhas que ficaram de fora e as
-      compras lançadas à mão nesta fatura.
+      No app: <Amount cents={app} /> · Na fatura: <MaskedText text={invoiceTotalText(invoice.total_cents)} /> ·{' '}
+      <span className="font-medium text-warning">
+        Diferença: <Amount cents={Math.abs(app - invoice.total_cents)} />
+      </span>
+      . Confira as linhas que ficaram de fora (estornos e standby também contam aqui) e as compras lançadas à mão nesta
+      fatura.
     </p>
   )
 }
@@ -138,7 +141,10 @@ export function InvoiceImportPage() {
         <CheckCircle2Icon className="size-4 text-emerald-600" aria-hidden />
         {statement
           ? 'Soma confere com os totais impressos no extrato.'
-          : 'Soma confere com o total impresso na fatura.'}
+          : data.confirmed_at
+            ? // Depois de confirmar, a conferência do app vem logo abaixo: este texto fala só da leitura do PDF.
+              'A leitura bate com o total impresso na fatura.'
+            : 'Soma confere com o total impresso na fatura.'}
         {data.confirmed_at && (statement ? ' Extrato confirmado.' : ' Fatura confirmada.')}
       </p>
       <AppTotalCheck invoice={data} />

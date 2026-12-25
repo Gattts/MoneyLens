@@ -351,13 +351,15 @@ describe('AppTotalCheck', () => {
     expect(text()).toBe('Conferido: no app, esta fatura soma R$ 1.250,00, o mesmo do total impresso.')
   })
 
-  it('fatura confirmada com total diferente mostra os dois, a diferença e onde olhar', () => {
+  it('fatura confirmada com total diferente mostra os dois, a diferença em âmbar e onde olhar', () => {
     render(<AppTotalCheck invoice={detail({ ...confirmed, app_total_cents: 123_000 })} />)
     expect(text()).toBe(
       'No app: R$ 1.230,00 · Na fatura: R$ 1.250,00 · Diferença: R$ 20,00. Confira as linhas que ficaram de ' +
-        'fora e as compras lançadas à mão nesta fatura.',
+        'fora (estornos e standby também contam aqui) e as compras lançadas à mão nesta fatura.',
     )
     expect(document.querySelector('.text-income, .text-expense')).toBeNull()
+    const difference = document.querySelector('.text-warning')
+    expect((difference?.textContent ?? '').replace(/\s/g, ' ')).toBe('Diferença: R$ 20,00')
   })
 
   it('fatura com mais crédito que compras mostra o impresso como crédito, sem "-R$"', () => {
@@ -370,6 +372,48 @@ describe('AppTotalCheck', () => {
     render(<AppTotalCheck invoice={detail({ total_cents: 125_000, app_total_cents: null })} />)
     render(<AppTotalCheck invoice={detail({ ...confirmed, source: 'account_statement', app_total_cents: null })} />)
     expect(text()).toBe('')
+  })
+})
+
+describe('o texto da leitura no topo', () => {
+  function renderImport(invoice: ReturnType<typeof detail>) {
+    vi.mocked(api.categories.list).mockResolvedValue(CATEGORIES)
+    vi.mocked(api.cards.list).mockResolvedValue([])
+    vi.mocked(api.invoices.get).mockResolvedValue(invoice)
+    renderWithQueries(
+      <MemoryRouter initialEntries={['/faturas/5']}>
+        <Routes>
+          <Route path="/faturas/:id" element={<InvoiceImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  it('antes de confirmar, a fatura diz que a soma confere com o impresso', async () => {
+    renderImport(detail({ lines: [line({ id: 1, status: 'identified', category_id: 10 })] }))
+    expect(await screen.findByText('Soma confere com o total impresso na fatura.')).toBeInTheDocument()
+  })
+
+  it('depois de confirmar, diz que a leitura bate, para não brigar com a diferença do app logo abaixo', async () => {
+    renderImport(
+      detail({
+        confirmed_at: '2026-10-28T13:00:00Z',
+        total_cents: 125_000,
+        app_total_cents: 123_000,
+        lines: [line({ id: 1, status: 'identified', category_id: 10 })],
+      }),
+    )
+    expect(
+      await screen.findByText('A leitura bate com o total impresso na fatura. Fatura confirmada.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Soma confere/)).not.toBeInTheDocument()
+  })
+
+  it('o extrato confirmado segue com a soma dos totais impressos', async () => {
+    renderImport(statement({ confirmed_at: '2026-10-28T13:00:00Z', lines: [line({ id: 1, status: 'identified' })] }))
+    expect(
+      await screen.findByText('Soma confere com os totais impressos no extrato. Extrato confirmado.'),
+    ).toBeInTheDocument()
   })
 })
 
