@@ -125,6 +125,7 @@ describe('CardsPage', () => {
     expect(screen.getAllByText('crédito de R$ 20,00')).toHaveLength(2)
     expect(screen.queryByText(/-R\$/)).toBeNull()
     expect(document.body.textContent).not.toMatch(/-\s?R\$/)
+    expect(document.body.textContent).not.toMatch(/-\d+(,\d+)?%/)
   })
 
   it('a linha do limite diz quanto sobra, quanto passou ou, sem limite, só o usado; nunca "-R$"', async () => {

@@ -144,7 +144,7 @@ export function CardsPage() {
               <CardContent className="flex flex-col gap-4">
                 <ProgressBar
                   label="Limite usado"
-                  value={card.used_cents}
+                  value={Math.max(card.used_cents, 0)} // com crédito sobrando, nada do limite está usado
                   max={card.limit_cents}
                   tone="neutral"
                   detail={limitDetail(card)}
