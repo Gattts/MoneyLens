@@ -109,6 +109,19 @@ def test_imported_installment_moves_the_next_parcels(client, card, transport):
     ]
 
 
+def test_changing_the_date_of_a_parcel_moved_by_an_import_brings_the_next_ones_back(client, card, transport):
+    first = row("05 de set. 2026", "UBER *TRIP (Parcela 01 de 03)", "R$ 10,00")
+    _confirm(client, _upload(client, card["id"], invoice_pdf(first, total="R$ 10,00")))
+    listed = client.get("/api/transactions", params={"card_id": card["id"]}).json()
+    parcel = next(item for item in listed if item["installment_number"] == 1)
+
+    body = {field: parcel[field] for field in FIELDS} | {"date": "2026-09-06"}
+    response = client.put(f"/api/transactions/{parcel['id']}", json=body)
+    assert response.status_code == 200, response.text
+
+    assert set(_chosen(client, card["id"]).values()) == {None}
+
+
 def test_existing_parcel_is_moved_on_confirm(client, card, transport):
     """Série à mão de 03/09 em 2x: a linha da 1ª parcela está na fatura de outubro; a 2ª vai para novembro."""
     parcels = create_transactions(

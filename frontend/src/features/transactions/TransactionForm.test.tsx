@@ -227,7 +227,7 @@ describe('TransactionForm', () => {
     ).toBeInTheDocument()
   })
 
-  it('na parcela cobrada em outra fatura, o aviso diz que as parcelas seguintes ficam onde estão', () => {
+  it('na parcela cobrada em outra fatura, o aviso diz que mudar a data traz as seguintes junto', () => {
     const parcel = {
       id: 6,
       description: 'Geladeira',
@@ -249,8 +249,8 @@ describe('TransactionForm', () => {
     setup({ initial: parcel })
     expect(
       screen.getByText(
-        'Esta parcela está na fatura de janeiro de 2027 (vence em 05/01), onde o banco cobrou. Mudar a data a devolve à fatura da ' +
-          'data; as parcelas seguintes ficam onde estão.',
+        'Esta parcela está na fatura de janeiro de 2027 (vence em 05/01), onde o banco cobrou. Mudar a data a devolve, ' +
+          'com as parcelas seguintes, à fatura da data.',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/forma de pagamento/)).not.toBeInTheDocument()

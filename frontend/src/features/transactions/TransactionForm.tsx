@@ -90,8 +90,8 @@ export function TransactionForm({
       {initial?.invoice_month && (
         <p className="rounded-md border p-3 text-sm text-muted-foreground">
           {initial.installment_group
-            ? `Esta parcela está na fatura de ${chosenInvoice(initial.invoice_month, initial.payment_date)}, onde o banco cobrou. Mudar a data a devolve à ` +
-              'fatura da data; as parcelas seguintes ficam onde estão.'
+            ? `Esta parcela está na fatura de ${chosenInvoice(initial.invoice_month, initial.payment_date)}, onde o banco cobrou. Mudar a data a devolve, ` +
+              'com as parcelas seguintes, à fatura da data.'
             : `Esta compra está na fatura de ${chosenInvoice(initial.invoice_month, initial.payment_date)}, onde o banco cobrou. Mudar a data, a forma de ` +
               'pagamento ou o cartão a devolve à fatura da data.'}
         </p>

@@ -138,7 +138,10 @@ def update_transaction(
             "payment_method",
             "As parcelas ficam no mesmo cartão. Para trocar, exclua a compra e lance de novo.",
         )
-    if moved or body.date != transaction.date:  # a fatura escolhida valia para a data e o cartão de antes
+    if transaction.installment_group and transaction.invoice_month and body.date != transaction.date:
+        # como o "Voltar": ela e as seguintes voltam à fatura da data
+        choose_invoice(session, transaction, None)
+    elif moved or body.date != transaction.date:  # a fatura escolhida valia para a data e o cartão de antes
         transaction.invoice_month = transaction.invoice_import_id = None
     for field, value in body.model_dump(exclude={"bucket"}).items():
         setattr(transaction, field, value)

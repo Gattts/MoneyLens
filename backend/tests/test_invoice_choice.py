@@ -342,6 +342,25 @@ def test_choosing_the_invoice_of_the_date_records_nothing_in_an_irregular_series
     assert _totals(client, card_id, "2026-01", "2026-02", "2026-03") == [10_000, 0, 20_000]
 
 
+def test_changing_the_date_of_a_moved_parcel_brings_the_next_ones_back(client, card_with_purchases):
+    """P-C: mudar a data de uma parcela movida é o "Voltar": ela e as seguintes voltam à fatura da data."""
+    card_id = card_with_purchases["id"]
+    listed = client.get("/api/transactions", params={"card_id": card_id}).json()
+    _, second, third = sorted(
+        (item for item in listed if item["installment_total"] == 3),
+        key=lambda item: item["installment_number"],
+    )
+    _moved(_move(client, second["id"], "2027-01"))
+
+    body = {field: second[field] for field in FIELDS} | {"date": "2026-11-21"}
+    response = client.put(f"/api/transactions/{second['id']}", json=body)
+    assert response.status_code == 200, response.text
+
+    assert response.json()["invoice_month"] is None
+    assert _purchase_on(client, card_id, third["date"])["invoice_month"] is None
+    assert _totals(client, card_id, "2026-12", "2027-01", "2027-02") == [10_000, 10_000, 0]
+
+
 def test_editing_the_date_forgets_the_choice(client, card_with_purchases):
     card_id = card_with_purchases["id"]
     purchase = _purchase_on(client, card_id, "2026-10-05")
