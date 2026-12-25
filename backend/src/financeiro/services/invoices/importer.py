@@ -66,6 +66,10 @@ def import_invoice(
     """
     if not MIN_DATE <= parsed.due_date <= MAX_DATE:  # só um PDF montado traz um vencimento assim
         raise invalid("file", "A fatura traz um vencimento fora de 2000 a 2100.")
+    # Idem para as linhas, de todos os cartões, e antes das contas com a data (a tolerância das duplicadas
+    # estoura em 31/12/9999). No Nubank, a emissão de janeiro de 2000 leva a compra de dezembro para 1999.
+    if any(not MIN_DATE <= line.date <= MAX_DATE for line in parsed.lines):
+        raise invalid("file", "A fatura traz um lançamento com data fora de 2000 a 2100.")
     other = session.scalar(
         select(InvoiceImport.bank)
         .where(InvoiceImport.card_id == card.id, InvoiceImport.bank != parsed.bank)

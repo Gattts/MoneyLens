@@ -201,6 +201,16 @@ def test_impossible_due_date_is_refused_as_not_found(client, card, due):
     ]
 
 
+@pytest.mark.parametrize("date_text", ["31 de dez. 9999", "05 de set. 3000", "05 de set. 1999"])
+def test_line_date_outside_2000_2100_is_refused(client, card, date_text):
+    response = upload(client, card["id"], invoice_pdf(UBER, row(date_text, "LOJA NOVA", "R$ 50,00")))
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [
+        {"field": "file", "message": "A fatura traz um lançamento com data fora de 2000 a 2100."}
+    ]
+    assert client.get("/api/invoice-imports").json()["imports"] == []
+
+
 def _confirmed(client, card_id: int, pdf: bytes) -> dict:
     created = upload(client, card_id, pdf)
     assert created.status_code == 201, created.text

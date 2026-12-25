@@ -263,6 +263,23 @@ def test_nubank_emission_outside_2000_2100_is_refused(client, nubank):
     ]
 
 
+def test_nubank_line_dated_before_2000_is_refused(client, nubank):
+    # a emissão de janeiro de 2000 passa na checagem dela, mas a compra de 21/12 seria de 1999
+    pdf = nubank_invoice_pdf(
+        [(PERSON, [tx("21 DEZ", "Loja", "30,00")])],
+        previous=None,
+        due="12 JAN 2000",
+        emission="02 JAN 2000",
+        period="20 DEZ A 01 JAN",
+    )
+    response = upload(client, nubank["id"], pdf)
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [
+        {"field": "file", "message": "A fatura traz um lançamento com data fora de 2000 a 2100."}
+    ]
+    assert client.get("/api/invoice-imports").json()["imports"] == []
+
+
 def test_nubank_emission_before_2000_is_refused(client, nubank):
     pdf = nubank_invoice_pdf(SAMPLE_PEOPLE, [PAGO], period="01 DEZ A 31 DEZ", emission="31 DEZ 1999")
     response = upload(client, nubank["id"], pdf)
