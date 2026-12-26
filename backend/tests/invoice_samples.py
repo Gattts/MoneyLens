@@ -129,6 +129,21 @@ def wide_pdf(jumps: int, *, pages: int = 1, step: int = 1_000) -> bytes:
     return buffer.getvalue()
 
 
+def merge_pdf(groups: int, *, pages: int = 1) -> bytes:
+    """O PDF "merge" do hacker (H-I-1 da rodada 17): letras enormes em diagonal, cada uma num bloco próprio.
+
+    No modo layout, o pypdf junta os blocos que se sobrepõem, com um custo que cresce com o número deles.
+    """
+    writer = PdfWriter()
+    font = _font(writer)
+    content = b"".join(b"BT /F1 100000 Tf %d %d Td (a) Tj ET " % (i, 50_000 - i) for i in range(groups))
+    for _ in range(pages):
+        _add_page(writer, font, content, PAGE_HEIGHT)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
 def with_image(pdf: bytes, size: int) -> bytes:
     """O mesmo PDF com uma imagem de uns `size` bytes, sem compressão, desenhada na primeira página.
 

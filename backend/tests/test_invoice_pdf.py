@@ -20,6 +20,7 @@ from tests.invoice_samples import (
     inter_pdf,
     inter_text,
     invoice_pdf,
+    merge_pdf,
     row,
     upload,
     wide_pdf,
@@ -735,6 +736,15 @@ def test_a_pdf_past_the_memory_limit_is_refused_and_a_real_invoice_fits(monkeypa
 def test_a_reading_past_the_wall_clock_is_refused(monkeypatch):
     monkeypatch.setattr(pdf, "LIMITS", Limits(wall_seconds=0.01))  # só abrir o filho já leva ~0,08 s
     assert _error(inter_pdf(SAMPLE)) == ("file", "Não consegui ler este PDF.")
+
+
+def test_the_hackers_merge_pdf_is_refused_in_seconds(caplog):
+    """Sem teto, o pypdf levava ~7 s e ~112 MB do servidor neste PDF; os 2 s de CPU do filho o cortam."""
+    started = time.perf_counter()
+    with caplog.at_level(logging.INFO, logger=pdf.__name__):
+        assert _error(merge_pdf(20_000)) == ("file", "Não consegui ler este PDF.")
+    assert time.perf_counter() - started < 8
+    assert _outcomes(caplog) == ["unreadable"]
 
 
 def test_the_hackers_30_page_wide_pdf_stops_at_the_first_page():
