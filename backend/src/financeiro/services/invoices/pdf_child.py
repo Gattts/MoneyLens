@@ -7,6 +7,8 @@ nada do servidor (banco, segredos, FastAPI) entra aqui. O arquivo e a senha nunc
 log.
 """
 
+import contextlib
+import ctypes
 import io
 import json
 import logging
@@ -109,6 +111,17 @@ def _limit(memory_bytes: int, cpu_seconds: int) -> None:
     resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
 
 
+def _no_core_dump() -> None:
+    """Trava completa do core: o processo deixa de ser "dumpable", e o kernel nem chama o coletor de cores.
+
+    O RLIMIT_CORE do `_limit` já basta para o systemd-coredump; isto cobre um host cujo coletor ignore o
+    limite. Fora do Linux não há prctl, e fica só o limite.
+    """
+    pr_set_dumpable = 4
+    with contextlib.suppress(OSError, AttributeError):
+        ctypes.CDLL(None).prctl(pr_set_dumpable, 0, 0, 0, 0)
+
+
 def _encoded(answer: dict[str, object]) -> bytes:
     encoded = json.dumps(answer).encode()
     return json.dumps({"refused": "too_heavy"}).encode() if len(encoded) > MAX_ANSWER_BYTES else encoded
@@ -116,6 +129,7 @@ def _encoded(answer: dict[str, object]) -> bytes:
 
 def main(argv: list[str]) -> int:
     _limit(int(argv[0]), int(argv[1]))  # antes de ler qualquer byte do PDF
+    _no_core_dump()
     logging.getLogger("pypdf").setLevel(logging.ERROR)
     stdin = sys.stdin.buffer
     passwords = json.loads(stdin.readline())

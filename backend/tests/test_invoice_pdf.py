@@ -483,15 +483,36 @@ def test_the_child_killed_by_the_cpu_limit_leaves_no_core_dump(monkeypatch):
     assert fake.limits.get("core") == (0, 0)
 
 
-def _child_answer(monkeypatch, answer: dict) -> bytes:
+def _child_answer(monkeypatch, answer: dict, calls: list[str] | None = None) -> bytes:
     """Roda o `main` do filho no processo dos testes, com o `result` falso e sem os tetos (`_limit` falso)."""
-    monkeypatch.setattr(pdf_child, "_limit", lambda memory, cpu: None)
+    calls = [] if calls is None else calls
+    monkeypatch.setattr(pdf_child, "_limit", lambda memory, cpu: calls.append("limit"))
+    monkeypatch.setattr(pdf_child, "_no_core_dump", lambda: calls.append("no_core_dump"))
     monkeypatch.setattr(pdf_child, "result", lambda data, password, saved_password: answer)
     monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b'{"password": null}\n%PDF')))
     stdout = io.TextIOWrapper(io.BytesIO())
     monkeypatch.setattr(sys, "stdout", stdout)
     assert pdf_child.main(["0", "0"]) == 0
     return stdout.buffer.getvalue()
+
+
+def test_the_child_locks_core_dumps_before_reading(monkeypatch):
+    calls: list[str] = []
+    _child_answer(monkeypatch, {"text": "ok", "opened": None}, calls)
+    assert calls == ["limit", "no_core_dump"]
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="o prctl é do Linux")
+def test_the_child_is_not_dumpable():
+    """Fora do alcance de qualquer coletor de core, mesmo um que ignore o limite (PR_GET_DUMPABLE = 3)."""
+    probe = (
+        "import ctypes; from financeiro.services.invoices import pdf_child; pdf_child._no_core_dump(); "
+        "print(ctypes.CDLL(None).prctl(3, 0, 0, 0, 0))"
+    )
+    done = subprocess.run(  # noqa: S603 (comando fixo)
+        [sys.executable, "-I", "-c", probe], capture_output=True, env={}, check=False, timeout=30
+    )
+    assert done.stdout.strip() == b"0", done.stderr.decode()[-300:]
 
 
 def test_an_answer_past_the_ceiling_is_too_heavy(monkeypatch):
