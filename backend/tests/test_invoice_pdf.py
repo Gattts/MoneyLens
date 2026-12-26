@@ -255,6 +255,97 @@ def test_one_reading_at_a_time(monkeypatch):
     assert texts == ["ok"] * 3  # cada leitura teve a vez: nenhuma ficou com o 429
 
 
+class _CountingSlot:
+    """A vez de verdade, contando quem já chegou a pedi-la: o teste sabe quando a fila está formada."""
+
+    def __init__(self) -> None:
+        self.inner = threading.BoundedSemaphore(1)
+        self.asked = 0
+        self.lock = threading.Lock()
+
+    def acquire(self, timeout: float) -> bool:
+        with self.lock:
+            self.asked += 1
+        return self.inner.acquire(timeout=timeout)
+
+    def release(self) -> None:
+        self.inner.release()
+
+
+def _wait_until(condition, seconds: float = 5.0) -> None:
+    deadline = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < deadline, "a fila não se formou"
+        time.sleep(0.01)
+
+
+def test_a_full_queue_answers_429_at_once(monkeypatch):
+    """Uma leitura em andamento e duas na fila: a quarta recebe 429 na hora, sem segurar uma thread."""
+    monkeypatch.setattr(pdf, "LIMITS", Limits(wall_seconds=5.0))
+    slot = _CountingSlot()
+    monkeypatch.setattr(pdf, "_slot", slot)
+    release = threading.Event()
+
+    def blocked_run(command: list[str], **_options) -> subprocess.CompletedProcess[bytes]:
+        release.wait(10)
+        return subprocess.CompletedProcess(command, 0, stdout=b'{"text": "ok", "opened": null}')
+
+    monkeypatch.setattr(pdf.subprocess, "run", blocked_run)
+    texts: list[str] = []
+
+    def read() -> None:
+        texts.append(read_pdf_text(b"%PDF", password=None, saved_password=None).text)
+
+    readers = [threading.Thread(target=read) for _ in range(3)]  # uma lendo e duas na fila
+    try:
+        for reader in readers:
+            reader.start()
+        _wait_until(lambda: slot.asked == len(readers))
+        started = time.perf_counter()
+        with pytest.raises(AppError) as error:
+            read_pdf_text(b"%PDF", password=None, saved_password=None)
+        waited = time.perf_counter() - started
+    finally:
+        release.set()
+        for reader in readers:
+            reader.join()
+    assert (error.value.status_code, error.value.message) == (429, pdf.BUSY)
+    assert waited < 1
+    assert slot.asked == len(readers)  # a quarta nem entrou na fila
+    assert texts == ["ok"] * len(readers)  # quem entrou na fila continua sendo atendido
+
+
+def test_the_queue_has_one_reading_and_two_waiting():
+    assert pdf.MAX_WAITING == 2
+
+
+def test_the_queue_does_not_leak_when_the_reading_fails(monkeypatch):
+    """Filho morto e filho que nem abre, várias vezes: a fila volta ao tamanho de antes."""
+    monkeypatch.setattr(pdf, "LIMITS", Limits(wall_seconds=5.0))
+    for outcome in [_Run(returncode=-24), _Run(error=OSError("sem memória para abrir o filho"))] * 3:
+        monkeypatch.setattr(pdf.subprocess, "run", outcome)
+        with pytest.raises((AppError, OSError)) as error:
+            read_pdf_text(b"%PDF", password=None, saved_password=None)
+        assert getattr(error.value, "status_code", None) != 429
+
+    def slow(command: list[str], **_options) -> subprocess.CompletedProcess[bytes]:
+        time.sleep(0.1)
+        return subprocess.CompletedProcess(command, 0, stdout=b'{"text": "ok", "opened": null}')
+
+    monkeypatch.setattr(pdf.subprocess, "run", slow)
+    texts: list[str] = []
+
+    def read() -> None:
+        texts.append(read_pdf_text(b"%PDF", password=None, saved_password=None).text)
+
+    readers = [threading.Thread(target=read) for _ in range(3)]
+    for reader in readers:
+        reader.start()
+    for reader in readers:
+        reader.join()
+    assert texts == ["ok"] * 3
+
+
 def test_a_reading_that_waits_past_the_clock_answers_429(monkeypatch):
     monkeypatch.setattr(pdf, "LIMITS", Limits(wall_seconds=0.05))
     run = _Run()

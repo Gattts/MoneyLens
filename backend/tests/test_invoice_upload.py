@@ -3,6 +3,7 @@ import logging
 import pytest
 
 from financeiro.models import CreditCard
+from financeiro.routers import invoices as invoices_router
 from financeiro.services.invoices import importer
 from tests.factories import create_card, create_transaction, create_transactions
 from tests.invoice_samples import LOJA, PAYMENT, UBER, invoice_pdf, row, upload
@@ -293,3 +294,26 @@ def test_statement_has_no_app_total(client):
     assert client.post(f"/api/invoice-imports/{created.json()['id']}/confirm").status_code == 200
     detail = client.get(f"/api/invoice-imports/{created.json()['id']}").json()
     assert (detail["app_total_cents"], detail["expected_cents"]) == (None, None)
+
+
+def test_the_upload_holds_no_transaction_while_reading(app, client, card, monkeypatch):
+    """Enquanto espera a vez e lê o PDF, o envio não segura uma conexão do banco, que é de todas as contas."""
+    maker = app.state.sessionmaker
+    sessions = []
+
+    def tracking():
+        session = maker()
+        sessions.append(session)
+        return session
+
+    monkeypatch.setattr(app.state, "sessionmaker", tracking)
+    real = invoices_router.read_pdf_text
+    seen: list[list[bool]] = []
+
+    def reading(data, **passwords):
+        seen.append([session.in_transaction() for session in sessions])
+        return real(data, **passwords)
+
+    monkeypatch.setattr(invoices_router, "read_pdf_text", reading)
+    assert upload(client, card["id"], invoice_pdf(UBER, LOJA)).status_code == 201
+    assert seen == [[False]]

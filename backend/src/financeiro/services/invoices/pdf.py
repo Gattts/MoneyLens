@@ -53,6 +53,10 @@ class Limits:
 LIMITS = Limits()
 # Uma leitura por vez: dois filhos no teto, mais o servidor, passariam dos 512 MB do Render free.
 _slot = threading.BoundedSemaphore(1)
+# Quem espera a vez segura uma thread do servidor e o upload na memória: a fila é curta, e quem passa dela
+# recebe 429 na hora, em vez de esperar o relógio.
+MAX_WAITING = 2
+_admission = threading.BoundedSemaphore(1 + MAX_WAITING)
 
 
 @dataclass(frozen=True)
@@ -76,13 +80,18 @@ def run_child(
     data: bytes, password: str | None, saved_password: str | None, limits: Limits
 ) -> dict[str, object]:
     """Lê o PDF no processo filho, esperando a vez até o teto do relógio; devolve a resposta dele."""
-    if not _slot.acquire(timeout=limits.wall_seconds):
+    if not _admission.acquire(blocking=False):
         raise AppError(BUSY, 429)
-    started = time.perf_counter()
     try:
-        answer = _ask_child(data, password, saved_password, limits)
+        if not _slot.acquire(timeout=limits.wall_seconds):
+            raise AppError(BUSY, 429)
+        started = time.perf_counter()
+        try:
+            answer = _ask_child(data, password, saved_password, limits)
+        finally:
+            _slot.release()
     finally:
-        _slot.release()
+        _admission.release()
     logger.info("Leitura do PDF: %s em %.2f s", _outcome(answer), time.perf_counter() - started)
     return answer
 
