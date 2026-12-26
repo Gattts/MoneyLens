@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 
 import numpy as np
@@ -103,6 +105,27 @@ def test_openapi_command_prints_the_api_contract_without_touching_data(monkeypat
 
 def test_server_does_not_announce_itself(monkeypatch, tmp_path):
     assert _serve(monkeypatch, _settings(tmp_path))["server_header"] is False
+
+
+def test_serve_logs_the_app_info_lines(monkeypatch, tmp_path):
+    """A linha da leitura do PDF (resultado e duração) chega ao log do servidor, para calibrar o teto.
+
+    A configuração padrão do uvicorn só liga os loggers dele: o INFO do `financeiro` sumia. O subprocesso
+    aplica a configuração que o `serve` passa sem mexer no logging da suíte.
+    """
+    config = _serve(monkeypatch, _settings(tmp_path))["log_config"]
+    probe = (
+        "import json, logging.config, sys; logging.config.dictConfig(json.loads(sys.argv[1])); "
+        "logging.getLogger('financeiro.services.invoices.pdf').info('Leitura do PDF: ok em 0.12 s')"
+    )
+    done = subprocess.run(  # noqa: S603 (comando fixo)
+        [sys.executable, "-I", "-c", probe, json.dumps(config)],
+        capture_output=True,
+        env={},
+        check=True,
+        timeout=30,
+    )
+    assert "Leitura do PDF: ok em 0.12 s" in (done.stdout + done.stderr).decode()
 
 
 def test_uvicorn_does_not_rewrite_client_ip_from_forwarded_headers(monkeypatch, tmp_path):

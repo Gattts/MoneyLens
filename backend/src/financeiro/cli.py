@@ -1,6 +1,7 @@
 """Linha de comando: `financeiro serve`, `financeiro migrate` e `financeiro set-password`."""
 
 import argparse
+import copy
 import getpass
 import json
 import secrets
@@ -15,6 +16,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
+from uvicorn.config import LOGGING_CONFIG
 
 from financeiro.app import create_app
 from financeiro.config import Settings, get_settings
@@ -219,6 +221,17 @@ def openapi_contract() -> dict[str, Any]:
     return create_app(settings).openapi()
 
 
+def log_config() -> dict[str, Any]:
+    """A configuração de log do uvicorn mais o INFO do app, que só registra números e ids.
+
+    A padrão liga só os loggers do uvicorn; sem esta, o INFO do `financeiro` some, inclusive a linha da
+    leitura do PDF que serve para calibrar os tetos no Render.
+    """
+    config = copy.deepcopy(LOGGING_CONFIG)
+    config["loggers"]["financeiro"] = {"handlers": ["default"], "level": "INFO", "propagate": False}
+    return config
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="financeiro", description="Ferramenta de acompanhamento financeiro."
@@ -259,6 +272,7 @@ def main(argv: list[str] | None = None) -> int:
         port=args.port,
         reload=args.reload,
         server_header=False,
+        log_config=log_config(),
         # Quem decide se X-Forwarded-For vale é security.client_address(), conferindo o segredo do proxy.
         proxy_headers=False,
     )
