@@ -122,6 +122,8 @@ class _Sections:
         if total is None:
             raise invalid("file", f"Não encontrei o total do cartão final {final}.")
         # O total impresso pelo Inter soma só os débitos; pagamentos e estornos entram no "valor antecipado".
+        # Por isso a conferência da importação desconta do impresso as compras que um estorno anulou
+        # (`views.PRINTED_TOTAL_WITHOUT_CREDITS`).
         read = sum(line.amount_cents for line in lines if not line.is_credit)
         if read != total:
             raise invalid(
