@@ -62,6 +62,8 @@ def upload_invoice(
     secret_key = load_secret_key(request.app.state.settings)
     sealed = card.invoice_password_encrypted if card else None
     saved = unseal(sealed, secret_key) if sealed else None
+    # Devolve a conexão ao pool antes de esperar a vez e ler o PDF: o pool é de todas as contas.
+    session.commit()
     pdf = read_pdf_text(file.file.read(), password=password or None, saved_password=saved)
     parsed = parse_as(pdf.text, source)
     if isinstance(parsed, ParsedStatement):
