@@ -95,6 +95,9 @@ def _opens(reader: PdfReader, candidate: str) -> bool:
 
 def _limit(memory_bytes: int, cpu_seconds: int) -> None:
     """Os tetos valem para o processo inteiro: passou da memória, a alocação falha; da CPU, ele morre."""
+    # O SIGXCPU do teto de CPU termina com core dump, e o core levaria ao disco o PDF e as senhas
+    # (a salva, já decifrada).
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     _, hard = resource.getrlimit(resource.RLIMIT_AS)
     if hard != resource.RLIM_INFINITY:
         memory_bytes = min(memory_bytes, hard)

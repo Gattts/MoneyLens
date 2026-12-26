@@ -381,7 +381,6 @@ class _Resource:
         self.limits[which] = limits
 
 
-@pytest.mark.xfail(strict=True, reason="o filho ainda não desliga o core dump (banca 18, testador)")
 def test_the_child_killed_by_the_cpu_limit_leaves_no_core_dump(monkeypatch):
     """O SIGXCPU termina o filho com core dump: com o systemd-coredump, o PDF e as senhas vão para o disco."""
     fake = _Resource()
