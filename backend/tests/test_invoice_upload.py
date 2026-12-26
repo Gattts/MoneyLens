@@ -245,6 +245,27 @@ def test_inter_refund_pair_is_left_out_of_the_expected_total(client, card, trans
     )
 
 
+def test_inter_lines_left_out_for_other_reasons_stay_in_the_expected_total(client, card, transport):
+    """Só o estorno sai do esperado: a parcela que já estava no app e a compra lançada à mão seguem no
+    impresso e no app, sem diferença falsa."""
+    _installment_purchase(client, card, transport)
+    create_transaction(
+        client,
+        transport["id"],
+        description="Uber que lancei na mão",
+        amount_cents=2390,
+        date="2026-09-04",
+        payment_method="credit_card",
+        card_id=card["id"],
+    )
+    parcel = row("03 de out. 2026", "GAMES *LOJA (Parcela 02 de 02)", "R$ 39,35")
+    created = _confirmed(client, card["id"], invoice_pdf(UBER, parcel, total="R$ 63,25"))
+    detail = client.get(f"/api/invoice-imports/{created['id']}").json()
+    assert [line["skip_reason"] for line in detail["lines"]] == ["duplicate", "existing_installment"]
+    assert (detail["total_cents"], detail["expected_cents"]) == (6_325, 6_325)
+    assert detail["app_total_cents"] == detail["expected_cents"]
+
+
 def test_expected_total_is_null_before_confirming(client, card, transport):
     assert upload(client, card["id"], invoice_pdf(UBER, LOJA)).json()["expected_cents"] is None
 

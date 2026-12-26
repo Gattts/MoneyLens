@@ -13,7 +13,17 @@ import pytest
 from financeiro.errors import AppError
 from financeiro.services.invoices import inter, nubank, nubank_invoice, pdf, pdf_child, picpay
 from financeiro.services.invoices.pdf import LIMITS, MAX_LINE_CHARS, MAX_LINES, Limits, PdfText, read_pdf_text
-from tests.invoice_samples import inter_pdf, inter_text, row, upload, wide_pdf
+from tests.invoice_samples import (
+    LOJA,
+    UBER,
+    inter_pdf,
+    inter_text,
+    invoice_pdf,
+    row,
+    upload,
+    wide_pdf,
+    with_image,
+)
 
 MIB = 1024 * 1024
 SAMPLE = inter_text([("1111****2222", [row("23 de ago. 2026", "LOJA X", "R$ 46,00")], "R$ 46,00")])
@@ -158,6 +168,7 @@ def test_the_saved_password_that_opened_the_file_is_reported(monkeypatch):
     "run",
     [
         _Run(b"", returncode=-24),
+        _Run(b'{"text": "ok", "opened": null}', returncode=1),
         _Run(b"nao sou json"),
         _Run(b'["uma", "lista"]'),
         _Run(b'{"text": 5, "opened": null}'),
@@ -168,6 +179,7 @@ def test_the_saved_password_that_opened_the_file_is_reported(monkeypatch):
     ],
     ids=[
         "morreu",
+        "saiu-com-erro",
         "nao-json",
         "lista",
         "texto-nao-str",
@@ -200,6 +212,17 @@ def test_the_reading_logs_only_the_result_and_the_duration(monkeypatch, caplog):
     assert re.fullmatch(r"Leitura do PDF: line_too_long em \d+\.\d\d s", messages[1])
 
 
+def test_the_log_never_repeats_what_the_child_said(monkeypatch, caplog):
+    """Um código que o servidor não conhece, ou uma resposta pela metade, vai para o log como "unreadable"."""
+    answers = [b'{"refused": "SEGREDO DA FATURA"}', b'{"text": "SEGREDO DA FATURA", "opened": "outra"}']
+    with caplog.at_level(logging.INFO, logger=pdf.__name__):
+        for answer in answers:
+            monkeypatch.setattr(pdf.subprocess, "run", _Run(answer))
+            assert _error(b"%PDF") == ("file", "Não consegui ler este PDF.")
+    assert _outcomes(caplog) == ["unreadable", "unreadable"]
+    assert "SEGREDO" not in caplog.text
+
+
 def test_one_reading_at_a_time(monkeypatch):
     running = peak = 0
     lock = threading.Lock()
@@ -215,13 +238,20 @@ def test_one_reading_at_a_time(monkeypatch):
         return subprocess.CompletedProcess(command, 0, stdout=b'{"text": "ok", "opened": null}')
 
     monkeypatch.setattr(pdf.subprocess, "run", slow_run)
-    options = {"password": None, "saved_password": None}
-    readers = [threading.Thread(target=read_pdf_text, args=(b"%PDF",), kwargs=options) for _ in range(3)]
+    # A fila inteira leva ~0,15 s; com 5 s de prazo, uma vez que não volta reprova logo, sem esperar os 30 s.
+    monkeypatch.setattr(pdf, "LIMITS", Limits(wall_seconds=5.0))
+    texts: list[str] = []
+
+    def read() -> None:
+        texts.append(read_pdf_text(b"%PDF", password=None, saved_password=None).text)
+
+    readers = [threading.Thread(target=read) for _ in range(3)]
     for reader in readers:
         reader.start()
     for reader in readers:
         reader.join()
     assert peak == 1
+    assert texts == ["ok"] * 3  # cada leitura teve a vez: nenhuma ficou com o 429
 
 
 def test_a_reading_that_waits_past_the_clock_answers_429(monkeypatch):
@@ -230,7 +260,7 @@ def test_a_reading_that_waits_past_the_clock_answers_429(monkeypatch):
     monkeypatch.setattr(pdf.subprocess, "run", run)
     assert pdf._slot.acquire(timeout=1)
     try:
-        with pytest.raises(AppError) as error:
+        with _deadline(5), pytest.raises(AppError) as error:
             read_pdf_text(b"%PDF", password=None, saved_password=None)
     finally:
         pdf._slot.release()
@@ -241,10 +271,125 @@ def test_a_reading_that_waits_past_the_clock_answers_429(monkeypatch):
     assert run.calls == []
 
 
+def test_an_upload_while_another_reading_runs_answers_429_with_the_message(client, card, monkeypatch):
+    """Pela rota, quem não ganha a vez leva 429 com a mensagem e sem campo: o formulário a mostra assim."""
+    monkeypatch.setattr(pdf, "LIMITS", Limits(wall_seconds=0.05))
+    holding, done = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        # Outra thread segura a vez até o envio voltar, ou por 5 s: se a espera perder o prazo, o envio
+        # segue depois disso e o teste reprova, sem travar a suíte (o alarme não alcança a thread da rota).
+        with pdf._slot:
+            holding.set()
+            done.wait(5)
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    try:
+        assert holding.wait(1)
+        response = upload(client, card["id"], inter_pdf(SAMPLE))
+    finally:
+        done.set()
+        holder.join()
+    assert response.status_code == 429, response.text
+    assert response.json()["detail"] == pdf.BUSY
+    assert "errors" not in response.json()
+
+
 def test_a_password_with_quotes_and_a_line_break_reaches_the_child():
     password = 'se"n\nha'
     locked = inter_pdf(SAMPLE, password=password)
     assert read_pdf_text(locked, password=password, saved_password=None).opened_with == password
+
+
+@pytest.mark.parametrize("password", ["sênha-ção", "ñandú €"], ids=["acentos", "euro"])
+def test_a_password_with_accents_reaches_the_child(password):
+    """A senha vai num JSON de uma linha: o que não é ASCII chega igual, digitada ou salva."""
+    locked = inter_pdf(SAMPLE, password=password)
+    assert read_pdf_text(locked, password=password, saved_password=None).opened_with == password
+    assert read_pdf_text(locked, password=None, saved_password=password).opened_with == password
+
+
+def test_the_slot_is_released_when_the_child_cannot_start(monkeypatch):
+    """Se nem dá para abrir o filho (falta de memória no fork), a vez volta: a próxima não leva 429."""
+    monkeypatch.setattr(pdf, "LIMITS", Limits(wall_seconds=1.0))
+    monkeypatch.setattr(pdf.subprocess, "run", _Run(error=OSError(12, "Cannot allocate memory")))
+    with pytest.raises((OSError, AppError)):
+        read_pdf_text(b"%PDF", password=None, saved_password=None)
+    monkeypatch.setattr(pdf.subprocess, "run", _Run())
+    assert read_pdf_text(b"%PDF", password=None, saved_password=None).text == "ok"
+
+
+def test_a_child_that_cannot_find_its_module_is_unreadable(monkeypatch, caplog):
+    """O filho que não acha o pacote (instalação quebrada) morre ao abrir: 422 e "unreadable" no log."""
+    monkeypatch.setattr(pdf, "CHILD", "financeiro.services.invoices.sem_este_modulo")
+    with caplog.at_level(logging.INFO, logger=pdf.__name__):
+        assert _error(inter_pdf(SAMPLE)) == ("file", "Não consegui ler este PDF.")
+    assert _outcomes(caplog) == ["unreadable"]
+
+
+SERVER_PACKAGES = {
+    "fastapi",
+    "starlette",
+    "sqlalchemy",
+    "pydantic",
+    "pydantic_settings",
+    "psycopg",
+    "uvicorn",
+    "numpy",
+    "onnxruntime",
+}
+
+
+def test_the_child_imports_nothing_from_the_server():
+    """O filho só carrega a biblioteca padrão e o pypdf: nada do banco, dos segredos nem do FastAPI."""
+    probe = "import json, sys, financeiro.services.invoices.pdf_child; print(json.dumps(sorted(sys.modules)))"
+    done = subprocess.run(  # noqa: S603 (o comando é fixo)
+        [sys.executable, "-I", "-c", probe], capture_output=True, env={}, check=True, timeout=30
+    )
+    modules = set(json.loads(done.stdout))
+    assert {name for name in modules if name.split(".")[0] == "financeiro"} == {
+        "financeiro",
+        "financeiro.services",
+        "financeiro.services.invoices",
+        "financeiro.services.invoices.pdf_child",
+    }
+    assert not {name.split(".")[0] for name in modules} & SERVER_PACKAGES
+
+
+def test_the_child_reads_under_a_lower_inherited_memory_limit(monkeypatch, tmp_path):
+    """Num contêiner com teto duro de memória menor que o nosso, o filho fica com o que herdou."""
+    python = tmp_path / "python"  # o mesmo Python, aberto por um sh que baixa o teto duro para 200 MiB
+    python.write_text(f'#!/bin/sh\nulimit -v {200 * 1024}\nexec "{sys.executable}" "$@"\n')
+    python.chmod(0o755)
+    monkeypatch.setattr(pdf.sys, "executable", str(python))
+    assert "LOJA X" in read_pdf_text(inter_pdf(SAMPLE), password=None, saved_password=None).text
+
+
+class _Resource:
+    """`resource` falso: guarda os tetos que o filho pede, sem limitar o processo dos testes."""
+
+    RLIMIT_AS, RLIMIT_CPU, RLIMIT_CORE, RLIM_INFINITY = "as", "cpu", "core", -1
+
+    def __init__(self) -> None:
+        self.limits: dict[str, tuple[int, int]] = {}
+
+    def getrlimit(self, which: str) -> tuple[int, int]:
+        return self.limits.get(which, (self.RLIM_INFINITY, self.RLIM_INFINITY))
+
+    def setrlimit(self, which: str, limits: tuple[int, int]) -> None:
+        self.limits[which] = limits
+
+
+@pytest.mark.xfail(strict=True, reason="o filho ainda não desliga o core dump (banca 18, testador)")
+def test_the_child_killed_by_the_cpu_limit_leaves_no_core_dump(monkeypatch):
+    """O SIGXCPU termina o filho com core dump: com o systemd-coredump, o PDF e as senhas vão para o disco."""
+    fake = _Resource()
+    monkeypatch.setattr(pdf_child, "resource", fake)
+    pdf_child._limit(LIMITS.memory_bytes, LIMITS.cpu_seconds)
+    assert fake.limits["as"] == (LIMITS.memory_bytes, LIMITS.memory_bytes)
+    assert fake.limits["cpu"] == (LIMITS.cpu_seconds, LIMITS.cpu_seconds + 1)
+    assert fake.limits.get("core") == (0, 0)
 
 
 class _FakePage:
@@ -455,6 +600,15 @@ def test_the_hackers_30_page_wide_pdf_stops_at_the_first_page():
         "O PDF tem linhas longas demais para uma fatura ou um extrato.",
     )
     assert time.perf_counter() - started < 5
+
+
+def test_a_pdf_close_to_the_upload_limit_is_read_with_the_production_limits(client, card):
+    """Uma fatura pode trazer imagens: perto dos 5 MB da API, ela ainda cabe nos tetos do filho."""
+    data = with_image(invoice_pdf(UBER, LOJA), 4_800_000)
+    assert 4_500_000 < len(data) < 5 * MIB
+    response = upload(client, card["id"], data)
+    assert response.status_code == 201, response.text
+    assert [line["description"] for line in response.json()["lines"]] == ["UBER *TRIP", "LOJA NOVA"]
 
 
 def test_a_pdf_that_exhausts_the_reader_gets_422_and_the_server_keeps_answering(client, card):

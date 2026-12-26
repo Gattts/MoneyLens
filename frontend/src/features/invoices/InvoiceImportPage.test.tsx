@@ -395,6 +395,28 @@ describe('AppTotalCheck', () => {
     expect(text()).toBe('Conferido: no app, esta fatura soma R$ 1.250,00, o mesmo do total impresso.')
   })
 
+  // A única compra da fatura foi estornada: o esperado é zero, e zero não é "o servidor não mandou".
+  it('no Inter com tudo estornado, o esperado zero também confere', () => {
+    render(
+      <AppTotalCheck invoice={detail({ ...confirmed, total_cents: 2_390, expected_cents: 0, app_total_cents: 0 })} />,
+    )
+    expect(text()).toBe(
+      'Conferido: no app, esta fatura soma R$ 0,00, o total impresso menos R$ 23,90 de compras anuladas por estorno.',
+    )
+  })
+
+  it('com o olho fechado, o esperado e o que o estorno anulou também ficam ocultos', () => {
+    setValuesHidden(true)
+    try {
+      render(<AppTotalCheck invoice={detail({ ...refunded, app_total_cents: 1_000 })} />)
+      render(<AppTotalCheck invoice={detail({ ...refunded, app_total_cents: 500 })} />)
+      expect(text()).toContain('compras anuladas por estorno')
+      expect(text()).not.toMatch(/\d/)
+    } finally {
+      setValuesHidden(false)
+    }
+  })
+
   it('sem o total do app (não confirmada ou extrato), não mostra nada', () => {
     render(<AppTotalCheck invoice={detail({ total_cents: 125_000, app_total_cents: null })} />)
     render(<AppTotalCheck invoice={detail({ ...confirmed, source: 'account_statement', app_total_cents: null })} />)

@@ -8,7 +8,7 @@ import re
 import sys
 from pathlib import Path
 
-from pypdf import PdfWriter
+from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (
     ArrayObject,
     DecodedStreamObject,
@@ -124,6 +124,37 @@ def wide_pdf(jumps: int, *, pages: int = 1, step: int = 1_000) -> bytes:
     content = b"BT /F1 7 Tf 15 600 Td (a) Tj" + b" %d 0 Td (a) Tj" % step * jumps + b" ET"
     for _ in range(pages):
         _add_page(writer, font, content, PAGE_HEIGHT)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def with_image(pdf: bytes, size: int) -> bytes:
+    """O mesmo PDF com uma imagem de uns `size` bytes, sem compressão, desenhada na primeira página.
+
+    É como uma fatura com logotipo ou foto: pesa no arquivo, mas a leitura do texto não decodifica a imagem.
+    """
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf)))
+    side = int((size / 3) ** 0.5)
+    image = DecodedStreamObject()
+    image.set_data(bytes(side * side * 3))
+    image.update(
+        {
+            NameObject("/Type"): NameObject("/XObject"),
+            NameObject("/Subtype"): NameObject("/Image"),
+            NameObject("/Width"): NumberObject(side),
+            NameObject("/Height"): NumberObject(side),
+            NameObject("/ColorSpace"): NameObject("/DeviceRGB"),
+            NameObject("/BitsPerComponent"): NumberObject(8),
+        }
+    )
+    page = writer.pages[0]
+    page["/Resources"][NameObject("/XObject")] = DictionaryObject(
+        {NameObject("/Im1"): writer._add_object(image)}
+    )
+    contents = page.get_contents()
+    contents.set_data(contents.get_data() + b"\nq 100 0 0 100 400 700 cm /Im1 Do Q\n")
+    page.replace_contents(contents)
     buffer = io.BytesIO()
     writer.write(buffer)
     return buffer.getvalue()
