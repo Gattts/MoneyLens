@@ -720,10 +720,14 @@ def test_a_pdf_past_the_cpu_limit_is_refused_in_seconds(caplog):
 
 
 def test_a_pdf_past_the_memory_limit_is_refused_and_a_real_invoice_fits(monkeypatch, caplog):
-    """A fatura precisa de ~62 MB (o próprio Python com o pypdf); este PDF, de mais de 95 MB."""
-    monkeypatch.setattr(pdf, "LIMITS", Limits(memory_bytes=80 * MIB, cpu_seconds=30))
+    """A fatura precisa de ~62 MiB (o próprio Python com o pypdf); este PDF, de ~118 MiB.
+
+    O teto de 90 MiB deixa ~28 MiB de folga para cada lado: outro Python (o do runner do GitHub, por exemplo)
+    pode abrir o filho com alguns MiB a mais ou a menos.
+    """
+    monkeypatch.setattr(pdf, "LIMITS", Limits(memory_bytes=90 * MIB, cpu_seconds=30))
     with caplog.at_level(logging.INFO, logger=pdf.__name__):
-        assert _error(wide_pdf(3_000, step=10_000)) == ("file", "Não consegui ler este PDF.")
+        assert _error(wide_pdf(5_000, step=10_000)) == ("file", "Não consegui ler este PDF.")
         assert read_pdf_text(inter_pdf(SAMPLE), password=None, saved_password=None).text
     assert _outcomes(caplog) == ["too_heavy", "ok"]
 
