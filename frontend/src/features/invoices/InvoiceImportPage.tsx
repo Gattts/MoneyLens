@@ -49,10 +49,18 @@ export function AppTotalCheck({ invoice }: { invoice: InvoiceImportDetail }) {
   }
   return (
     <p className="text-sm text-muted-foreground">
-      No app: <Amount cents={app} /> · Na fatura: <MaskedText text={invoiceTotalText(invoice.total_cents)} />
-      {annulled > 0 && (
+      No app: <Amount cents={app} /> ·{' '}
+      {annulled > 0 ? (
+        // O esperado vem antes do impresso: com a compra estornada também lançada à mão, o app soma o impresso, e
+        // os dois números iguais lado a lado pareciam dizer que bateu.
         <>
-          , ou <Amount cents={expected} /> sem as compras anuladas por estorno
+          Esperado: <Amount cents={expected} /> (o total impresso,{' '}
+          <MaskedText text={invoiceTotalText(invoice.total_cents)} />, menos <Amount cents={annulled} /> de compras
+          anuladas por estorno)
+        </>
+      ) : (
+        <>
+          Na fatura: <MaskedText text={invoiceTotalText(invoice.total_cents)} />
         </>
       )}{' '}
       ·{' '}
@@ -61,6 +69,9 @@ export function AppTotalCheck({ invoice }: { invoice: InvoiceImportDetail }) {
       </span>
       . Confira as linhas que ficaram de fora (créditos sem compra e standby também contam aqui) e as compras lançadas à
       mão nesta fatura.
+      {annulled > 0 &&
+        app === invoice.total_cents &&
+        ' Se você lançou à mão uma compra que o estorno anulou, apague esse lançamento.'}
     </p>
   )
 }

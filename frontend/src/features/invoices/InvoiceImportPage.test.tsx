@@ -382,12 +382,28 @@ describe('AppTotalCheck', () => {
   it('no Inter com estorno, a diferença é contada contra o esperado', () => {
     render(<AppTotalCheck invoice={detail({ ...refunded, app_total_cents: 500 })} />)
     expect(text()).toBe(
-      'No app: R$ 5,00 · Na fatura: R$ 33,90, ou R$ 10,00 sem as compras anuladas por estorno · Diferença: R$ 5,00. ' +
-        'Confira as linhas que ficaram de fora (créditos sem compra e standby também contam aqui) e as compras ' +
-        'lançadas à mão nesta fatura.',
+      'No app: R$ 5,00 · Esperado: R$ 10,00 (o total impresso, R$ 33,90, menos R$ 23,90 de compras anuladas por ' +
+        'estorno) · Diferença: R$ 5,00. Confira as linhas que ficaram de fora (créditos sem compra e standby também ' +
+        'contam aqui) e as compras lançadas à mão nesta fatura.',
     )
     const difference = document.querySelector('.text-warning')
     expect((difference?.textContent ?? '').replace(/\s/g, ' ')).toBe('Diferença: R$ 5,00')
+  })
+
+  // A compra estornada também foi lançada à mão: o app soma o impresso, e o esperado vem antes para não parecer
+  // que bateu.
+  it('no Inter com estorno, o app igual ao impresso pede para apagar o lançamento à mão', () => {
+    render(
+      <AppTotalCheck
+        invoice={detail({ ...confirmed, total_cents: 21_490, expected_cents: 1_500, app_total_cents: 21_490 })}
+      />,
+    )
+    expect(text()).toBe(
+      'No app: R$ 214,90 · Esperado: R$ 15,00 (o total impresso, R$ 214,90, menos R$ 199,90 de compras anuladas ' +
+        'por estorno) · Diferença: R$ 199,90. Confira as linhas que ficaram de fora (créditos sem compra e standby ' +
+        'também contam aqui) e as compras lançadas à mão nesta fatura. Se você lançou à mão uma compra que o ' +
+        'estorno anulou, apague esse lançamento.',
+    )
   })
 
   it('com o esperado igual ao impresso, os textos são os de sempre', () => {
