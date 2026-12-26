@@ -21,6 +21,10 @@ MAX_PAGES = 30
 # umas 500 linhas): mais que isso só vem de PDF montado para travar a leitura.
 MAX_LINE_CHARS = 1_000
 MAX_LINES = 5_000
+# O que volta ao servidor tem teto: um PDF pequeno, dentro das travas de linha, ainda infla no JSON
+# (12 bytes por caractere astral) e faria o servidor juntar dezenas de MB. Cabe qualquer texto ASCII
+# que as travas aceitam e fica muito acima de uma fatura real, que tem menos de 100 mil caracteres.
+MAX_ANSWER_BYTES = 8 * 1024 * 1024
 
 
 class RefusedError(Exception):
@@ -105,13 +109,18 @@ def _limit(memory_bytes: int, cpu_seconds: int) -> None:
     resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
 
 
+def _encoded(answer: dict[str, object]) -> bytes:
+    encoded = json.dumps(answer).encode()
+    return json.dumps({"refused": "too_heavy"}).encode() if len(encoded) > MAX_ANSWER_BYTES else encoded
+
+
 def main(argv: list[str]) -> int:
     _limit(int(argv[0]), int(argv[1]))  # antes de ler qualquer byte do PDF
     logging.getLogger("pypdf").setLevel(logging.ERROR)
     stdin = sys.stdin.buffer
     passwords = json.loads(stdin.readline())
     answer = result(stdin.read(), passwords.get("password"), passwords.get("saved_password"))
-    sys.stdout.buffer.write(json.dumps(answer).encode())
+    sys.stdout.buffer.write(_encoded(answer))
     return 0
 
 

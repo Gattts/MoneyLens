@@ -1,3 +1,4 @@
+import io
 import json
 import logging
 import re
@@ -389,6 +390,34 @@ def test_the_child_killed_by_the_cpu_limit_leaves_no_core_dump(monkeypatch):
     assert fake.limits["as"] == (LIMITS.memory_bytes, LIMITS.memory_bytes)
     assert fake.limits["cpu"] == (LIMITS.cpu_seconds, LIMITS.cpu_seconds + 1)
     assert fake.limits.get("core") == (0, 0)
+
+
+def _child_answer(monkeypatch, answer: dict) -> bytes:
+    """Roda o `main` do filho no processo dos testes, com o `result` falso e sem os tetos (`_limit` falso)."""
+    monkeypatch.setattr(pdf_child, "_limit", lambda memory, cpu: None)
+    monkeypatch.setattr(pdf_child, "result", lambda data, password, saved_password: answer)
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b'{"password": null}\n%PDF')))
+    stdout = io.TextIOWrapper(io.BytesIO())
+    monkeypatch.setattr(sys, "stdout", stdout)
+    assert pdf_child.main(["0", "0"]) == 0
+    return stdout.buffer.getvalue()
+
+
+def test_an_answer_past_the_ceiling_is_too_heavy(monkeypatch):
+    """Um texto que passa nas travas de linha mas infla no JSON (12 bytes por emoji) não volta ao servidor."""
+    monkeypatch.setattr(pdf_child, "MAX_ANSWER_BYTES", 2_000)
+    heavy = {"text": "\U0001f600" * 200, "opened": None}  # 200 caracteres, 2.400 bytes no JSON
+    assert json.loads(_child_answer(monkeypatch, heavy)) == {"refused": "too_heavy"}
+
+
+def test_a_normal_answer_passes_the_ceiling(monkeypatch):
+    answer = {"text": SAMPLE, "opened": "saved"}
+    assert json.loads(_child_answer(monkeypatch, answer)) == answer
+
+
+def test_the_ceiling_fits_any_ascii_text_the_line_limits_accept():
+    assert pdf_child.MAX_ANSWER_BYTES == 8 * MIB
+    assert pdf_child.MAX_ANSWER_BYTES > MAX_LINES * (MAX_LINE_CHARS + 2) + 64  # o "\n" escapado tem 2 bytes
 
 
 class _FakePage:
