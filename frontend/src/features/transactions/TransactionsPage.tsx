@@ -110,7 +110,7 @@ export function TransactionsPage() {
             )
           ) : future ? (
             <>
-              Lançado para {formatMonthName(month)}:{' '}
+              Saídas lançadas para {formatMonthName(month)}:{' '}
               <Amount cents={totals.expenseCents} tone="expense" spoken={false} />.
             </>
           ) : (
