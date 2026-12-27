@@ -119,14 +119,16 @@ describe('AppLayout', () => {
     expect(within(tabs).getByRole('link', { name: 'Fixas' })).toHaveAttribute('href', '/fixas')
   })
 
-  it('na Hoje, a barra do topo não fica presa', () => {
+  it('na Hoje, a barra do topo não fica presa e usa as cores do texto da capa', () => {
     renderLayout(false, '/')
     expect(screen.getByRole('banner')).not.toHaveClass('sticky')
+    expect(screen.getByRole('banner')).toHaveClass('today-topbar')
   })
 
-  it('nas outras páginas, a barra do topo continua presa', () => {
+  it('nas outras páginas, a barra do topo continua presa, com as cores da paleta', () => {
     renderLayout(false, '/financas')
     expect(screen.getByRole('banner')).toHaveClass('sticky')
+    expect(screen.getByRole('banner')).not.toHaveClass('today-topbar')
   })
 
   it('a barra do topo tem o olho, o sino, o claro/escuro e o menu da conta', () => {

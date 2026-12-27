@@ -14,6 +14,7 @@ import { useCards, useInvoiceImports, useLeftover, useRefreshData } from '@/lib/
 import type { Card } from '@/lib/types'
 
 import { formatTodayLine, greetingLine } from './greeting'
+import { Cover } from './covers/Cover'
 import { MoneyCard } from './MoneyCard'
 import { pendingNotices } from './today-notices'
 import { TodayNotice } from './TodayNotice'
@@ -79,6 +80,7 @@ export function TodayPage() {
 
   return (
     <>
+      <Cover />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)_21.25rem] lg:items-start">
         <section className="today-column flex min-w-0 max-w-[25rem] flex-col gap-4 lg:pt-[max(0px,calc(20vh_-_5.5rem))]">
           <p className="text-sm font-medium text-muted-foreground">{formatTodayLine(now)}</p>

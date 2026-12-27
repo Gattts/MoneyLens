@@ -13,7 +13,8 @@ import { UserMenu } from './UserMenu'
 /**
  * Presa no topo, com o fundo do app translúcido por trás. No computador: marca à esquerda, mês no centro e ícones à
  * direita. No celular, o claro/escuro mora no menu da conta e, com a pílula do mês, fica só a lupa da marca. Na Hoje,
- * ela rola com a página, sem fundo, borda nem desfoque, e sem a pílula do mês (a Hoje não tem mês).
+ * ela rola com a página, sem fundo, borda nem desfoque, sem a pílula do mês (a Hoje não tem mês) e com as cores do
+ * texto da capa (today-topbar).
  */
 export function TopBar() {
   const { pathname } = useLocation()
@@ -23,7 +24,7 @@ export function TopBar() {
     <header
       className={cn(
         'z-30',
-        today ? 'relative' : 'sticky top-0 border-b border-border/60 bg-background/75 backdrop-blur-md',
+        today ? 'today-topbar relative' : 'sticky top-0 border-b border-border/60 bg-background/75 backdrop-blur-md',
       )}
     >
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-3 md:grid md:grid-cols-[1fr_auto_1fr] md:px-8">

@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
+import { SCENES, type SceneName } from '../features/today/covers/scenes'
+
 // Lê as cores das paletas direto do index.css e confere o contraste de cada par de cor que leva texto ou borda.
 // Cores só em #rrggbb ou rgb(r g b / a%): qualquer outro formato reprova, para nada escapar da conta.
 
@@ -141,6 +143,34 @@ const PALETTE_VARS = [
   '--chart-5',
 ]
 
+// As cores da Hoje por cima da capa: o céu atrás da coluna, a luz e a sombra da paisagem e o vidro de cada parte.
+const TODAY_VARS = [
+  'sky-1',
+  'sky-2',
+  'land-light',
+  'land-dark',
+  'text',
+  'muted',
+  'accent',
+  'income',
+  'expense',
+  'avatar-foreground',
+  'hover',
+  'chip',
+  'chip-border',
+  'chip-foreground',
+  'notice',
+  'notice-foreground',
+  'notice-muted',
+  'notice-icon',
+  'notice-icon-bg',
+  'notice-go',
+  'notice-go-foreground',
+  'card',
+  'card-border',
+  'card-divider',
+].map((name) => `--today-${name}`)
+
 const rules = topLevelRules(CSS)
 
 function block(selector: string): Map<string, string> {
@@ -163,7 +193,7 @@ function load(selector: string, money: string) {
 describe.each(BLOCKS)('paleta $name', ({ selector, money }) => {
   it('define todas as variáveis', () => {
     const { vars, moneyVars } = load(selector, money)
-    expect(PALETTE_VARS.filter((name) => !vars.has(name))).toEqual([])
+    expect([...PALETTE_VARS, ...TODAY_VARS].filter((name) => !vars.has(name))).toEqual([])
     expect(['--income', '--expense', '--warning', '--warning-fill'].filter((name) => !moneyVars.has(name))).toEqual([])
   })
 
@@ -228,6 +258,112 @@ describe.each(BLOCKS)('paleta $name', ({ selector, money }) => {
     check('--brand', read('--brand'), background.rgb, 3)
     check('--brand', read('--brand'), cardOnBackground, 3)
 
+    expect(failures).toEqual([])
+  })
+
+  it('passa no contraste por cima da capa', () => {
+    const { read } = load(selector, money)
+    const today = (name: string) => read(`--today-${name}`)
+    const [sky1, sky2] = [today('sky-1'), today('sky-2')]
+    expect([sky1.alpha, sky2.alpha]).toEqual([1, 1])
+    // O texto da coluna fica sobre o céu: as duas cores dele e o meio do caminho entre elas.
+    const skies = [sky1.rgb, sky2.rgb, sky1.rgb.map((channel, i) => (channel + sky2.rgb[i]) / 2) as RGB]
+    // O que tem vidro (atalho, aviso, card, barra) pode cair sobre qualquer parte da paisagem ou do céu.
+    const landscape = [today('land-light').rgb, today('land-dark').rgb, sky1.rgb, sky2.rgb]
+
+    const failures: string[] = []
+    const check = (label: string, fg: Color, bg: RGB, minimum: number) => {
+      const ratio = contrast(over(fg, bg), bg)
+      if (ratio < minimum) failures.push(`${label} sobre ${hex(bg)}: ${ratio.toFixed(2)} < ${minimum}`)
+    }
+
+    for (const sky of skies) {
+      for (const name of ['text', 'muted', 'income', 'expense']) check(`--today-${name}`, today(name), sky, 4.5)
+    }
+    check('--today-accent', today('accent'), sky1.rgb, 3)
+    check('--today-text sobre o hover', today('text'), over(today('hover'), sky1.rgb), 3)
+    check('--today-avatar-foreground', today('avatar-foreground'), over(today('text'), sky1.rgb), 4.5)
+
+    // O botão de contorno do card, no escuro, usa bg-input/30.
+    const dark = money === DARK_MONEY
+    const input = read('--input')
+    for (const b of landscape) {
+      check('--today-chip-foreground', today('chip-foreground'), over(today('chip'), b), 4.5)
+      const notice = over(today('notice'), b)
+      check('--today-notice-foreground', today('notice-foreground'), notice, 4.5)
+      check('--today-notice-muted', today('notice-muted'), notice, 4.5)
+      check('--today-notice-icon', today('notice-icon'), over(today('notice-icon-bg'), notice), 3)
+      check('--today-notice-go-foreground', today('notice-go-foreground'), over(today('notice-go'), notice), 4.5)
+      const card = over(today('card'), b)
+      for (const name of [
+        '--card-foreground',
+        '--muted-foreground',
+        '--primary',
+        '--income',
+        '--expense',
+        '--warning',
+      ]) {
+        check(`${name} no card da Hoje`, read(name), card, 4.5)
+      }
+      check('--ring no card da Hoje', read('--ring'), card, 3)
+      if (dark) {
+        const outline = over({ rgb: input.rgb, alpha: input.alpha * 0.3 }, card)
+        check('--card-foreground no botão de contorno do card', read('--card-foreground'), outline, 4.5)
+      }
+    }
+
+    // A barra de baixo de vidro deixa a paisagem aparecer por trás.
+    const dock = read('--dock')
+    if (dock.alpha < 1) {
+      for (const b of [today('land-light').rgb, today('land-dark').rgb]) {
+        const bar = over(dock, b)
+        check(
+          '--dock-pill-foreground por cima da capa',
+          read('--dock-pill-foreground'),
+          over(read('--dock-pill'), bar),
+          4.5,
+        )
+        check('--dock-foreground por cima da capa', read('--dock-foreground'), bar, 3)
+      }
+    }
+
+    expect(failures).toEqual([])
+  })
+})
+
+describe('cores das capas (covers.css)', () => {
+  const COVERS = readProjectFile('../features/today/covers/covers.css')
+  const PALETTE_OF: Record<SceneName, string> = {
+    'cobre-dia': ":root, [data-palette='cobre']",
+    'cobre-noite': ".dark, .dark[data-palette='cobre']",
+    'lente-dia': "[data-palette='lente']",
+    'lente-noite': ".dark[data-palette='lente']",
+    'pb-dia': "[data-palette='pb']",
+    'pb-noite': ".dark[data-palette='pb']",
+  }
+  const scenes = [...topLevelRules(COVERS)].flatMap(([selector, body]) => {
+    const match = /^\[data-cover='([\w-]+)'\]$/.exec(selector)
+    return match ? [{ name: match[1], vars: declarations(body) }] : []
+  })
+
+  it('todo bloco de cena tem um nome de SCENES, e toda cena tem o seu bloco', () => {
+    expect(scenes.map((scene) => scene.name).sort()).toEqual([...SCENES].sort())
+  })
+
+  it('as cores das capas ficam entre o claro e o escuro da paisagem', () => {
+    // A lua e o sol (--cv-light-*) e os detalhes pequenos (--cv-detail-*) ficam de fora da regra.
+    const failures: string[] = []
+    for (const { name, vars } of scenes) {
+      const palette = block(PALETTE_OF[name as SceneName])
+      const [light, dark] = ['--today-land-light', '--today-land-dark'].map((key) =>
+        luminance(parseColor(palette.get(key) ?? '').rgb),
+      )
+      for (const [key, value] of vars) {
+        if (!key.startsWith('--cv-') || /^--cv-(light|detail)-/.test(key)) continue
+        const lum = luminance(parseColor(value).rgb) // lida como opaca
+        if (lum < dark - 0.001 || lum > light + 0.001) failures.push(`${name} ${key}: ${value}`)
+      }
+    }
     expect(failures).toEqual([])
   })
 })

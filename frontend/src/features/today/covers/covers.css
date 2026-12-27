@@ -1,0 +1,62 @@
+/*
+ * As capas da Hoje (spec 8.9 e 8.10). Toda cor de cena é uma --cv-* no bloco da cena, e o SVG a usa por style
+ * (fill: var(--cv-…)), nunca em hex no TSX. As cores de paisagem ficam entre o --today-land-dark e o
+ * --today-land-light da paleta, em luminância: o teste de contraste confere o vidro do aviso, dos atalhos e do card
+ * por cima desses dois extremos. Ficam fora a lua e o sol (--cv-light-*) e o que é pequeno (--cv-detail-*).
+ */
+[data-cover='cobre-dia'] {
+  --cv-sky-3: #dc9b72;
+  --cv-sky-4: #e9b48c;
+  --cv-ground: #2c2f3b;
+}
+[data-cover='cobre-noite'] {
+  --cv-sky-3: #272a3a;
+  --cv-sky-4: #46383b;
+  --cv-ground: #10141c;
+}
+[data-cover='lente-dia'] {
+  --cv-sky-3: #f3faf8;
+  --cv-sky-4: #ffffff;
+  --cv-ground: #245f59;
+}
+[data-cover='lente-noite'] {
+  --cv-sky-3: #0f2e2b;
+  --cv-sky-4: #173f3b;
+  --cv-ground: #051110;
+}
+[data-cover='pb-dia'] {
+  --cv-sky-3: #f9f9fa;
+  --cv-sky-4: #ffffff;
+  --cv-ground: #ebebee;
+}
+[data-cover='pb-noite'] {
+  --cv-sky-3: #1b1b1e;
+  --cv-sky-4: #2b2b2f;
+  --cv-ground: #3d3d44;
+}
+
+/*
+ * Movimento. Cada parte animada leva data-anim="nome" e a regra [data-cover] [data-anim='nome'] { animation: cv-nome
+ * … infinite }. Durações de 0,6 s a 30 s; o que mexe na transparência dura pelo menos 2 s; curvas só por palavra.
+ * A posição de base de cada parte é a pose parada (spec 8.10): é nela que a capa fica para quem pediu menos
+ * movimento. Esta regra ganha da regra global de 1 ms do index.css por ser mais específica.
+ */
+[data-cover] [data-anim] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-cover][data-paused] [data-anim] {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-cover] [data-anim] {
+    animation: none !important;
+  }
+}
+
+/* A lua e o sol ficam entre a coluna e o card no computador; abaixo de 1024px, a coluna passa por ali. */
+@media (max-width: 1023.98px) {
+  [data-cover] [data-part='sky-light'] {
+    display: none;
+  }
+}
