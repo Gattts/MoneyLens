@@ -81,7 +81,9 @@ export function TodayPage() {
   return (
     <>
       <Cover />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)_21.25rem] lg:items-start">
+      {/* Numa coluna, a raposa e o trenó da capa ficam no quarto de baixo da tela (spec 8.9): a folga a mais deixa o
+          fim da página acima deles, mesmo com o card Dinheiro cheio. */}
+      <div className="grid gap-6 max-lg:pb-[max(0px,calc(25dvh_-_6rem))] lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)_21.25rem] lg:items-start">
         <section className="today-column flex min-w-0 max-w-[25rem] flex-col gap-4 lg:pt-[max(0px,calc(20vh_-_5.5rem))]">
           <p className="text-sm font-medium text-muted-foreground">{formatTodayLine(now)}</p>
           <h1 className="text-3xl font-semibold tracking-tight [overflow-wrap:anywhere] md:text-4xl">

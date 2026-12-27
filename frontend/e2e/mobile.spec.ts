@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { createTransaction, focusCoveredByBars, login, loginAsNewUser, navigate, unique } from './helpers'
+import { createTransaction, focusCoveredByBars, iso, login, loginAsNewUser, navigate, unique } from './helpers'
 
 test('no celular, a barra flutuante navega e dá para lançar um gasto', async ({ page }) => {
   await login(page)
@@ -84,6 +84,76 @@ test('no celular, o fim de uma página longa fica acima da barra', async ({ page
   const last = await page.locator('main').getByRole('button').last().boundingBox()
   const dock = await page.getByRole('navigation', { name: 'Principal' }).boundingBox()
   expect(last!.y + last!.height).toBeLessThanOrEqual(dock!.y)
+})
+
+type Box = { x: number; y: number; width: number; height: number }
+
+/** Quanto de `a`, cortado na largura da tela, fica embaixo de `b`, em px². */
+function coveredArea(a: Box, b: Box, screenWidth: number) {
+  const left = Math.max(a.x, 0)
+  const right = Math.min(a.x + a.width, screenWidth)
+  const width = Math.min(right, b.x + b.width) - Math.max(left, b.x)
+  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+  return Math.max(0, width) * Math.max(0, height)
+}
+
+// Spec 8.9: no celular, a raposa e o trenó também aparecem. Eles ficam no quarto de baixo da tela; com o card Dinheiro
+// cheio, a página passa da tela, e no fim dela nem o card nem a barra podem ficar por cima deles.
+test('no celular, com o card Dinheiro cheio, o fim da Hoje deixa ver a raposa e o trenó', async ({ page }) => {
+  await loginAsNewUser(page)
+  const now = new Date()
+  const today = iso(now)
+  const categories: Array<{ id: number; kind: string }> = await (await page.request.get('/api/categories')).json()
+  const category = (kind: string) => categories.find((item) => item.kind === kind)?.id
+  const post = async (path: string, data: object) => expect((await page.request.post(path, { data })).ok()).toBe(true)
+  await post('/api/account-balance', {
+    amount_cents: 328_450,
+    as_of: iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)),
+  })
+  for (const description of ['Academia', 'Internet']) {
+    await post('/api/recurring', {
+      description,
+      kind: 'expense',
+      amount_cents: 9_990,
+      category_id: category('expense'),
+      day_of_month: now.getDate(),
+      payment_method: 'pix',
+      start_month: today.slice(0, 7),
+    })
+  }
+  const entries = [
+    ['Mercado', 'expense', 18_754],
+    ['Padaria', 'expense', 2_350],
+    ['Reembolso do almoço', 'income', 4_500],
+  ] as const
+  for (const [description, kind, amount_cents] of entries) {
+    await post('/api/transactions', {
+      description,
+      kind,
+      amount_cents,
+      date: today,
+      category_id: category(kind),
+      payment_method: 'pix',
+    })
+  }
+
+  const covers = [
+    { appearance: { palette: 'lente', theme_mode: 'escuro' }, scene: 'lente-noite', part: 'fox' },
+    { appearance: { palette: 'pb', theme_mode: 'claro' }, scene: 'pb-dia', part: 'sled' },
+  ]
+  for (const { appearance, scene, part } of covers) {
+    expect((await page.request.put('/api/auth/me/aparencia', { data: appearance })).ok()).toBe(true)
+    await page.reload()
+    await expect(page.locator(`[data-cover='${scene}']`)).toBeAttached()
+    await expect(page.getByRole('heading', { name: 'Lançados hoje' })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    const animal = (await page.locator(`[data-part='${part}']`).boundingBox())!
+    const card = (await page.getByRole('region', { name: 'Dinheiro', exact: true }).boundingBox())!
+    const dock = (await page.getByRole('navigation', { name: 'Principal' }).boundingBox())!
+    const width = page.viewportSize()!.width
+    expect(coveredArea(animal, card, width) + coveredArea(animal, dock, width), part).toBe(0)
+  }
 })
 
 test('no celular, o foco do teclado nunca fica atrás das barras', async ({ page }) => {
