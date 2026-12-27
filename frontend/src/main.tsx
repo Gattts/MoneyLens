@@ -5,7 +5,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 
-import { Toaster } from '@/components/ui/sonner'
+import { AppToaster } from '@/components/AppToaster'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthGate } from '@/features/auth/AuthGate'
 import { ApiError } from '@/lib/api'
@@ -36,12 +36,7 @@ createRoot(document.getElementById('root')!).render(
             <App />
           </AuthGate>
           {/* Abaixo da barra do topo (h-14, 3,5rem): o aviso não cobre a pílula do mês nem os botões da barra. */}
-          <Toaster
-            richColors
-            position="top-center"
-            offset={{ top: 'calc(3.5rem + 12px)' }}
-            mobileOffset={{ top: 'calc(3.5rem + 8px)' }}
-          />
+          <AppToaster />
         </TooltipProvider>
       </BrowserRouter>
     </QueryClientProvider>
