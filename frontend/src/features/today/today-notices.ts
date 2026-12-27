@@ -1,0 +1,115 @@
+import { formatDayMonth } from '@/lib/dates'
+import type { Card, Leftover } from '@/lib/types'
+
+export type NoticeAction =
+  { kind: 'balance' } | { kind: 'dates'; card: Card } | { kind: 'link'; to: '/faturas' | '/fixas' | '/financas' }
+
+export interface PendingNotice {
+  /** O que identifica a pendência: uma pendência nova ganha outra chave e aparece mesmo depois do X. */
+  key: string
+  title: string
+  text: string
+  actionLabel: string
+  action: NoticeAction
+}
+
+/**
+ * O texto do aviso de saldo antigo, sem a data, que já está no título. Segue o lembrete do card do Resumo
+ * (`staleText`).
+ */
+export function staleNoticeText(leftover: Leftover): string {
+  const asOf = leftover.balance?.as_of
+  const last = leftover.salary?.last_date
+  if (!asOf || !last) return 'Atualize para a conta ficar certa.'
+  if (last <= asOf) {
+    // Antigo porque o salário foi confirmado depois de o saldo ser salvo, com uma data de até o dia dele.
+    return `O salário de ${formatDayMonth(last)} foi confirmado depois. Se ele entrou depois que você informou o saldo, atualize.`
+  }
+  return `É de antes do salário de ${formatDayMonth(last)}. Atualize para a conta ficar certa.`
+}
+
+/**
+ * As pendências da Hoje, na ordem de prioridade: saldo antigo, datas da fatura para conferir (um cartão por vez, na
+ * ordem da lista), importação com itens parados e salário sem fixa. Sem saldo informado não há aviso de saldo: a
+ * frase da Hoje já pede o saldo.
+ */
+export function pendingNotices(input: { leftover?: Leftover; cards?: Card[]; standbyCount?: number }): PendingNotice[] {
+  const { leftover, cards = [], standbyCount = 0 } = input
+  const notices: PendingNotice[] = []
+  const balance = leftover?.balance
+  if (leftover && balance?.stale) {
+    notices.push({
+      key: `saldo:${balance.as_of}`,
+      title: `Seu saldo é de ${formatDayMonth(balance.as_of)}`,
+      text: staleNoticeText(leftover),
+      actionLabel: 'Atualizar saldo',
+      action: { kind: 'balance' },
+    })
+  }
+  for (const card of cards) {
+    if (!card.check_dates || card.archived) continue
+    const invoice = card.current_invoice
+    notices.push({
+      key: `datas:${card.id}:${invoice.month}`,
+      title: `Confira as datas da fatura do ${card.name}`,
+      text: 'Veja no app do banco quando ela fecha e vence.',
+      actionLabel: 'Conferir datas',
+      // A janela só edita o que a fatura deixa; sem nada editável, o Resumo mostra as datas e o lembrete.
+      action:
+        invoice.can_edit_closing || invoice.can_edit_due ? { kind: 'dates', card } : { kind: 'link', to: '/financas' },
+    })
+  }
+  if (standbyCount > 0) {
+    notices.push({
+      key: `standby:${standbyCount}`,
+      title: 'Uma importação tem itens parados',
+      text: 'Resolva para eles virarem lançamentos.',
+      actionLabel: 'Resolver importação',
+      action: { kind: 'link', to: '/faturas' },
+    })
+  }
+  if (leftover && leftover.salary === null) {
+    notices.push({
+      key: 'salario',
+      title: 'Cadastre seu salário como fixa',
+      text: 'Assim a conta vai até o dia do salário.',
+      actionLabel: 'Cadastrar salário',
+      action: { kind: 'link', to: '/fixas' },
+    })
+  }
+  return notices
+}
+
+/** No navegador: `{ [conta]: { day: 'AAAA-MM-DD', keys: [...] } }`, só com os avisos escondidos no dia. */
+export const NOTICES_KEY = 'moneylens:hoje-avisos'
+
+type Stored = Record<string, { day: string; keys: string[] }>
+
+/** O que está guardado. Lixo, formato errado ou `localStorage` que lança valem como nada guardado. */
+function readStored(): Stored {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(NOTICES_KEY) ?? '{}')
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Stored) : {}
+  } catch {
+    return {}
+  }
+}
+
+/** Os avisos que a conta escondeu hoje. Um dia diferente de `today` vale como nada escondido. */
+export function dismissedKeys(username: string, today: string): Set<string> {
+  const entry = readStored()[username]
+  if (!entry || entry.day !== today || !Array.isArray(entry.keys)) return new Set()
+  return new Set(entry.keys.filter((key): key is string => typeof key === 'string'))
+}
+
+/** Esconde o aviso até o dia seguinte. A escrita que falha (modo privado, cota cheia) é ignorada. */
+export function dismissNotice(username: string, key: string, today: string): void {
+  const stored = readStored()
+  const keys = dismissedKeys(username, today)
+  keys.add(key)
+  try {
+    localStorage.setItem(NOTICES_KEY, JSON.stringify({ ...stored, [username]: { day: today, keys: [...keys] } }))
+  } catch {
+    // Sem onde guardar: o aviso fica escondido só na tela aberta.
+  }
+}
