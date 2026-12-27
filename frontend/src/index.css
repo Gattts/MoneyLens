@@ -20,6 +20,8 @@
   --color-dock-foreground: var(--dock-foreground);
   --color-dock-active: var(--dock-active);
   --color-dock-border: var(--dock-border);
+  --color-dock-pill: var(--dock-pill);
+  --color-dock-pill-foreground: var(--dock-pill-foreground);
   --font-heading: var(--app-font);
   --font-sans: var(--app-font);
   --color-chart-5: var(--chart-5);
@@ -100,6 +102,8 @@
   --dock-foreground: #b9c3cf;
   --dock-active: #e3925c;
   --dock-border: transparent;
+  --dock-pill: rgb(227 146 92 / 22%);
+  --dock-pill-foreground: #f0b088;
   --needs: #3d6fb6;
   --wants: #8a5bbd;
   --savings: #2f6f6a;
@@ -141,6 +145,8 @@
   --dock-foreground: #48615f;
   --dock-active: #1f6f68;
   --dock-border: transparent;
+  --dock-pill: rgb(31 111 104 / 14%);
+  --dock-pill-foreground: #134944;
   --needs: #3d6fb6;
   --wants: #8a5bbd;
   --savings: #1f6f68;
@@ -179,6 +185,8 @@
   --dock-foreground: #a1a1aa;
   --dock-active: #ffffff;
   --dock-border: transparent;
+  --dock-pill: rgb(255 255 255 / 16%);
+  --dock-pill-foreground: #ffffff;
   --needs: #27272a;
   --wants: #52525b;
   --savings: #68686f; /* 4,86:1 sobre o fundo claro: a poupança também é texto */
@@ -220,6 +228,8 @@
   --dock-foreground: #8d9aab;
   --dock-active: #e3925c;
   --dock-border: #243140;
+  --dock-pill: rgb(227 146 92 / 18%);
+  --dock-pill-foreground: #e3925c;
   --needs: #6f9fe0;
   --wants: #b08be0;
   --savings: #6cc3b8;
@@ -260,6 +270,8 @@
   --dock-foreground: #a9c4c0;
   --dock-active: #3fb3a5;
   --dock-border: transparent;
+  --dock-pill: rgb(63 179 165 / 16%);
+  --dock-pill-foreground: #5ec4b6;
   --needs: #7aa7e8;
   --wants: #b892e6;
   --savings: #3fb3a5;
@@ -298,6 +310,8 @@
   --dock-foreground: #a1a1aa;
   --dock-active: #fafafa;
   --dock-border: transparent;
+  --dock-pill: rgb(255 255 255 / 14%);
+  --dock-pill-foreground: #fafafa;
   --needs: #e4e4e7;
   --wants: #a1a1aa;
   --savings: #85858e; /* 4,85:1 sobre o cartão escuro: a poupança também é texto */

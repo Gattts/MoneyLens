@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Locator, test } from '@playwright/test'
 
 import { createTransaction, focusCoveredByBars, login, navigate, unique } from './helpers'
 
@@ -52,6 +52,22 @@ test('a barra tem Hoje, Finanças e Metas, e Finanças acende nas abas', async (
   await expect(dock.getByRole('link', { name: 'Finanças', exact: true })).toHaveAttribute('aria-current', 'page')
   const tabs = page.getByRole('navigation', { name: 'Finanças' })
   await expect(tabs.getByRole('link', { name: 'Lançamentos', exact: true })).toHaveAttribute('aria-current', 'page')
+})
+
+test('a pílula desliza até Finanças ao abrir Lançamentos e some em Configurações', async ({ page }) => {
+  await login(page)
+  const dock = page.getByRole('navigation', { name: 'Principal' })
+  const pill = dock.locator('[data-pill]')
+  // A pílula fica na posição e na largura do item aceso (a fonte que chega depois faz a barra medir de novo).
+  const onTopOf = async (item: Locator) => {
+    const [a, b] = [(await pill.boundingBox())!, (await item.boundingBox())!]
+    return Math.abs(a.x - b.x) < 1 && Math.abs(a.width - b.width) < 1
+  }
+  await expect.poll(() => onTopOf(dock.getByRole('link', { name: 'Hoje', exact: true }))).toBe(true)
+  await navigate(page, 'Lançamentos')
+  await expect.poll(() => onTopOf(dock.getByRole('link', { name: 'Finanças', exact: true }))).toBe(true)
+  await navigate(page, 'Configurações')
+  await expect(pill).toBeHidden()
 })
 
 test('as abas de Finanças levam o mês entre Resumo, Lançamentos e Tetos', async ({ page }) => {

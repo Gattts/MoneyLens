@@ -129,6 +129,8 @@ const PALETTE_VARS = [
   '--dock-foreground',
   '--dock-active',
   '--dock-border',
+  '--dock-pill',
+  '--dock-pill-foreground',
   '--needs',
   '--wants',
   '--savings',
@@ -220,6 +222,8 @@ describe.each(BLOCKS)('paleta $name', ({ selector, money }) => {
     check('--muted-foreground', read('--muted-foreground'), solid('--muted'), 4.5)
     check('--dock-foreground', read('--dock-foreground'), solid('--dock'), 4.5)
     check('--dock-active', read('--dock-active'), solid('--dock'), 4.5)
+    // O nome e o ícone do item aceso ficam por cima da pílula, que fica por cima da barra.
+    check('--dock-pill-foreground', read('--dock-pill-foreground'), over(read('--dock-pill'), solid('--dock')), 4.5)
     check('--brand-foreground', read('--brand-foreground'), solid('--brand'), 3)
     check('--brand', read('--brand'), background.rgb, 3)
     check('--brand', read('--brand'), cardOnBackground, 3)
