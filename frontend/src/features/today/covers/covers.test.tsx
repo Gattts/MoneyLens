@@ -33,6 +33,38 @@ function animated(Scene: (typeof SCENES)[number][1], night: boolean): HTMLElemen
 
 const seconds = (value: string) => (value.endsWith('ms') ? Number.parseFloat(value) / 1000 : Number.parseFloat(value))
 
+// Quais data-anim mexem na transparência: a regra de cada um aponta para uma @keyframes do covers.css (o Prettier
+// fecha cada @keyframes com "}" no começo da linha).
+const KEYFRAMES = new Map(
+  [...CSS.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)].map(([, name, body]) => [name, body]),
+)
+const FADES = new Set(
+  [...CSS.matchAll(/\[data-anim='([\w-]+)'\] \{\s*animation: ([\w-]+)/g)]
+    .filter(([, , frames]) => /\bopacity\s*:/.test(KEYFRAMES.get(frames) ?? ''))
+    .map(([, name]) => name),
+)
+
+/** A lua e o sol (regra 2 do desenho): centro com x de 520 a 580 e y de 90 a 200, raio até 20 e halo até 60. */
+function expectSkyLightInPlace(container: HTMLElement) {
+  const light = container.querySelector("[data-part='sky-light']")
+  expect(light).not.toBeNull()
+  const place = /^translate\(\s*(-?[\d.]+)[\s,]+(-?[\d.]+)\s*\)$/.exec(light!.getAttribute('transform') ?? '')
+  expect(place).not.toBeNull()
+  const [x, y] = [Number(place![1]), Number(place![2])]
+  expect(x).toBeGreaterThanOrEqual(520)
+  expect(x).toBeLessThanOrEqual(580)
+  expect(y).toBeGreaterThanOrEqual(90)
+  expect(y).toBeLessThanOrEqual(200)
+  const circles = [...light!.querySelectorAll('circle')]
+  expect(circles.length).toBeGreaterThan(0)
+  // Os círculos ficam no centro do grupo: o translate é o centro da lua.
+  for (const circle of circles)
+    expect([circle.getAttribute('cx') ?? '0', circle.getAttribute('cy') ?? '0']).toEqual(['0', '0'])
+  const radii = circles.map((circle) => Number(circle.getAttribute('r')))
+  expect(Math.min(...radii)).toBeLessThanOrEqual(20)
+  expect(Math.max(...radii)).toBeLessThanOrEqual(60)
+}
+
 describe('capas', () => {
   it.each(SCENES)('cada cena tem no máximo 80 elementos animados: %s', (_name, Scene, night) => {
     expect(animated(Scene, night).length).toBeLessThanOrEqual(80)
@@ -52,13 +84,15 @@ describe('capas', () => {
     }
   })
 
-  it('tempos escritos no elemento ficam entre 0,6 s e 30 s', () => {
+  it('tempos escritos no elemento ficam entre 0,6 s e 30 s, e o que mexe na transparência dura pelo menos 2 s', () => {
+    expect([...FADES]).toContain('twinkle')
     for (const [name, Scene, night] of SCENES) {
       for (const node of animated(Scene, night)) {
         const duration = node.style.animationDuration
         if (duration === '') continue
-        expect(seconds(duration), `${name} ${node.dataset.anim} ${duration}`).toBeGreaterThanOrEqual(0.6)
-        expect(seconds(duration), `${name} ${node.dataset.anim} ${duration}`).toBeLessThanOrEqual(30)
+        const label = `${name} ${node.dataset.anim} ${duration}`
+        expect(seconds(duration), label).toBeGreaterThanOrEqual(FADES.has(node.dataset.anim ?? '') ? 2 : 0.6)
+        expect(seconds(duration), label).toBeLessThanOrEqual(30)
       }
     }
   })
@@ -74,5 +108,21 @@ describe('capas', () => {
     ]
     const text = files.map(readProjectFile).join('\n')
     expect(gzipSync(text).byteLength).toBeLessThanOrEqual(30_720)
+  })
+})
+
+describe('Cobre', () => {
+  it('Cobre dia tem o bando e o brilho do sol, sem lua', () => {
+    const { container } = render(<CobreScene night={false} />)
+    expect(container.querySelector("[data-anim='flock']")).not.toBeNull()
+    expect(container.querySelector("[data-anim='glow']")).not.toBeNull()
+    expect(container.querySelector("[data-part='sky-light']")).toBeNull()
+  })
+
+  it('Cobre noite tem a lua no lugar, estrelas que piscam e a estrela cadente', () => {
+    const { container } = render(<CobreScene night />)
+    expectSkyLightInPlace(container)
+    expect(container.querySelectorAll("[data-anim='twinkle']").length).toBeGreaterThanOrEqual(12)
+    expect(container.querySelectorAll("[data-anim='shooting-star']")).toHaveLength(1)
   })
 })

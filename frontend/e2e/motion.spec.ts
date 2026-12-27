@@ -1,9 +1,23 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
-import { login, navigate } from './helpers'
+import { login, loginAsNewUser, navigate } from './helpers'
 
 // As animações da spec 13.2: a página nova entra em sequência, e quem pediu menos movimento no aparelho vê tudo
-// direto no estado final.
+// direto no estado final. A capa da Hoje anda em loop, para com a aba escondida e fica parada para quem pediu menos
+// movimento.
+
+/** O estado de cada animação da capa da Hoje (as que rodam num elemento de dentro do [data-cover]). */
+async function coverAnimations(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((animation) => {
+        const target = (animation.effect as KeyframeEffect | null)?.target
+        return target instanceof Element && target.closest('[data-cover]') !== null
+      })
+      .map((animation) => animation.playState),
+  )
+}
 
 test('a página nova entra com animação', async ({ page }) => {
   await login(page)
@@ -29,4 +43,28 @@ test('com menos movimento, nada se mexe', async ({ page }) => {
     await expect(item).toHaveCSS('transition-duration', '0.001s')
     await expect(item).toHaveCSS('transition-delay', '0s')
   }
+})
+
+test('a capa anima e para quando a aba fica escondida', async ({ page }) => {
+  // Uma pessoa nova: a capa é a do padrão, Cobre de dia.
+  await loginAsNewUser(page)
+  await expect(page.locator('[data-cover]')).toHaveAttribute('data-cover', 'cobre-dia')
+  await expect.poll(() => coverAnimations(page)).toContain('running')
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect
+    .poll(async () => {
+      const states = await coverAnimations(page)
+      return states.length > 0 && states.every((state) => state === 'paused')
+    })
+    .toBe(true)
+})
+
+test('com menos movimento, a capa não tem animação', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await loginAsNewUser(page)
+  await expect(page.locator('[data-cover]')).toHaveAttribute('data-cover', 'cobre-dia')
+  expect(await coverAnimations(page)).toEqual([])
 })

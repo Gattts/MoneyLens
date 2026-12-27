@@ -4,15 +4,29 @@
  * --today-land-light da paleta, em luminância: o teste de contraste confere o vidro do aviso, dos atalhos e do card
  * por cima desses dois extremos. Ficam fora a lua e o sol (--cv-light-*) e o que é pequeno (--cv-detail-*).
  */
+/* Cobre: as cores do .c1 e do .c2 da maquete. O brilho da noite é o halo da lua. */
 [data-cover='cobre-dia'] {
   --cv-sky-3: #dc9b72;
   --cv-sky-4: #e9b48c;
-  --cv-ground: #2c2f3b;
+  --cv-glow: #ffe1bd;
+  --cv-ridge: #a27a6c;
+  --cv-hill-1: #76605f;
+  --cv-hill-2: #4c4753;
+  --cv-hill-3: #2c2f3b;
+  --cv-trees: #1e2230;
+  --cv-detail-bird: #1b1720;
 }
 [data-cover='cobre-noite'] {
   --cv-sky-3: #272a3a;
   --cv-sky-4: #46383b;
-  --cv-ground: #10141c;
+  --cv-glow: #69574f;
+  --cv-ridge: #2a2a38;
+  --cv-hill-1: #1f2230;
+  --cv-hill-2: #171b26;
+  --cv-hill-3: #10141c;
+  --cv-trees: #090c12;
+  --cv-light-moon: #f3d9c4;
+  --cv-detail-star: #ffffff;
 }
 [data-cover='lente-dia'] {
   --cv-sky-3: #f3faf8;
@@ -51,6 +65,71 @@
 @media (prefers-reduced-motion: reduce) {
   [data-cover] [data-anim] {
     animation: none !important;
+  }
+}
+
+/*
+ * O bando cruza o céu em 16 s, num ciclo de 28 s: some pela esquerda, volta para fora da tela pela direita e espera.
+ * As estrelas piscam em tempos diferentes (o tempo e o atraso de cada uma vão no style); a estrela cadente passa em
+ * 1 s, a cada 14 s.
+ */
+[data-cover] [data-anim='flock'] {
+  animation: cv-flock 28s linear infinite;
+}
+[data-cover] [data-anim='glow'] {
+  animation: cv-glow 9s ease-in-out infinite;
+}
+[data-cover] [data-anim='twinkle'] {
+  animation: cv-twinkle 5s ease-in-out infinite;
+}
+[data-cover] [data-anim='shooting-star'] {
+  animation: cv-shooting-star 14s linear infinite;
+}
+@keyframes cv-flock {
+  0% {
+    translate: 520px 18px;
+  }
+  57% {
+    translate: -640px -26px;
+  }
+  57.01%,
+  100% {
+    translate: 520px 18px;
+  }
+}
+@keyframes cv-glow {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+  50% {
+    scale: 1.05;
+    opacity: 0.8;
+  }
+}
+@keyframes cv-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes cv-shooting-star {
+  0%,
+  92% {
+    translate: 0 0;
+    opacity: 0;
+  }
+  93% {
+    opacity: 1;
+  }
+  99%,
+  100% {
+    translate: -220px 88px;
+    opacity: 0;
   }
 }
 
