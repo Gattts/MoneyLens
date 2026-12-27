@@ -44,6 +44,18 @@ const FADES = new Set(
     .map(([, name]) => name),
 )
 
+/** A raposa e o trenó (regra 3 do desenho): o grupo fica em translate(x y), com x de 440 a 620 e y a partir de 455. */
+function expectNearTheMiddle(container: HTMLElement, part: string) {
+  const group = container.querySelector(`[data-part='${part}']`)
+  expect(group).not.toBeNull()
+  const place = /^translate\(\s*(-?[\d.]+)[\s,]+(-?[\d.]+)\s*\)$/.exec(group!.getAttribute('transform') ?? '')
+  expect(place).not.toBeNull()
+  const [x, y] = [Number(place![1]), Number(place![2])]
+  expect(x).toBeGreaterThanOrEqual(440)
+  expect(x).toBeLessThanOrEqual(620)
+  expect(y).toBeGreaterThanOrEqual(455)
+}
+
 /** A lua e o sol (regra 2 do desenho): centro com x de 520 a 580 e y de 90 a 200, raio até 20 e halo até 60. */
 function expectSkyLightInPlace(container: HTMLElement) {
   const light = container.querySelector("[data-part='sky-light']")
@@ -124,5 +136,24 @@ describe('Cobre', () => {
     expectSkyLightInPlace(container)
     expect(container.querySelectorAll("[data-anim='twinkle']").length).toBeGreaterThanOrEqual(12)
     expect(container.querySelectorAll("[data-anim='shooting-star']")).toHaveLength(1)
+  })
+})
+
+describe('Lente', () => {
+  it('Lente dia tem pássaros indo e vindo e o brilho da água, sem raposa', () => {
+    const { container } = render(<LenteScene night={false} />)
+    expect(container.querySelectorAll("[data-anim='birds']").length).toBeGreaterThanOrEqual(2)
+    expect(container.querySelector("[data-anim='glint']")).not.toBeNull()
+    expect(container.querySelector("[data-part='fox']")).toBeNull()
+  })
+
+  it('Lente noite tem a raposa bebendo no meio da cena, com os círculos na água', () => {
+    const { container } = render(<LenteScene night />)
+    expectNearTheMiddle(container, 'fox')
+    expect(container.querySelectorAll("[data-anim='fox-drink']")).toHaveLength(1)
+    expect(container.querySelectorAll("[data-anim='ripple']").length).toBeGreaterThanOrEqual(2)
+    expect(container.querySelector("[data-anim='moonpath']")).not.toBeNull()
+    expect(container.querySelectorAll("[data-anim='firefly']").length).toBeGreaterThanOrEqual(4)
+    expectSkyLightInPlace(container)
   })
 })

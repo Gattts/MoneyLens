@@ -28,15 +28,46 @@
   --cv-light-moon: #f3d9c4;
   --cv-detail-star: #ffffff;
 }
+/*
+ * Lente: as cores de lente() do script das maquetes. O caminho da lua é o #9fe3d8 a 28% por cima do lago, e o halo da
+ * lua, o #bff0e8 a 30% por cima do céu, os dois já misturados.
+ */
 [data-cover='lente-dia'] {
   --cv-sky-3: #f3faf8;
   --cv-sky-4: #ffffff;
-  --cv-ground: #245f59;
+  --cv-hill-1: #b6d8d2;
+  --cv-hill-2: #9dcac3;
+  --cv-forest-back: #6fa8a0;
+  --cv-forest-front: #3f7f78;
+  --cv-lake-1: #d3eae6;
+  --cv-lake-2: #a9d3cd;
+  --cv-reflection: #7fb4ad;
+  --cv-bank: #2b6a63;
+  --cv-bank-trees: #1d5049;
+  --cv-detail-bird: #2f625d;
+  --cv-detail-glint: #ffffff;
 }
 [data-cover='lente-noite'] {
   --cv-sky-3: #0f2e2b;
   --cv-sky-4: #173f3b;
-  --cv-ground: #051110;
+  --cv-glow: #3d524f;
+  --cv-hill-1: #0c2523;
+  --cv-hill-2: #0a201e;
+  --cv-forest-back: #071917;
+  --cv-forest-front: #051311;
+  --cv-lake-1: #0d2a27;
+  --cv-lake-2: #071a18;
+  --cv-reflection: #0f302c;
+  --cv-moonpath: #375f5a;
+  --cv-bank: #041210;
+  --cv-bank-trees: #030d0c;
+  --cv-fox: #020706;
+  --cv-light-moon: #d9f4ef;
+  --cv-detail-star: #e6fffb;
+  --cv-detail-glint: #d2f5ee;
+  --cv-detail-ripple: #cdf3ec;
+  --cv-detail-fox-tip: #cfe9e4;
+  --cv-detail-firefly: #d8f0a0;
 }
 [data-cover='pb-dia'] {
   --cv-sky-3: #f9f9fa;
@@ -130,6 +161,102 @@
   100% {
     translate: -220px 88px;
     opacity: 0;
+  }
+}
+
+/*
+ * Lente. Os dois bandos cruzam em 15 e 17 s, em ciclos de 26 e 30 s (o segundo leva o tempo no style). O brilho da
+ * água tremula. De noite, a raposa bebe num ciclo de 7 s: a cabeça gira pelo ombro (o canto de cima, à direita, do
+ * grupo da cabeça), e os círculos abrem quando o focinho toca a água, aos 80% do ciclo (o atraso de -1,4 s acerta o
+ * passo dos dois desde o começo).
+ */
+[data-cover] [data-anim='birds'] {
+  animation: cv-birds 26s linear infinite;
+}
+[data-cover] [data-anim='glint'] {
+  animation: cv-glint 4s ease-in-out infinite;
+}
+[data-cover] [data-anim='fox-drink'] {
+  transform-origin: right top;
+  animation: cv-fox-drink 7s ease-in-out infinite;
+}
+[data-cover] [data-anim='ripple'] {
+  animation: cv-ripple 7s ease-out -1.4s infinite;
+}
+[data-cover] [data-anim='moonpath'] {
+  animation: cv-moonpath 4s ease-in-out infinite;
+}
+[data-cover] [data-anim='firefly'] {
+  animation: cv-firefly 4s ease-in-out infinite;
+}
+@keyframes cv-birds {
+  0% {
+    translate: 620px 10px;
+  }
+  58% {
+    translate: -620px -14px;
+  }
+  58.01%,
+  100% {
+    translate: 620px 10px;
+  }
+}
+@keyframes cv-glint {
+  0%,
+  100% {
+    opacity: 1;
+    scale: 1 1;
+  }
+  50% {
+    opacity: 0.35;
+    scale: 0.6 1;
+  }
+}
+@keyframes cv-fox-drink {
+  0%,
+  30% {
+    rotate: 0deg;
+  }
+  40%,
+  70% {
+    rotate: 40deg;
+  }
+  80%,
+  100% {
+    rotate: 0deg;
+  }
+}
+@keyframes cv-ripple {
+  0% {
+    scale: 0.4;
+    opacity: 1;
+  }
+  45%,
+  100% {
+    scale: 1.5;
+    opacity: 0;
+  }
+}
+@keyframes cv-moonpath {
+  0%,
+  100% {
+    opacity: 1;
+    scale: 1 1;
+  }
+  50% {
+    opacity: 0.75;
+    scale: 1.05 1;
+  }
+}
+@keyframes cv-firefly {
+  0%,
+  100% {
+    opacity: 0.15;
+    translate: 0 0;
+  }
+  50% {
+    opacity: 1;
+    translate: 0 -4px;
   }
 }
 

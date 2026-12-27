@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { pinePath, scatter, seeded } from './scene-parts'
+import { pineMirrorPath, pinePath, scatter, seeded } from './scene-parts'
 
 const take = (next: () => number, count = 6) => Array.from({ length: count }, () => next())
 
@@ -46,6 +46,17 @@ describe('pinePath', () => {
     )
     expect(pinePath(-12, 446.5, 46, 19.32)).toBe(
       'M-12 400.5 L-7.7 416.1 L-9.7 416.1 L-5 431.3 L-7.7 431.3 L-2.3 446.5 L-21.7 446.5 L-16.3 431.3 L-19 431.3 L-14.3 416.1 L-16.3 416.1 Z',
+    )
+  })
+})
+
+describe('pineMirrorPath', () => {
+  it('o reflexo do pinheiro na água sai igual ao do script das maquetes', () => {
+    expect(pineMirrorPath(100, 452, 48, 21.12, 452)).toBe(
+      'M100 500 L104.6 483.7 L102.5 483.7 L107.6 467.8 L104.6 467.8 L110.6 452 L89.4 452 L95.4 467.8 L92.4 467.8 L97.5 483.7 L95.4 483.7 Z',
+    )
+    expect(pineMirrorPath(-6.5, 452, 26.4, 13.2, 452)).toBe(
+      'M-6.5 478.4 L-3.6 469.4 L-4.9 469.4 L-1.7 460.7 L-3.6 460.7 L0.1 452 L-13.1 452 L-9.4 460.7 L-11.3 460.7 L-8.1 469.4 L-9.4 469.4 Z',
     )
   })
 })

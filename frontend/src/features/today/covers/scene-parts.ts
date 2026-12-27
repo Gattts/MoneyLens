@@ -30,9 +30,9 @@ export function scatter(
 /** Uma casa decimal, sem o ",0" no fim (o f() do script das maquetes). */
 const f = (value: number) => value.toFixed(1).replace(/\.?0+$/, '')
 
-/** O pinheiro de três andares do script das maquetes: pé em (x, y), altura h e largura w. */
-export function pinePath(x: number, y: number, h: number, w: number): string {
-  const points: [number, number][] = [
+/** Os pontos do pinheiro de três andares do script das maquetes: pé em (x, y), altura h e largura w. */
+function pinePoints(x: number, y: number, h: number, w: number): [number, number][] {
+  return [
     [x, y - h],
     [x + w * 0.22, y - h * 0.66],
     [x + w * 0.12, y - h * 0.66],
@@ -45,5 +45,16 @@ export function pinePath(x: number, y: number, h: number, w: number): string {
     [x - w * 0.12, y - h * 0.66],
     [x - w * 0.22, y - h * 0.66],
   ]
-  return 'M' + points.map(([px, py]) => `${f(px)} ${f(py)}`).join(' L') + ' Z'
+}
+
+const toPath = (points: [number, number][]) => 'M' + points.map(([px, py]) => `${f(px)} ${f(py)}`).join(' L') + ' Z'
+
+/** O pinheiro de três andares do script das maquetes: pé em (x, y), altura h e largura w. */
+export function pinePath(x: number, y: number, h: number, w: number): string {
+  return toPath(pinePoints(x, y, h, w))
+}
+
+/** O mesmo pinheiro refletido na água, com a linha da água em y = water. */
+export function pineMirrorPath(x: number, y: number, h: number, w: number, water: number): string {
+  return toPath(pinePoints(x, y, h, w).map(([px, py]) => [px, 2 * water - py]))
 }
