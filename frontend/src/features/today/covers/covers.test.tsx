@@ -157,3 +157,26 @@ describe('Lente', () => {
     expectSkyLightInPlace(container)
   })
 })
+
+describe('Preto e branco', () => {
+  it('PB dia tem neve leve e os lobos correndo, sem lanterna', () => {
+    const { container } = render(<PbScene night={false} />)
+    const flakes = container.querySelectorAll("[data-anim='snow']").length
+    expect(flakes).toBeGreaterThanOrEqual(12)
+    expect(flakes).toBeLessThanOrEqual(30)
+    expect(container.querySelectorAll("[data-anim='wolf-legs']")).toHaveLength(8)
+    expect(container.querySelector("[data-anim='lantern']")).toBeNull()
+    expectNearTheMiddle(container, 'sled')
+    expectSkyLightInPlace(container)
+  })
+
+  it('PB noite tem neve caindo, a lanterna, estrelas e os lobos correndo', () => {
+    const { container } = render(<PbScene night />)
+    expect(container.querySelectorAll("[data-anim='snow']").length).toBeGreaterThanOrEqual(30)
+    expect(container.querySelectorAll("[data-anim='lantern']")).toHaveLength(1)
+    expect(container.querySelectorAll("[data-anim='twinkle']").length).toBeGreaterThanOrEqual(8)
+    expect(container.querySelectorAll("[data-anim='wolf-legs']")).toHaveLength(8)
+    expectNearTheMiddle(container, 'sled')
+    expectSkyLightInPlace(container)
+  })
+})

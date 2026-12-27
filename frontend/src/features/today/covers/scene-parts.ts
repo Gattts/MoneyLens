@@ -47,14 +47,43 @@ function pinePoints(x: number, y: number, h: number, w: number): [number, number
   ]
 }
 
-const toPath = (points: [number, number][]) => 'M' + points.map(([px, py]) => `${f(px)} ${f(py)}`).join(' L') + ' Z'
+/** Um polígono fechado, com as coordenadas em uma casa decimal (o path() do script das maquetes). */
+export function polygonPath(points: [number, number][]): string {
+  return 'M' + points.map(([px, py]) => `${f(px)} ${f(py)}`).join(' L') + ' Z'
+}
 
 /** O pinheiro de três andares do script das maquetes: pé em (x, y), altura h e largura w. */
 export function pinePath(x: number, y: number, h: number, w: number): string {
-  return toPath(pinePoints(x, y, h, w))
+  return polygonPath(pinePoints(x, y, h, w))
 }
 
 /** O mesmo pinheiro refletido na água, com a linha da água em y = water. */
 export function pineMirrorPath(x: number, y: number, h: number, w: number, water: number): string {
-  return toPath(pinePoints(x, y, h, w).map(([px, py]) => [px, 2 * water - py]))
+  return polygonPath(pinePoints(x, y, h, w).map(([px, py]) => [px, 2 * water - py]))
+}
+
+/** A neve em cima de cada andar do pinheiro: um chapéu no topo e uma faixa em cada degrau (snow_bands do script). */
+export function snowBandsPath(x: number, y: number, h: number, w: number): string {
+  const bands = [
+    polygonPath([
+      [x, y - h],
+      [x + w * 0.13, y - h * 0.8],
+      [x - w * 0.13, y - h * 0.8],
+    ]),
+  ]
+  for (const [top, half] of [
+    [0.66, 0.12],
+    [0.33, 0.22],
+  ]) {
+    const ty = y - h * top
+    bands.push(
+      polygonPath([
+        [x - w * half, ty],
+        [x + w * half, ty],
+        [x + w * (half + 0.07), ty + h * 0.08],
+        [x - w * (half + 0.07), ty + h * 0.08],
+      ]),
+    )
+  }
+  return bands.join(' ')
 }

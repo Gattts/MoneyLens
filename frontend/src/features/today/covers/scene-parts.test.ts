@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { pineMirrorPath, pinePath, scatter, seeded } from './scene-parts'
+import { pineMirrorPath, pinePath, scatter, seeded, snowBandsPath } from './scene-parts'
 
 const take = (next: () => number, count = 6) => Array.from({ length: count }, () => next())
 
@@ -57,6 +57,17 @@ describe('pineMirrorPath', () => {
     )
     expect(pineMirrorPath(-6.5, 452, 26.4, 13.2, 452)).toBe(
       'M-6.5 478.4 L-3.6 469.4 L-4.9 469.4 L-1.7 460.7 L-3.6 460.7 L0.1 452 L-13.1 452 L-9.4 460.7 L-11.3 460.7 L-8.1 469.4 L-9.4 469.4 Z',
+    )
+  })
+})
+
+describe('snowBandsPath', () => {
+  it('a neve nos andares do pinheiro sai igual à do script das maquetes', () => {
+    expect(snowBandsPath(470, 448, 34, 15)).toBe(
+      'M470 414 L471.9 420.8 L468.1 420.8 Z M468.2 425.6 L471.8 425.6 L472.9 428.3 L467.1 428.3 Z M466.7 436.8 L473.3 436.8 L474.4 439.5 L465.6 439.5 Z',
+    )
+    expect(snowBandsPath(982, 606, 150, 60)).toBe(
+      'M982 456 L989.8 486 L974.2 486 Z M974.8 507 L989.2 507 L993.4 519 L970.6 519 Z M968.8 556.5 L995.2 556.5 L999.4 568.5 L964.6 568.5 Z',
     )
   })
 })

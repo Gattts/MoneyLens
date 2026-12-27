@@ -69,15 +69,50 @@
   --cv-detail-fox-tip: #cfe9e4;
   --cv-detail-firefly: #d8f0a0;
 }
+/*
+ * Preto e branco: as cores de pb() do script das maquetes. O halo do sol (o branco a 90%) e o da lua (o branco a 16%)
+ * já vêm misturados ao céu. O time do trenó de dia (#232326) já fica dentro dos limites: o land-dark é #1f1f22.
+ */
 [data-cover='pb-dia'] {
   --cv-sky-3: #f9f9fa;
   --cv-sky-4: #ffffff;
-  --cv-ground: #ebebee;
+  --cv-glow: #fbfbfc;
+  --cv-mountain-lit: #f5f5f7;
+  --cv-mountain-shade: #c6c6cc;
+  --cv-hill-far: #e0e0e4;
+  --cv-hill-mid: #ebebee;
+  --cv-hill-near: #f6f6f8;
+  --cv-hill-front: #ffffff;
+  --cv-edge: #d0d0d5;
+  --cv-trees: #3f3f46;
+  --cv-snow: #ffffff;
+  --cv-team: #232326;
+  --cv-track: #cdcdd2;
+  --cv-light-sun: #ffffff;
+  --cv-detail-face: #e8e8ea;
+  --cv-detail-flake: #ffffff;
 }
 [data-cover='pb-noite'] {
   --cv-sky-3: #1b1b1e;
   --cv-sky-4: #2b2b2f;
-  --cv-ground: #3d3d44;
+  --cv-glow: #303032;
+  --cv-mountain-lit: #4a4a51;
+  --cv-mountain-shade: #2b2b30;
+  --cv-hill-far: #2f2f35;
+  --cv-hill-mid: #3d3d44;
+  --cv-hill-near: #50505a;
+  --cv-hill-front: #62626b;
+  --cv-edge: #74747d;
+  --cv-trees: #141416;
+  --cv-snow: #70707a;
+  --cv-team: #0b0b0c;
+  --cv-track: #44444b;
+  --cv-light-moon: #ececef;
+  --cv-detail-face: #8d8d95;
+  --cv-detail-flake: #ffffff;
+  --cv-detail-star: #ffffff;
+  --cv-detail-lantern: #fff6dc;
+  --cv-detail-lantern-glow: #d8d1be;
 }
 
 /*
@@ -257,6 +292,53 @@
   50% {
     opacity: 1;
     translate: 0 -4px;
+  }
+}
+
+/*
+ * Preto e branco. Cada floco desce 660 em 8 a 14 s (o tempo e o atraso vão no style), aparecendo e sumindo nas pontas.
+ * Os pares de patas de cada lobo giram pelo quadril (o meio de cima do par) em 0,8 s. A lanterna tremeluz de noite.
+ */
+[data-cover] [data-anim='snow'] {
+  animation: cv-snow 11s linear infinite;
+}
+[data-cover] [data-anim='wolf-legs'] {
+  transform-origin: center top;
+  animation: cv-wolf-legs 0.8s ease-in-out infinite;
+}
+[data-cover] [data-anim='lantern'] {
+  animation: cv-lantern 2.5s ease-in-out infinite;
+}
+@keyframes cv-snow {
+  0% {
+    translate: -8px -330px;
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    translate: 8px 330px;
+    opacity: 0;
+  }
+}
+@keyframes cv-wolf-legs {
+  0%,
+  100% {
+    rotate: -14deg;
+  }
+  50% {
+    rotate: 14deg;
+  }
+}
+@keyframes cv-lantern {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.8;
   }
 }
 
