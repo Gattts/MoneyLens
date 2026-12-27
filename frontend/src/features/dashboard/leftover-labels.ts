@@ -175,3 +175,15 @@ export function leftoverStat(
         sentence: { before: 'Vai faltar ', after: ` até ${until}.`, saysDirection: true },
       }
 }
+
+/**
+ * A frase da Hoje: a mesma do título do Resumo (`leftoverStat`), com o valor entre `before` e `after`. `danger` é a
+ * falta, que sai como saída. Sem saldo informado, ou sem o fim calculado, não há frase.
+ */
+export function endSentence(
+  leftover: Leftover,
+): { before: string; after: string; cents: number; danger: boolean } | null {
+  if (!leftover.balance || leftover.end_cents == null) return null
+  const { sentence, cents, tone } = leftoverStat(leftover, 0, 0, currentMonth())
+  return { before: sentence.before, after: sentence.after, cents, danger: tone === 'danger' }
+}

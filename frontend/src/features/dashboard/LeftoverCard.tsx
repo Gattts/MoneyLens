@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { toast } from 'sonner'
 
 import { Amount, MaskedText } from '@/components/money-display'
 import { SectionCard } from '@/components/page'
@@ -7,11 +6,10 @@ import { LoadingBlock } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
 import { InvoiceDialog } from '@/features/cards/InvoiceDialog'
 import { ConfirmFixa } from '@/features/recurring/ConfirmFixa'
-import { useSingleFlight } from '@/hooks/useSingleFlight'
-import { api } from '@/lib/api'
-import { formatDayMonth, monthOf } from '@/lib/dates'
+import { useConfirmFixa } from '@/features/recurring/useConfirmFixa'
+import { formatDayMonth } from '@/lib/dates'
 import { directionOf } from '@/lib/money'
-import { useCards, useLeftover, useRefreshData } from '@/lib/queries'
+import { useCards, useLeftover } from '@/lib/queries'
 import type { Card, LeftoverItem } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -49,8 +47,7 @@ export function LeftoverCard() {
   const [editing, setEditing] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [paying, setPaying] = useState<{ card: Card; month: string } | null>(null)
-  const confirming = useSingleFlight()
-  const refresh = useRefreshData()
+  const confirming = useConfirmFixa()
 
   if (leftover.isError) {
     return (
@@ -86,18 +83,7 @@ export function LeftoverCard() {
           scheduled={scheduled}
           kind={item.amount_cents > 0 ? 'income' : 'expense'}
           disabled={confirming.pending}
-          onConfirm={(date) =>
-            void confirming.run(async () => {
-              try {
-                const month = monthOf(scheduled)
-                await api.recurring.confirm(ruleId, date ? { month, date } : { month })
-                toast.success(`“${item.name}” confirmada.`)
-                void refresh()
-              } catch (failure) {
-                toast.error(failure instanceof Error ? failure.message : 'Não foi possível confirmar.')
-              }
-            })
-          }
+          onConfirm={(date) => void confirming.confirm({ ruleId, name: item.name, scheduled }, date)}
         />
       </span>
     )

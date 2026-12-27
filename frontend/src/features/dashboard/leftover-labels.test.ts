@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   cycleTitle,
+  endSentence,
   fixasInside,
   footerText,
   itemDetail,
@@ -192,5 +193,37 @@ describe('o 4º número do Início', () => {
     },
   ])('a frase do título: $name', ({ stat, sentence }) => {
     expect(stat().sentence).toEqual(sentence)
+  })
+})
+
+describe('a frase da Hoje', () => {
+  it.each([[leftover()], [leftover({ end_cents: 42_000 })]])('é a mesma do Resumo', (data) => {
+    const stat = leftoverStat(data, 0, 0, '2026-11', '2026-11')
+    expect(endSentence(data)).toEqual({
+      before: stat.sentence.before,
+      after: stat.sentence.after,
+      cents: stat.cents,
+      danger: stat.tone === 'danger',
+    })
+  })
+
+  it('diz quanto falta ou sobra até a véspera do salário', () => {
+    expect(endSentence(leftover())).toEqual({
+      before: 'Vai faltar ',
+      after: ' até 24/12.',
+      cents: 15_000,
+      danger: true,
+    })
+    expect(endSentence(leftover({ end_cents: 42_000 }))).toEqual({
+      before: 'Vai sobrar ',
+      after: ' até 24/12.',
+      cents: 42_000,
+      danger: false,
+    })
+  })
+
+  it('sem saldo, ou sem fim calculado, não há frase', () => {
+    expect(endSentence(withoutBalance())).toBeNull()
+    expect(endSentence(leftover({ end_cents: null }))).toBeNull()
   })
 })
