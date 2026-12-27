@@ -29,6 +29,7 @@ const InvoicesPage = lazy(() =>
 const RecurringPage = lazy(() =>
   import('@/features/recurring/RecurringPage').then((module) => ({ default: module.RecurringPage })),
 )
+const TodayPage = lazy(() => import('@/features/today/TodayPage').then((module) => ({ default: module.TodayPage })))
 const SettingsPage = lazy(() =>
   import('@/features/settings/SettingsPage').then((module) => ({ default: module.SettingsPage })),
 )
@@ -44,7 +45,8 @@ export function App() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route index element={<DashboardPage />} />
+        <Route index element={<TodayPage />} />
+        <Route path="financas" element={<DashboardPage />} />
         <Route path="lancamentos" element={<TransactionsPage />} />
         <Route path="fixas" element={<RecurringPage />} />
         <Route path="cartoes" element={<CardsPage />} />

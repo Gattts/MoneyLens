@@ -102,7 +102,7 @@ describe('textos do quanto vai sobrar', () => {
   })
 })
 
-describe('o 4º número do Início', () => {
+describe('o 4º número do Resumo', () => {
   it('com o fim negativo: Vai faltar, sem sinal e em vermelho, com o resultado do mês na dica', () => {
     const stat = leftoverStat(leftover(), 123_400, 50_000, '2026-12', '2026-12')
     expect(stat).toEqual({

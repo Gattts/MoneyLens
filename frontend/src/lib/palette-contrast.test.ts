@@ -192,7 +192,7 @@ describe.each(BLOCKS)('paleta $name', ({ selector, money }) => {
     }
     // O --primary também é texto: links, botões de texto e destaques.
     for (const surface of surfaces) check('--primary (texto)', read('--primary'), surface, 4.5)
-    // Os selos do termômetro no Início (THERMOMETER_STYLES em DashboardPage.tsx; mudar lá pede mudar aqui): no
+    // Os selos do termômetro no Resumo (THERMOMETER_STYLES em DashboardPage.tsx; mudar lá pede mudar aqui): no
     // claro, a cor a 10% por cima do card; no escuro, a cor a 15% misturada ao fundo da página, um selo opaco que
     // escurece o card em vez de clarear (a cor clara por cima do card escuro tira contraste do texto).
     const badges = [

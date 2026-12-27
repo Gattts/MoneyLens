@@ -103,7 +103,7 @@ export interface LeftoverStat {
   hintCents: number | null
   hintDanger: boolean
   /**
-   * A frase do título do Início: o valor entra entre `before` e `after`. `saysDirection`: a frase já diz se sobra
+   * A frase do título do Resumo: o valor entra entre `before` e `after`. `saysDirection`: a frase já diz se sobra
    * ou falta ("Sobraram", "Vai faltar"), e o leitor de tela não ouve "entrada" ou "saída" de novo.
    */
   sentence: { before: string; after: string; saysDirection: boolean }

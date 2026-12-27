@@ -117,7 +117,7 @@ describe('sino de avisos', () => {
     expect(vi.mocked(api.notices.read)).not.toHaveBeenCalled()
   })
 
-  it('o aviso do Início mostra até 3 não lidos e Ver todos abre o painel', async () => {
+  it('o aviso do Resumo mostra até 3 não lidos e Ver todos abre o painel', async () => {
     vi.mocked(api.alerts.list).mockResolvedValue(alerts(FOUR))
     const user = userEvent.setup()
     renderWith(<AlertBanner />)
@@ -129,7 +129,7 @@ describe('sino de avisos', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
-  it('com o olho fechado, o aviso do Início e o painel do sino não leem bolinhas', async () => {
+  it('com o olho fechado, o aviso do Resumo e o painel do sino não leem bolinhas', async () => {
     setValuesHidden(true)
     try {
       const user = userEvent.setup()
@@ -148,7 +148,7 @@ describe('sino de avisos', () => {
     }
   })
 
-  it('o aviso do Início some sem alertas não lidos', async () => {
+  it('o aviso do Resumo some sem alertas não lidos', async () => {
     vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert({ read_at: '2026-10-27T13:00:00Z' })]))
     const { container } = renderWith(<AlertBanner />)
     await vi.waitFor(() => expect(vi.mocked(api.alerts.list)).toHaveBeenCalled())
@@ -282,7 +282,7 @@ describe('alertas e avisos juntos', () => {
     expect(items[0]).not.toContain('Resolvido')
   })
 
-  it('o aviso do Início mostra lembrete de hoje e vencido, mas não o de 2 dias nem detecções', async () => {
+  it('o aviso do Resumo mostra lembrete de hoje e vencido, mas não o de 2 dias nem detecções', async () => {
     vi.mocked(api.notices.list).mockResolvedValue(
       notices([
         overdue,

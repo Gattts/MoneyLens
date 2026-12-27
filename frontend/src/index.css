@@ -523,6 +523,34 @@
 }
 
 /*
+ * As abas de Finanças rolam para o lado sem barra de rolagem à mostra. O esmaecido só aparece do lado em que ainda há
+ * abas (o FinanceTabs liga data-more-left e data-more-right); sem eles, as pontas do degradê ficam em 0 e nada some.
+ */
+@layer components {
+  .finance-tabs {
+    --tabs-fade-left: 0px;
+    --tabs-fade-right: 0px;
+    scrollbar-width: none;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black var(--tabs-fade-left),
+      black calc(100% - var(--tabs-fade-right)),
+      transparent
+    );
+  }
+  .finance-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .finance-tabs[data-more-left] {
+    --tabs-fade-left: 2rem;
+  }
+  .finance-tabs[data-more-right] {
+    --tabs-fade-right: 2rem;
+  }
+}
+
+/*
  * Menos movimento pedido no aparelho: tudo vai direto ao estado final, sem atraso (vale também para as janelas do
  * shadcn e para o leque). 1ms, e não "none", para os eventos de fim de animação ainda chegarem (o Radix espera por
  * eles para tirar uma janela que fecha).
