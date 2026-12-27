@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { PASSWORD, USERNAME, createTransaction, login, logout, monthParam, navigate, unique } from './helpers'
 
-test('login: senha errada mostra o motivo e a certa abre o painel', async ({ page }) => {
+test('login: senha errada mostra o motivo e a certa abre a Hoje', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Usuário').fill(USERNAME)
   await page.getByLabel('Senha', { exact: true }).fill('senha-errada')
@@ -10,7 +10,7 @@ test('login: senha errada mostra o motivo e a certa abre o painel', async ({ pag
   await expect(page.getByRole('alert')).toHaveText('Usuário ou senha incorretos.')
   await page.getByLabel('Senha', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Entrar' }).click()
-  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite), Teste$/ })).toBeVisible()
 })
 
 test('compra parcelada no cartão aparece na lista, na fatura e no limite', async ({ page }) => {
@@ -52,6 +52,7 @@ test('compra parcelada no cartão aparece na lista, na fatura e no limite', asyn
 
 test('formulário vazio e valor inválido mostram mensagens claras', async ({ page }) => {
   await login(page)
+  await navigate(page, 'Resumo')
   await page.getByRole('button', { name: 'Novo lançamento' }).click()
   const form = page.getByRole('dialog')
   await form.getByRole('button', { name: 'Salvar' }).click()
@@ -91,7 +92,7 @@ test('fixa aparece prevista no painel e é confirmada uma única vez', async ({ 
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByText('Fixa criada.')).toBeVisible()
 
-  await navigate(page, 'Início')
+  await navigate(page, 'Resumo')
   const confirmRequests: string[] = []
   page.on('request', (request) => request.url().includes('/confirm') && confirmRequests.push(request.url()))
   const confirm = page.getByRole('button', { name: `Confirmar ${description}` })
@@ -106,19 +107,21 @@ test('fixa aparece prevista no painel e é confirmada uma única vez', async ({ 
 
 test('voltar no navegador mantém o mês escolhido', async ({ page }) => {
   await login(page)
+  await navigate(page, 'Resumo')
   const previous = monthParam(-1)
   await page.getByRole('button', { name: 'Mês anterior' }).click()
   await expect(page).toHaveURL(new RegExp(`\\?mes=${previous}`))
   await navigate(page, 'Lançamentos')
   await expect(page).toHaveURL(new RegExp(`/lancamentos\\?mes=${previous}`))
   await page.goBack()
-  await expect(page).toHaveURL(new RegExp(`/\\?mes=${previous}`))
-  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/financas\\?mes=${previous}`))
+  await expect(page.getByRole('heading', { name: 'Resumo' })).toBeVisible()
 })
 
 test('sessão expirada leva ao login com aviso', async ({ page, context }) => {
   await login(page)
-  // O Início ainda busca alertas, tetos e previsão depois do título aparecer; sem esperar, uma dessas respostas
+  await navigate(page, 'Resumo')
+  // O Resumo ainda busca alertas, tetos e previsão depois do título aparecer; sem esperar, uma dessas respostas
   // pode chegar já sem sessão e levar ao login antes do clique abaixo.
   await page.waitForLoadState('networkidle')
   await context.clearCookies()
@@ -130,6 +133,7 @@ test('sessão expirada leva ao login com aviso', async ({ page, context }) => {
 
 test('categoria em uso não é excluída e o motivo aparece', async ({ page }) => {
   await login(page)
+  await navigate(page, 'Lançamentos')
   await createTransaction(page, unique('Feira'), '30,00', '🛒 Mercado')
   await navigate(page, 'Categorias')
   await page.getByRole('button', { name: 'Excluir Mercado' }).click()

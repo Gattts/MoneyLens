@@ -1,10 +1,13 @@
 import os from 'node:os'
 import path from 'node:path'
 
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 export const USERNAME = 'teste'
 export const PASSWORD = 'senha-de-teste-123'
+
+/** A saudação da Hoje, que abre depois de entrar: "Boa tarde, Teste". */
+const GREETING = /^(Bom dia|Boa tarde|Boa noite), /
 
 export async function login(page: Page) {
   await page.goto('/')
@@ -12,27 +15,36 @@ export async function login(page: Page) {
   // exact: o botão do olho, "Mostrar senha", também tem "senha" no nome.
   await page.getByLabel('Senha', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Entrar' }).click()
-  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite), Teste$/ })).toBeVisible()
 }
 
+const DOCK_ITEMS = new Set(['Hoje', 'Finanças', 'Metas'])
+const ACCOUNT_MENU_ITEMS = new Set(['Configurações', 'Usuários'])
+
 /**
- * Clica num item da barra flutuante (outros links da página podem ter nomes parecidos). O que não está à vista na
- * barra (no celular, Metas também) fica no Mais.
+ * Vai a uma página como a pessoa iria: Hoje, Finanças e Metas pela barra de baixo; Configurações e Usuários pelo menu
+ * da conta; o resto pela barra de abas de Finanças (passando antes por Finanças quando as abas não estão na tela).
+ * Procurar o link dentro de cada barra evita outros links da página com nomes parecidos.
  */
 export async function navigate(page: Page, label: string) {
   const dock = page.getByRole('navigation', { name: 'Principal' })
   // Um diálogo ou menu ainda fechando deixa o resto da tela escondido do leitor de tela (e dos getByRole): espera a
-  // barra voltar antes de decidir se o link está nela ou no Mais.
+  // barra voltar antes de procurar o link.
   await expect(dock).toBeVisible()
-  let link = dock.getByRole('link', { name: label, exact: true })
-  if (!(await link.isVisible())) {
-    await dock.getByRole('button', { name: 'Mais' }).click()
-    link = page.getByRole('dialog', { name: 'Tudo no MoneyLens' }).getByRole('link', { name: label, exact: true })
+  let link: Locator
+  if (DOCK_ITEMS.has(label)) link = dock.getByRole('link', { name: label, exact: true })
+  else if (ACCOUNT_MENU_ITEMS.has(label)) {
+    await page.getByRole('button', { name: 'Menu da conta' }).click()
+    link = page.getByRole('menuitem', { name: label, exact: true })
+  } else {
+    const tabs = page.getByRole('navigation', { name: 'Finanças' })
+    if (!(await tabs.isVisible())) await navigate(page, 'Finanças')
+    link = tabs.getByRole('link', { name: label, exact: true })
   }
   const target = new URL((await link.getAttribute('href')) ?? '/', 'http://app').pathname
   await link.click()
   // Espera a troca de rota terminar: sem isso, um botão de mesmo nome na página anterior (ex.: "Novo lançamento"
-  // no Início) ainda pode receber o próximo clique. A URL muda na hora, mas a página antiga fica na tela até o
+  // na Hoje) ainda pode receber o próximo clique. A URL muda na hora, mas a página antiga fica na tela até o
   // código da nova chegar (as páginas carregam sob demanda); o <main> diz qual rota está de fato aparecendo.
   await expect.poll(() => new URL(page.url()).pathname).toBe(target)
   await expect(page.locator('main')).toHaveAttribute('data-route', target)
@@ -103,10 +115,15 @@ export async function logout(page: Page) {
   await page.getByRole('menuitem', { name: 'Sair' }).click()
 }
 
-/** Entra como uma pessoa nova, convidada agora pelo admin: o saldo e os avisos dela não mexem nos dos outros testes. */
-export async function loginAsNewUser(page: Page): Promise<string> {
+/**
+ * Entra como uma pessoa nova, convidada agora pelo admin: o saldo e os avisos dela não mexem nos dos outros testes.
+ * Sem nome, ganha um sorteado.
+ */
+export async function loginAsNewUser(
+  page: Page,
+  username = `pessoa${Math.random().toString(36).slice(2, 7)}`,
+): Promise<string> {
   await login(page)
-  const username = `pessoa${Math.random().toString(36).slice(2, 7)}`
   const invite = await page.request.post('/api/admin/users', { data: { username } })
   expect(invite.ok()).toBe(true)
   const { code } = (await invite.json()) as { code: string }
@@ -116,7 +133,7 @@ export async function loginAsNewUser(page: Page): Promise<string> {
   })
   expect(activated.ok()).toBe(true)
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: GREETING })).toBeVisible()
   return username
 }
 
@@ -125,7 +142,7 @@ export async function loginAsNewUser(page: Page): Promise<string> {
  * da barra do topo (presa) ou da barra flutuante: a pessoa que navega pelo teclado não veria onde está.
  */
 export async function focusCoveredByBars(page: Page, presses = 40): Promise<string[]> {
-  // O Mais ainda fechando teria os atalhos dele na frente do Tab: começa com a folha fora da tela.
+  // Uma janela ainda fechando teria os botões dela na frente do Tab: começa sem janela na tela.
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const covered: string[] = []
   for (const key of ['Tab', 'Shift+Tab']) {

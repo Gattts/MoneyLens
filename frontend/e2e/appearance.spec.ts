@@ -62,7 +62,7 @@ test('com duas abas, a escolha feita numa vale na outra sem recarregar, e o olho
   await login(page)
   const other = await context.newPage()
   await other.goto('/')
-  await expect(other.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await expect(other.getByRole('heading', { level: 1 })).toBeVisible()
 
   await navigate(page, 'Configurações')
   const saved = page.waitForResponse(isSave)

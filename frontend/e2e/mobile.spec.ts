@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { createTransaction, focusCoveredByBars, login, navigate, unique } from './helpers'
+import { createTransaction, focusCoveredByBars, login, loginAsNewUser, navigate, unique } from './helpers'
 
 test('no celular, a barra flutuante navega e dá para lançar um gasto', async ({ page }) => {
   await login(page)
@@ -21,11 +21,11 @@ test('no celular, o aviso rápido não cobre a pílula do mês: logo depois de s
   await expect.poll(() => new URL(page.url()).searchParams.get('mes')).not.toBe(before)
 })
 
-test('no celular, Metas fica no Mais', async ({ page }) => {
+test('no celular, a barra mostra Hoje, Finanças e Metas', async ({ page }) => {
   await login(page)
-  await expect(
-    page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Metas', exact: true }),
-  ).toBeHidden()
+  const dock = page.getByRole('navigation', { name: 'Principal' })
+  for (const name of ['Hoje', 'Finanças', 'Metas'])
+    await expect(dock.getByRole('link', { name, exact: true })).toBeVisible()
   await navigate(page, 'Metas')
   await expect(page.getByRole('heading', { name: 'Metas' })).toBeVisible()
 })
@@ -33,8 +33,8 @@ test('no celular, Metas fica no Mais', async ({ page }) => {
 test('no celular, cada item da barra tem pelo menos 44 × 44', async ({ page }) => {
   await login(page)
   const dock = page.getByRole('navigation', { name: 'Principal' })
-  const targets = [...(await dock.getByRole('link').all()), dock.getByRole('button', { name: 'Mais' })]
-  expect(targets.length).toBe(4) // Início, Lançamentos, Cartões e Mais
+  const targets = await dock.getByRole('link').all()
+  expect(targets.length).toBe(3) // Hoje, Finanças e Metas
   for (const target of targets) {
     const box = await target.boundingBox()
     expect(box!.width).toBeGreaterThanOrEqual(44)
@@ -42,9 +42,44 @@ test('no celular, cada item da barra tem pelo menos 44 × 44', async ({ page }) 
   }
 })
 
+test('no celular, o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Tetos responde', async ({
+  page,
+}) => {
+  await login(page)
+  await navigate(page, 'Lançamentos')
+  await createTransaction(page, unique('Aviso'), '12,34', '🍽️ Comida fora') // espera o "Lançamento salvo."
+  // Com o aviso por cima, o toque não chega na aba (e o aviso não some com o dedo em cima dele).
+  const tabs = page.getByRole('navigation', { name: 'Finanças' })
+  const bar = (await tabs.boundingBox())!
+  // O aviso entra descendo do alto: a conta vale para onde ele para.
+  const toast = page.locator('[data-sonner-toast]').first()
+  await expect.poll(async () => (await toast.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(bar.y + bar.height)
+  await tabs.getByRole('link', { name: 'Tetos', exact: true }).click({ timeout: 3000 })
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/tetos')
+})
+
+test('no celular, a barra de abas rola e a aba aberta fica à vista', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await login(page)
+  await page.goto('/categorias')
+  const tabs = page.getByRole('navigation', { name: 'Finanças' })
+  // As nove abas não cabem em 390px: a barra rola dentro dela mesma, e a aberta (a última) já chega à vista.
+  expect(await tabs.evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeGreaterThan(0)
+  await expect(tabs.getByRole('link', { name: 'Categorias', exact: true })).toBeInViewport({ ratio: 1 })
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+})
+
+test('no celular, o foco do teclado nunca fica atrás da barra na Hoje', async ({ page }) => {
+  await loginAsNewUser(page)
+  expect(await focusCoveredByBars(page)).toEqual([])
+})
+
 test('no celular, o fim de uma página longa fica acima da barra', async ({ page }) => {
   await login(page)
   await navigate(page, 'Categorias')
+  // A lista chega depois da troca de rota: rolar antes dela deixaria o fim da página mais para baixo.
+  await page.waitForLoadState('networkidle')
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   const last = await page.locator('main').getByRole('button').last().boundingBox()
   const dock = await page.getByRole('navigation', { name: 'Principal' }).boundingBox()
@@ -63,8 +98,17 @@ test('no celular, a lente abre os atalhos dentro da tela', async ({ page }) => {
   const lens = page.getByRole('button', { name: 'Criar' })
   await lens.click()
   await expect(page.getByRole('menuitem')).toHaveCount(4)
-  // Espera os atalhos chegarem ao lugar (a transição de cada um termina em uns 320 ms).
-  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'))
+  // Espera os atalhos chegarem ao lugar (a transição de cada um termina em uns 320 ms). As animações da capa da Hoje
+  // não acabam nunca: ficam de fora da espera.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          animation.playState !== 'running' ||
+          (animation.effect as KeyframeEffect | null)?.target?.closest('[data-cover]'),
+      ),
+  )
   for (const target of [lens, ...(await page.getByRole('menuitem').all())]) {
     const box = (await target.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
@@ -77,6 +121,7 @@ test('no celular, a lente abre os atalhos dentro da tela', async ({ page }) => {
 
 for (const path of [
   '/',
+  '/financas',
   '/lancamentos',
   // Fora do mês atual, a pílula ganha o "Mês atual": é a barra do topo mais larga.
   '/lancamentos?mes=2020-09',

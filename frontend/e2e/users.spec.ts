@@ -27,15 +27,9 @@ test('admin convida, a pessoa ativa a conta e vê só os próprios dados', async
   await page.getByLabel('Nova senha').fill('senha-da-maria-123')
   await page.getByLabel('Repita a senha').fill('senha-da-maria-123')
   await page.getByRole('button', { name: 'Ativar conta' }).click()
-  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite), / })).toBeVisible()
 
-  // Usuários não aparece para quem não é administrador: nem no Mais, nem no menu da conta.
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('button', { name: 'Mais' }).click()
-  const more = page.getByRole('dialog', { name: 'Tudo no MoneyLens' })
-  await expect(more.getByRole('link', { name: 'Configurações' })).toBeVisible()
-  await expect(more.getByRole('link', { name: 'Usuários' })).toHaveCount(0)
-  await page.keyboard.press('Escape')
-  await expect(more).toBeHidden()
+  // Usuários não aparece no menu da conta para quem não é administrador.
   await page.getByRole('button', { name: 'Menu da conta' }).click()
   await expect(page.getByRole('menuitem', { name: 'Configurações' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Usuários' })).toHaveCount(0)
