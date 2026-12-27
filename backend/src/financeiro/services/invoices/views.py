@@ -1,5 +1,6 @@
 """Respostas da API sobre importações: contagens, linhas e o total em standby."""
 
+from collections.abc import Sequence
 from datetime import timedelta
 
 from sqlalchemy import case, func, select
@@ -15,6 +16,7 @@ from financeiro.schemas.invoices import (
     PaymentSuggestionOut,
 )
 from financeiro.services.card_payments import invoice_credit_near, invoice_total, payable_invoices
+from financeiro.services.invoices import inter
 from financeiro.services.invoices.installments import DATE_TOLERANCE
 from financeiro.services.invoices.statement_importer import investment_totals, matching_recurring
 from financeiro.services.summary import pending_occurrences
@@ -71,11 +73,13 @@ def import_detail(session: Session, invoice: InvoiceImport) -> InvoiceImportDeta
         _suggest_card_payments(session, invoice, out)
         applied, redeemed = investment_totals(session, invoice)
         investment = InvestmentOut(applied_cents=applied, redeemed_cents=redeemed)
+    app_total = _app_total(session, invoice)
     return InvoiceImportDetailOut(
         **import_out(session, invoice).model_dump(),
         lines=out,
         investment=investment,
-        app_total_cents=_app_total(session, invoice),
+        app_total_cents=app_total,
+        expected_cents=_expected_total(invoice, lines, app_total),
     )
 
 
@@ -88,6 +92,25 @@ def _app_total(session: Session, invoice: InvoiceImport) -> int | None:
         return None
     cal = card.calendar
     return invoice_total(session, card.id, cal, cal.printed_invoice_month(invoice.due_date))
+
+
+# Os bancos cujo impresso soma só os débitos (no Inter, o estorno vai para o "valor antecipado"): a compra
+# que um estorno da mesma fatura anulou continua no impresso, e não no app.
+PRINTED_TOTAL_WITHOUT_CREDITS = frozenset({inter.BANK})
+
+
+def _expected_total(
+    invoice: InvoiceImport, lines: Sequence[InvoiceLine], app_total: int | None
+) -> int | None:
+    """O total que o app deve ter da fatura confirmada, para a conferência com o que está lá de fato."""
+    if app_total is None:
+        return None
+    if invoice.bank not in PRINTED_TOTAL_WITHOUT_CREDITS:
+        return invoice.total_cents
+    annulled = sum(
+        line.amount_cents for line in lines if line.skip_reason is SkipReason.REFUND and not line.is_credit
+    )
+    return invoice.total_cents - annulled
 
 
 def _flag_invoice_payments(session: Session, invoice: InvoiceImport, lines: list[InvoiceLineOut]) -> None:

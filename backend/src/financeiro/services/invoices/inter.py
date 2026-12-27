@@ -8,6 +8,7 @@ from financeiro.domain.merchants import merchant_key
 from financeiro.errors import invalid
 from financeiro.services.invoices.text import brl
 
+BANK = "inter"
 MONTHS = {
     "jan": 1, "fev": 2, "mar": 3, "abr": 4, "mai": 5, "jun": 6,
     "jul": 7, "ago": 8, "set": 9, "out": 10, "nov": 11, "dez": 12,
@@ -44,7 +45,7 @@ def parse_inter(text: str) -> ParsedInvoice:
         if line.strip().startswith(STOP_MARK):
             break
         sections.feed(number, line)
-    return ParsedInvoice(bank="inter", due_date=due_date, cards=sections.finish())
+    return ParsedInvoice(bank=BANK, due_date=due_date, cards=sections.finish())
 
 
 def _due_date(text: str) -> dt.date:
@@ -121,6 +122,8 @@ class _Sections:
         if total is None:
             raise invalid("file", f"Não encontrei o total do cartão final {final}.")
         # O total impresso pelo Inter soma só os débitos; pagamentos e estornos entram no "valor antecipado".
+        # Por isso a conferência da importação desconta do impresso as compras que um estorno anulou
+        # (`views.PRINTED_TOTAL_WITHOUT_CREDITS`).
         read = sum(line.amount_cents for line in lines if not line.is_credit)
         if read != total:
             raise invalid(

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api'
 import { setValuesHidden } from '@/lib/hidden-values'
 import type { MonthSummary, Transaction } from '@/lib/types'
-import { expectNoMaskSpoken } from '@/test/spoken-text'
+import { expectNoMaskSpoken, spokenText } from '@/test/spoken-text'
 
 import { TransactionsPage } from './TransactionsPage'
 
@@ -151,7 +151,7 @@ describe('TransactionsPage, título em frase', () => {
     )
     expect(await screen.findByText(/^Fixas a confirmar/)).toHaveTextContent('Fixas a confirmar 3')
     await userEvent.click(screen.getByRole('button', { name: 'Ir para janeiro' }))
-    expect(await screen.findByText('Nenhuma saída em janeiro de 2027.')).toBeInTheDocument()
+    expect(await screen.findByText('Nenhuma saída lançada para janeiro de 2027.')).toBeInTheDocument()
     expect(screen.queryByText(/^Fixas a confirmar/)).not.toBeInTheDocument()
   })
 
@@ -176,12 +176,16 @@ describe('TransactionsPage, título em frase', () => {
     expect(invested.textContent).not.toMatch(/[↑↓]/)
   })
 
-  it('num mês futuro, a frase diz "Devem sair" e os chips usam substantivos', async () => {
+  it('num mês futuro, a frase diz as saídas lançadas para ele, e os chips usam substantivos', async () => {
     const parcel = { ...row(5, 'expense', 30000, 'Parcela da TV'), date: '2027-03-10', payment_month: '2027-03' }
     const reserve = { ...row(6, 'expense', 20000, 'Reserva'), date: '2027-03-05', payment_month: '2027-03' }
     vi.mocked(api.transactions.list).mockResolvedValue([parcel, { ...reserve, bucket: 'savings' as const }])
     renderPage('/lancamentos?mes=2027-03')
-    expect(await screen.findByText(/^Devem sair/)).toHaveTextContent('Devem sair ↓ R$ 300,00 em março de 2027.')
+    const sentence = await screen.findByText(/^Saídas lançadas para/)
+    expect(sentence).toHaveTextContent('Saídas lançadas para março de 2027: ↓ R$ 300,00.')
+    // O leitor de tela não ouve a seta: é a frase que diz que são saídas.
+    expect(spokenText(sentence)).toBe('Saídas lançadas para março de 2027: R$ 300,00.')
+    expect(screen.queryByText(/Devem sair/)).not.toBeInTheDocument()
     expect(screen.getByText('Entradas').closest('[data-slot="chip"]')).toHaveTextContent('Entradas R$ 0,00')
     expect(screen.getByText('Saídas').closest('[data-slot="chip"]')).toHaveTextContent('Saídas ↓ R$ 300,00')
     expect(screen.getByText('Investimentos').closest('[data-slot="chip"]')).toHaveTextContent('Investimentos R$ 200,00')

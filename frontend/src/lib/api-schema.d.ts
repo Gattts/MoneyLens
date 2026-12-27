@@ -1529,6 +1529,8 @@ export interface components {
       already_imported?: boolean
       /** App Total Cents */
       app_total_cents?: number | null
+      /** Expected Cents */
+      expected_cents?: number | null
     }
     /** InvoiceImportListOut */
     InvoiceImportListOut: {
