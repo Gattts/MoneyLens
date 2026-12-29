@@ -147,4 +147,14 @@ describe('TodayNotice', () => {
     )
     expect(container).toBeEmptyDOMElement()
   })
+
+  it('um clique duplo no X esconde um aviso só', async () => {
+    show([STALE, SALARY])
+    // O user-event manda detail 2 no 2º clique, e o X é o mesmo nó nos dois avisos, como no navegador.
+    await userEvent.dblClick(screen.getByRole('button', { name: HIDE }))
+    expect(notice()).toHaveTextContent('Cadastre seu salário como fixa')
+    expect(JSON.parse(localStorage.getItem(NOTICES_KEY)!)).toEqual({
+      ana: { day: '2026-11-30', keys: ['saldo:2026-11-20'] },
+    })
+  })
 })

@@ -98,7 +98,12 @@ export function TodayNotice({
         size="icon"
         className="size-11 shrink-0 rounded-full text-muted-foreground"
         aria-label="Esconder aviso até amanhã"
-        onClick={hide}
+        onClick={(event) => {
+          // O próximo aviso troca na hora, com o X no mesmo lugar. O 2º clique de um clique (ou toque) duplo chega com
+          // detail 2 e esconderia um aviso que a pessoa nem viu. O teclado manda 0.
+          if (event.detail > 1) return
+          hide()
+        }}
       >
         <XIcon aria-hidden />
       </Button>
