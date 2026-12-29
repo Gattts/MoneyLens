@@ -118,12 +118,29 @@ describe('os avisos escondidos no navegador', () => {
     expect(dismissedKeys('bia', '2026-11-30')).toEqual(new Set())
   })
 
-  it('esconder num dia novo começa a lista de novo e não apaga a de outra conta', () => {
+  it('esconder num dia novo começa a lista de novo e não apaga a de outra conta do mesmo dia', () => {
     dismissNotice('ana', 'salario', '2026-11-30')
-    dismissNotice('bia', 'standby:2', '2026-11-30')
+    dismissNotice('bia', 'standby:2', '2026-12-01')
     dismissNotice('ana', 'saldo:2026-11-20', '2026-12-01')
     expect(dismissedKeys('ana', '2026-12-01')).toEqual(new Set(['saldo:2026-11-20']))
-    expect(dismissedKeys('bia', '2026-11-30')).toEqual(new Set(['standby:2']))
+    expect(dismissedKeys('bia', '2026-12-01')).toEqual(new Set(['standby:2']))
+  })
+
+  it('esconder hoje apaga as entradas de outros dias, de qualquer conta, e mantém as de hoje', () => {
+    localStorage.setItem(
+      NOTICES_KEY,
+      JSON.stringify({
+        ana: { day: '2026-11-29', keys: ['salario'] },
+        bia: { day: '2026-11-28', keys: ['standby:2'] },
+        caio: { day: '2026-11-30', keys: ['saldo:2026-11-20'] },
+        lixo: 'nada',
+      }),
+    )
+    dismissNotice('ana', 'standby:3', '2026-11-30')
+    expect(JSON.parse(localStorage.getItem(NOTICES_KEY)!)).toEqual({
+      ana: { day: '2026-11-30', keys: ['standby:3'] },
+      caio: { day: '2026-11-30', keys: ['saldo:2026-11-20'] },
+    })
   })
 
   it('dois X no mesmo dia guardam os dois avisos', () => {

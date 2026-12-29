@@ -104,11 +104,17 @@ export function dismissedKeys(username: string, today: string): Set<string> {
 
 /** Esconde o aviso até o dia seguinte. A escrita que falha (modo privado, cota cheia) é ignorada. */
 export function dismissNotice(username: string, key: string, today: string): void {
-  const stored = readStored()
+  // Guarda só o que ainda vale: as entradas de hoje, de qualquer conta. As de outros dias não escondem mais nada, e
+  // sem esse filtro a chave cresceria a cada dia e a cada conta que já entrou neste navegador.
+  const current = Object.fromEntries(
+    Object.entries(readStored()).filter(
+      ([, entry]) => entry !== null && typeof entry === 'object' && entry.day === today,
+    ),
+  )
   const keys = dismissedKeys(username, today)
   keys.add(key)
   try {
-    localStorage.setItem(NOTICES_KEY, JSON.stringify({ ...stored, [username]: { day: today, keys: [...keys] } }))
+    localStorage.setItem(NOTICES_KEY, JSON.stringify({ ...current, [username]: { day: today, keys: [...keys] } }))
   } catch {
     // Sem onde guardar: o aviso fica escondido só na tela aberta.
   }
