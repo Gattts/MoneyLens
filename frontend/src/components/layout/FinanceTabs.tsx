@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils'
 import { FINANCE_TABS, financeTabFor, navLinkTarget } from './nav-items'
 import { centeredScrollLeft, edgeFades } from './tabs-scroll'
 
-// No celular, cada aba tem pelo menos 44px de altura, o alvo de toque da spec (8.11).
+// No celular, cada aba tem pelo menos 44px de altura, o alvo de toque da spec (8.11). A altura da barra (2,625rem;
+// 3,25rem no celular) está copiada no AppToaster: mudou aqui, muda lá.
 const TAB =
   'shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-semibold motion-press outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center'
 

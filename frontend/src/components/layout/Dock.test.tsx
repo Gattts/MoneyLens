@@ -66,7 +66,7 @@ describe('Dock', () => {
     expect(within(dock).getByRole('link', { name: 'Hoje' })).not.toHaveClass('text-dock-pill-foreground')
   })
 
-  it('a pílula fica atrás dos itens, fora do leitor de tela', () => {
+  it('a pílula fica fora do leitor de tela e aparece quando um item acende', () => {
     const { dock } = showAt('/')
     const pill = dock.querySelector('[data-pill]')
     expect(pill).toHaveAttribute('aria-hidden', 'true')

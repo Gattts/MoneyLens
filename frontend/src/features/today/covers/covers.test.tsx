@@ -140,7 +140,7 @@ describe('capas', () => {
     }
   })
 
-  it('as capas pesam no máximo 30 KB comprimidas', () => {
+  it('as fontes das capas (cenas, céu, partes e CSS) pesam no máximo 30 KB em gzip', () => {
     const files = [
       './CobreScene.tsx',
       './LenteScene.tsx',

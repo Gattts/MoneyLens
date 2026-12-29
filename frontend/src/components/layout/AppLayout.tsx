@@ -37,7 +37,8 @@ function Shell() {
   return (
     <div className="flex min-h-svh flex-col">
       <TopBar />
-      {/* A folga embaixo deixa o fim de cada página acima da barra flutuante. */}
+      {/* A folga embaixo deixa o fim de cada página acima da barra flutuante. O respiro de cima (pt-4, md:pt-8) está
+          copiado no AppToaster: mudou aqui, muda lá. */}
       <main
         data-route={pathname}
         className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-4 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8"

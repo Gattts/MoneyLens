@@ -27,6 +27,7 @@ export function TopBar() {
         today ? 'today-topbar relative' : 'sticky top-0 border-b border-border/60 bg-background/75 backdrop-blur-md',
       )}
     >
+      {/* A altura (h-14, 3,5rem) e a borda de 1px estão copiadas no AppToaster: mudou aqui, muda lá. */}
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-3 md:grid md:grid-cols-[1fr_auto_1fr] md:px-8">
         <div className="flex min-w-0 items-center">
           <Brand hideWordOnMobile={withMonth} />
