@@ -27,6 +27,15 @@ describe('Dock', () => {
     ])
   })
 
+  it('cada item mostra o nome numa dica ao passar o mouse, mesmo com o nome fechado', () => {
+    const { dock } = showAt('/')
+    expect(
+      within(dock)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('title')),
+    ).toEqual(['Hoje', 'Finanças', 'Metas'])
+  })
+
   it('só o nome do item aceso fica aberto', () => {
     const { dock } = showAt('/financas')
     const open = dock.querySelectorAll('[data-open]')

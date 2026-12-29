@@ -122,6 +122,8 @@ export function Dock({ children }: { children?: ReactNode }) {
                   }}
                   to={navLinkTarget(to, pathname, search)}
                   aria-current={open ? 'page' : undefined}
+                  // Com o nome fechado, só o ícone aparece: no computador, a dica ao passar o mouse diz o nome.
+                  title={label}
                   className={cn(
                     ITEM,
                     open ? 'text-dock-pill-foreground' : 'text-dock-foreground hover:text-dock-active',
