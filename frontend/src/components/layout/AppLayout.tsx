@@ -30,7 +30,8 @@ function Shell() {
   // O lançamento da lente usa o mês da página, quando ela tem mês (como o "Novo lançamento" de Lançamentos).
   const [pageMonth] = useMonthParam()
   const month = PAGES_WITH_MONTH.has(pathname) ? pageMonth : currentMonth()
-  useAlertToast()
+  // Na Hoje, a contagem do sino de quando a sessão começa espera a primeira página fora dela (useAlertToast).
+  useAlertToast(canonicalPath(pathname) === '/')
   // /Lancamentos/ ou //financas abrem a página certa, mas sem abas nem item aceso: troca pelo endereço certo.
   const canonical = canonicalPath(pathname)
   if (canonical !== pathname) return <Navigate replace to={{ pathname: canonical, search, hash }} />

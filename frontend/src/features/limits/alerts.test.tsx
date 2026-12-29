@@ -53,8 +53,8 @@ function renderWith(children: ReactNode) {
   )
 }
 
-function ToastProbe() {
-  useAlertToast()
+function ToastProbe({ onToday = false }: { onToday?: boolean }) {
+  useAlertToast(onToday)
   return null
 }
 
@@ -217,6 +217,29 @@ describe('sino de avisos', () => {
     } finally {
       setValuesHidden(false)
     }
+  })
+
+  it('na Hoje, o aviso ao entrar espera a primeira página fora dela, e aparece uma vez só', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = (onToday: boolean) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <AlertsProvider>
+            <ToastProbe onToday={onToday} />
+          </AlertsProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view(true))
+    await vi.waitFor(() => expect(vi.mocked(api.alerts.list)).toHaveBeenCalled())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(vi.mocked(toast)).not.toHaveBeenCalled()
+    rerender(view(false))
+    await vi.waitFor(() => expect(vi.mocked(toast)).toHaveBeenCalledWith('Você tem 2 avisos'))
+    rerender(view(true))
+    rerender(view(false))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(vi.mocked(toast)).toHaveBeenCalledOnce()
   })
 
   it('o aviso ao entrar fala no singular com um alerta', async () => {

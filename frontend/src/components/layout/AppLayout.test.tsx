@@ -1,15 +1,21 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
+import { toast } from 'sonner'
 import { describe, expect, it, vi } from 'vitest'
 
 import { AuthContext } from '@/features/auth/auth-context'
+import { alert, alerts } from '@/features/limits/test-data'
 import { api } from '@/lib/api'
 import { todayIso } from '@/lib/dates'
 
 import { AppLayout } from './AppLayout'
 
+vi.mock('sonner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('sonner')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+}))
 vi.mock('@/lib/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/api')>()
   return {
@@ -197,6 +203,24 @@ describe('AppLayout', () => {
   it('o conteúdo informa a rota que está na tela (os testes de ponta a ponta esperam por ela)', () => {
     renderLayout(false, '/lancamentos?mes=2026-10')
     expect(screen.getByRole('main')).toHaveAttribute('data-route', '/lancamentos')
+  })
+
+  it('na Hoje, o aviso rápido do sino ao entrar espera; fora dela, ele aparece', async () => {
+    sessionStorage.clear()
+    vi.mocked(toast).mockClear()
+    vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert({ id: 1 })]))
+    try {
+      renderLayout(false, '/')
+      await vi.waitFor(() => expect(api.alerts.list).toHaveBeenCalled())
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(toast).not.toHaveBeenCalled()
+      cleanup()
+      renderLayout(false, '/financas')
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Você tem 1 aviso'))
+    } finally {
+      vi.mocked(api.alerts.list).mockResolvedValue({ unread: 0, items: [] })
+      sessionStorage.clear()
+    }
   })
 
   it('a marca do app é MoneyLens', () => {

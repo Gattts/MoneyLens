@@ -28,22 +28,31 @@ function markWarned(): void {
  * Aviso rápido do que pede atenção (alertas de teto e lembretes de hoje ou vencidos): ao entrar no app, uma vez por
  * sessão, com a contagem; e sempre que um item novo aparece durante a sessão (por exemplo, logo depois de um
  * lançamento), com o texto dele.
+ *
+ * Com `onToday`, a contagem de quando a sessão começa espera a primeira página fora da Hoje: lá ela falaria de outra
+ * coisa que o aviso da própria Hoje e, no celular, cobriria a data e a saudação. O sino continua com o número, e o
+ * aviso de um item novo aparece em qualquer página.
  */
-export function useAlertToast(): void {
+export function useAlertToast(onToday = false): void {
   const { highlighted, ready } = useBellItems()
   const seen = useRef<Set<string> | null>(null)
+  const countPending = useRef(false)
   useEffect(() => {
     if (!ready) return
     const before = seen.current
     seen.current = new Set(highlighted.map((item) => item.key))
     if (before === null) {
-      if (highlighted.length === 0 || alreadyWarned()) return
-      markWarned()
-      toast(highlighted.length === 1 ? 'Você tem 1 aviso' : `Você tem ${highlighted.length} avisos`)
-      return
+      countPending.current = highlighted.length > 0 && !alreadyWarned()
+    } else {
+      const newest = highlighted.find((item) => !before.has(item.key))
+      // o texto do aviso passa pelo MaskedText: com o olho fechado, o leitor de tela ouve "valor oculto"
+      if (newest) toast(createElement(MaskedText, { text: bellMessage(newest) }))
     }
-    const newest = highlighted.find((item) => !before.has(item.key))
-    // o texto do aviso passa pelo MaskedText: com o olho fechado, o leitor de tela ouve "valor oculto"
-    if (newest) toast(createElement(MaskedText, { text: bellMessage(newest) }))
-  }, [highlighted, ready])
+    // Sem nada destacado, a contagem guardada não vale mais: um item novo depois só mostra o texto dele.
+    if (highlighted.length === 0) countPending.current = false
+    if (!countPending.current || onToday) return
+    countPending.current = false
+    markWarned()
+    toast(highlighted.length === 1 ? 'Você tem 1 aviso' : `Você tem ${highlighted.length} avisos`)
+  }, [highlighted, ready, onToday])
 }
