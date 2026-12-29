@@ -17,8 +17,15 @@ import type { Card, LeftoverItem, PendingFixa } from '@/lib/types'
 
 import { RESOLVE_ROWS, entriesOn, fixaDetail, invoiceDetail, latestEntries, toResolve } from './money-card'
 
-const LINK =
-  'rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
+// No celular, alvo de toque de pelo menos 44px (spec 8.11). Os botões crescem até 44px de altura; os links ganham a
+// área por um ::after de 44px centrado neles, sem mudar o desenho. No computador, o card segue compacto.
+const TOUCH = 'max-md:min-h-11'
+const LINK_TOUCH =
+  'relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:top-1/2 max-md:after:h-11 max-md:after:-translate-y-1/2'
+// A última linha da lista fica 4px acima do Ver mais (o gap-1): a área dele começa nesse vão e cresce para baixo, para
+// não tomar o toque da linha.
+const MORE_TOUCH = 'relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-top-1 max-md:after:h-11'
+const LINK = `${LINK_TOUCH} rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50`
 
 /** Nome, detalhe e valor de uma linha de "Para resolver". */
 function RowText({ name, detail, cents }: { name: string; detail: string; cents: number }) {
@@ -53,6 +60,7 @@ function FixaRow({
           scheduled={fixa.date}
           kind={fixa.amount_cents > 0 ? 'income' : 'expense'}
           disabled={disabled}
+          controlClassName={TOUCH}
           onConfirm={onConfirm}
         />
       </span>
@@ -115,7 +123,7 @@ function InvoiceRow({
     <li className="flex flex-col gap-2 py-2.5">
       {text}
       {card && month && (
-        <Button size="sm" variant="outline" className="self-start" onClick={() => onPay(card, month)}>
+        <Button size="sm" variant="outline" className={`self-start ${TOUCH}`} onClick={() => onPay(card, month)}>
           Marcar como paga
         </Button>
       )}
@@ -156,7 +164,7 @@ export function MoneyCard({ today, onOpenBalance }: { today: string; onOpenBalan
           <Button
             variant="link"
             size="sm"
-            className="h-auto self-start p-0"
+            className={`h-auto self-start p-0 ${LINK_TOUCH}`}
             onClick={() => {
               void leftover.refetch()
               void transactions.refetch()
@@ -190,7 +198,7 @@ export function MoneyCard({ today, onOpenBalance }: { today: string; onOpenBalan
               <p className="text-xs text-muted-foreground">a partir do saldo de {formatDayMonth(data.balance.as_of)}</p>
             </>
           ) : (
-            <Button variant="outline" size="sm" className="mt-1 self-start" onClick={onOpenBalance}>
+            <Button variant="outline" size="sm" className={`mt-1 self-start ${TOUCH}`} onClick={onOpenBalance}>
               Informar saldo
             </Button>
           )}
@@ -249,7 +257,12 @@ export function MoneyCard({ today, onOpenBalance }: { today: string; onOpenBalan
               )}
             </ul>
             {more > 0 && (
-              <Button variant="link" size="sm" className="h-auto self-start p-0" onClick={() => setExpanded(true)}>
+              <Button
+                variant="link"
+                size="sm"
+                className={`h-auto self-start p-0 ${MORE_TOUCH}`}
+                onClick={() => setExpanded(true)}
+              >
                 Ver mais {more}
               </Button>
             )}

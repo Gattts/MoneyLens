@@ -1,6 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test'
 
-import { expenseCategory, iso, loginAsNewUser, unique } from './helpers'
+import { expenseCategory, iso, loginAsNewUser, touchArea, unique } from './helpers'
 
 // Cada teste entra como uma pessoa nova: o saldo, as fixas e os avisos escondidos dela não mexem nos dos outros.
 
@@ -95,6 +95,14 @@ test('confirmar uma fixa de hoje pelo card Dinheiro', async ({ page }) => {
   await page.getByRole('button', { name: `Confirmar ${description}` }).click()
   await expect(page.getByText(`“${description}” confirmada.`)).toBeVisible()
   await expect(page.getByRole('button', { name: `Confirmar ${description}` })).toHaveCount(0)
+})
+
+// Os 44px de toque do card Dinheiro são só do celular (o mobile.spec confere lá): no computador, o card segue compacto.
+test('no computador, o card Dinheiro segue compacto: o botão e o link não crescem', async ({ page }) => {
+  await loginAsNewUser(page) // sem saldo: o card mostra o Informar saldo
+  const money = page.getByRole('region', { name: 'Dinheiro', exact: true })
+  expect((await touchArea(money.getByRole('button', { name: 'Informar saldo' }))).height).toBeLessThan(44)
+  expect((await touchArea(money.getByRole('link', { name: 'Finanças', exact: true }))).height).toBeLessThan(44)
 })
 
 // Review Focus 1: o cadastro aceita nome de usuário de até 50 caracteres e nome de cartão de até 60, sem espaço. O nome

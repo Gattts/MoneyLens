@@ -170,3 +170,46 @@ export async function focusCoveredByBars(page: Page, presses = 40): Promise<stri
   }
   return covered
 }
+
+/**
+ * Onde um toque acerta o alvo: a altura e a largura que ele toma, contadas pelo meio dele (o ::after de um link conta,
+ * porque o toque nele cai no próprio link), e os pontos da borda do próprio desenho que caem em outro elemento, de 4
+ * em 4 px. Um alvo esticado para além do desenho não pode tomar o toque do vizinho: `lost` fica vazio.
+ */
+export async function touchArea(target: Locator) {
+  return target.evaluate((node) => {
+    node.scrollIntoView({ block: 'center', behavior: 'instant' })
+    const box = node.getBoundingClientRect()
+    const hits = (x: number, y: number) => {
+      const hit = document.elementFromPoint(x, y)
+      return hit !== null && node.contains(hit)
+    }
+    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
+    let [top, bottom, left, right] = [y, y, x, x]
+    while (hits(x, top - 1)) top -= 1
+    while (hits(x, bottom + 1)) bottom += 1
+    while (hits(left - 1, y)) left -= 1
+    while (hits(right + 1, y)) right += 1
+    // O toque segue a borda arredondada: um ponto no canto, fora da curva, já não é do alvo. A borda conta de onde a
+    // curva acaba.
+    const style = getComputedStyle(node)
+    const corners = [
+      style.borderTopLeftRadius,
+      style.borderTopRightRadius,
+      style.borderBottomLeftRadius,
+      style.borderBottomRightRadius,
+    ]
+    const radius = Math.min(Math.max(...corners.map((value) => parseFloat(value) || 0)), box.width / 2, box.height / 2)
+    const lost: string[] = []
+    for (let px = box.left + Math.max(radius, 1); px <= box.right - Math.max(radius, 1); px += 4) {
+      if (!hits(px, box.top + 1)) lost.push(`topo, ${Math.round(px - box.left)} px`)
+      if (!hits(px, box.bottom - 1)) lost.push(`base, ${Math.round(px - box.left)} px`)
+    }
+    for (let py = box.top + Math.max(radius, 1); py <= box.bottom - Math.max(radius, 1); py += 4) {
+      if (!hits(box.left + 1, py)) lost.push(`esquerda, ${Math.round(py - box.top)} px`)
+      if (!hits(box.right - 1, py)) lost.push(`direita, ${Math.round(py - box.top)} px`)
+    }
+    const span = (from: number, to: number) => Math.round(to - from + 1)
+    return { height: hits(x, y) ? span(top, bottom) : 0, width: hits(x, y) ? span(left, right) : 0, lost }
+  })
+}
