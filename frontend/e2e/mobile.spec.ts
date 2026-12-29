@@ -42,6 +42,19 @@ test('no celular, cada item da barra tem pelo menos 44 × 44', async ({ page }) 
   }
 })
 
+// Spec 8.11: no celular, alvos de toque de pelo menos 44px, também nas abas de Finanças.
+test('no celular, cada aba de Finanças tem pelo menos 44 × 44', async ({ page }) => {
+  await login(page)
+  await navigate(page, 'Lançamentos')
+  const targets = await page.getByRole('navigation', { name: 'Finanças' }).getByRole('link').all()
+  expect(targets.length).toBeGreaterThan(5)
+  for (const target of targets) {
+    const box = await target.boundingBox()
+    expect(box!.width).toBeGreaterThanOrEqual(44)
+    expect(box!.height).toBeGreaterThanOrEqual(44)
+  }
+})
+
 test('no celular, o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Tetos responde', async ({
   page,
 }) => {
