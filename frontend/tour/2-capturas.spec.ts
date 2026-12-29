@@ -9,7 +9,7 @@ import { OUTPUT } from './seed'
 test.use({ viewport: { width: 1440, height: 900 }, video: 'off' })
 
 const PAGES = [
-  ['painel', 'Início'], // o arquivo continua painel.png, o nome que o portfólio usa
+  ['painel', 'Resumo'], // o arquivo continua painel.png, o nome que o portfólio usa
   ['lancamentos', 'Lançamentos'],
   ['cartoes', 'Cartões'],
   ['importar', 'Importar'],
