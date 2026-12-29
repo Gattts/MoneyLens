@@ -43,7 +43,13 @@ export function ConfirmFixa({
         variant="outline"
         disabled={disabled}
         aria-label={label}
-        onClick={() => (overdue ? setAsking(true) : onConfirm(undefined))}
+        onClick={(event) => {
+          // O 2º clique de um clique (ou toque) duplo chega com detail 2, às vezes já no Confirmar da fixa que subiu
+          // para o lugar desta. O teclado manda 0, então Enter e Espaço continuam valendo.
+          if (event.detail > 1) return
+          if (overdue) setAsking(true)
+          else onConfirm(undefined)
+        }}
       >
         {icon} Confirmar
       </Button>

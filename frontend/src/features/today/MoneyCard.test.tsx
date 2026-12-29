@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -184,6 +184,52 @@ describe('MoneyCard', () => {
     const { user } = show()
     await user.click(await screen.findByRole('button', { name: 'Confirmar Academia' }))
     expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeDisabled()
+  })
+
+  it('enquanto a lista nova não chega, os Confirmar seguem desligados', async () => {
+    const both = [
+      fixa({ rule_id: 4, description: 'Academia', date: TODAY }),
+      fixa({ rule_id: 6, description: 'Seguro', date: TODAY }),
+    ]
+    let release: () => void = () => {}
+    vi.mocked(api.leftover.get)
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve(leftover({ items: [], pending_until_today: both.slice(1) }))
+          }),
+      )
+      .mockResolvedValueOnce(leftover({ items: [], pending_until_today: both }))
+    const { user } = show()
+    await user.click(await screen.findByRole('button', { name: 'Confirmar Academia' }))
+    expect(api.recurring.confirm).toHaveBeenCalledOnce()
+    // O POST já respondeu; a lista nova ainda não voltou.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeDisabled()
+    await act(async () => release())
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Confirmar Academia' })).toBeNull())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeEnabled())
+  })
+
+  it('o 2º clique de um clique duplo não confirma a fixa que subiu para o lugar', async () => {
+    const both = [
+      fixa({ rule_id: 4, description: 'Academia', date: TODAY }),
+      fixa({ rule_id: 6, description: 'Seguro', date: TODAY }),
+    ]
+    vi.mocked(api.leftover.get)
+      .mockResolvedValue(leftover({ items: [], pending_until_today: both.slice(1) }))
+      .mockResolvedValueOnce(leftover({ items: [], pending_until_today: both }))
+    const { user } = show()
+    await user.click(await screen.findByRole('button', { name: 'Confirmar Academia' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Confirmar Academia' })).toBeNull())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeEnabled())
+    // O 2º clique do mesmo gesto chega com detail 2, no botão que subiu para o lugar do primeiro.
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar Seguro' }), { detail: 2 })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(api.recurring.confirm).toHaveBeenCalledExactlyOnceWith(4, { month: '2026-11' })
+    // Controle: um clique novo, de propósito, confirma a de baixo.
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar Seguro' }), { detail: 1 })
+    await waitFor(() => expect(api.recurring.confirm).toHaveBeenLastCalledWith(6, { month: '2026-11' }))
   })
 
   it('Marcar como paga abre a fatura do cartão da linha, e não a do primeiro da lista', async () => {

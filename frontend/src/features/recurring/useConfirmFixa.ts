@@ -23,10 +23,14 @@ export function useConfirmFixa(): {
           const month = monthOf(fixa.scheduled)
           await api.recurring.confirm(fixa.ruleId, date ? { month, date } : { month })
           toast.success(`“${fixa.name}” confirmada.`)
-          void refresh()
         } catch (failure) {
           toast.error(failure instanceof Error ? failure.message : 'Não foi possível confirmar.')
+          return
         }
+        // A vez só solta quando a lista nova chega. Até lá, os Confirmar seguem desligados, e o clique seguinte não cai
+        // na fixa que sobe para o lugar da confirmada. Fora do try: o invalidate não rejeita, e uma confirmação que deu
+        // certo nunca vira "Não foi possível confirmar."
+        await refresh()
       })
     },
     [run, refresh],
