@@ -91,19 +91,26 @@ function InvoiceRow({
       cents={item.amount_cents}
     />
   )
+  const month = item.invoice_month
   if (kind === 'upcoming') {
+    // A que vence nos próximos dias quase sempre já fechou, e Cartões só mostra a fatura aberta: o toque abre a janela
+    // desta fatura, como o "Marcar como paga". Sem o cartão carregado, fica o caminho para Cartões.
+    const row =
+      '-mx-2 block rounded-lg px-2 py-2.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50'
     return (
       <li>
-        <Link
-          to="/cartoes"
-          className="-mx-2 block rounded-lg px-2 py-2.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          {text}
-        </Link>
+        {card && month ? (
+          <button type="button" className={`${row} w-[calc(100%+1rem)] text-left`} onClick={() => onPay(card, month)}>
+            {text}
+          </button>
+        ) : (
+          <Link to="/cartoes" className={row}>
+            {text}
+          </Link>
+        )}
       </li>
     )
   }
-  const month = item.invoice_month
   return (
     <li className="flex flex-col gap-2 py-2.5">
       {text}

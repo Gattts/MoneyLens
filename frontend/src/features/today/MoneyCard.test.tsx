@@ -278,6 +278,19 @@ describe('MoneyCard', () => {
     expect(within(row).queryByRole('button', { name: 'Marcar como paga' })).toBeNull()
   })
 
+  it('tocar na fatura dos próximos dias abre a janela dessa fatura', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [PICPAY] }))
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK, card({ id: 2, name: 'PicPay' })])
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ card_id: 2, shown_due_date: '2026-12-07' }))
+    const { user } = show()
+    const row = await screen.findByRole('button', { name: /Fatura do PicPay/ })
+    expect(within(row).getByText('vence 07/12')).toBeInTheDocument()
+    await user.click(row)
+    expect(await screen.findByRole('dialog', { name: 'Fatura PicPay' })).toBeInTheDocument()
+    expect(api.cards.invoice).toHaveBeenCalledWith(2, { month: '2026-11' })
+  })
+
+  // Sem o cartão do PicPay na lista (só o Nubank está carregado), a linha continua levando para Cartões.
   it.each([
     ['2026-12-06', 'vence 06/12 · o banco cobra em 07/12'],
     ['2026-12-07', 'vence 07/12'],
