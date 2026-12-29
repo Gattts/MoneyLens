@@ -16,6 +16,8 @@ type Target = { x: number; width: number } | null
 const near = (a: number, b: number) => Math.abs(a - b) < 1
 const sameTarget = (a: Target, b: Target) =>
   a === b || (a !== null && b !== null && near(a.x, b.x) && near(a.width, b.width))
+/** A largura calculada do elemento ("76.42px"); sem elemento, vazia. */
+const textWidth = (node: HTMLElement | null | undefined) => (node ? getComputedStyle(node).width : '')
 const sameWidths = (a: number[] | null, b: number[]) =>
   a !== null && a.length === b.length && a.every((width, index) => near(width, b[index]))
 
@@ -52,8 +54,10 @@ export function Dock({ children }: { children?: ReactNode }) {
     const measured = DOCK_ITEMS.map((_, index) => ({
       width: items.current[index]?.offsetWidth ?? 0,
       labelWidth: labels.current[index]?.offsetWidth ?? 0,
-      // Arredonda para cima: um nome cortado em fração de pixel perderia a ponta da última letra.
-      labelFullWidth: Math.ceil(texts.current[index]?.getBoundingClientRect().width ?? 0),
+      // A largura de layout, que ignora o encolhimento do item apertado (o scale do motion-press entra no
+      // getBoundingClientRect e faria a barra medir de novo no meio da troca). Arredonda para cima: um nome cortado em
+      // fração de pixel perderia a ponta da última letra.
+      labelFullWidth: Math.ceil(Number.parseFloat(textWidth(texts.current[index])) || 0),
     }))
     const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0
     const start = items.current[0]?.offsetLeft ?? 0

@@ -70,6 +70,42 @@ test('a pílula desliza até Finanças ao abrir Lançamentos e some em Configura
   await expect(pill).toBeHidden()
 })
 
+// Um clique de verdade segura o botão por um instante, e ele encolhe (motion-press). A medida do nome não pode pegar
+// esse encolhimento: se pegar, a barra mede de novo no meio da troca, e a pílula pula para o fim sem andar.
+test('com um clique demorado, a pílula desliza até Finanças sem pular', async ({ page }) => {
+  await login(page)
+  await page.waitForLoadState('networkidle')
+  const finance = page
+    .getByRole('navigation', { name: 'Principal' })
+    .getByRole('link', { name: 'Finanças', exact: true })
+  const box = (await finance.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  // A cada quadro, durante 700 ms: a pílula está com a transição?
+  const frames = page.evaluate(
+    () =>
+      new Promise<boolean[]>((resolve) => {
+        const pill = document.querySelector('[data-pill]')!
+        const seen: boolean[] = []
+        const start = performance.now()
+        const frame = () => {
+          seen.push(pill.className.includes('transition-'))
+          if (performance.now() - start < 700) requestAnimationFrame(frame)
+          else resolve(seen)
+        }
+        requestAnimationFrame(frame)
+      }),
+  )
+  await page.mouse.down()
+  await page.waitForTimeout(100)
+  await page.mouse.up()
+  await expect(page).toHaveURL(/\/financas$/)
+  const seen = await frames
+  const first = seen.indexOf(true)
+  expect(first).toBeGreaterThanOrEqual(0)
+  // Depois que a troca começa, nenhum quadro sem a transição até o fim da amostra.
+  expect(seen.slice(first).every(Boolean)).toBe(true)
+})
+
 test('as abas de Finanças levam o mês entre Resumo, Lançamentos e Tetos', async ({ page }) => {
   await login(page)
   const where = () => {
