@@ -37,6 +37,42 @@ test('o X esconde o aviso do salário até amanhã', async ({ page }) => {
   await expect(page.getByText('Cadastre seu salário como fixa')).toHaveCount(0)
 })
 
+// Spec 8.11: foco visível por cima da capa. A seta tem a cor do texto do aviso, e um anel colado nela, da mesma cor,
+// some; o atalho é claro sobre o céu claro do Cobre. O contorno sai sólido, afastado do botão e na cor do texto em
+// volta, que tem o contraste conferido contra o vidro do aviso e contra o céu.
+test('o foco do teclado na seta do aviso e no Novo lançamento aparece por cima da capa', async ({ page }) => {
+  await loginAsNewUser(page)
+  const notice = page.getByRole('region', { name: 'Aviso', exact: true })
+  const targets = [
+    { target: notice.getByRole('link', { name: 'Cadastrar salário' }), around: notice },
+    { target: page.getByRole('button', { name: 'Novo lançamento' }), around: page.locator('.today-column') },
+  ]
+  for (const { target, around } of targets) {
+    // Pelo teclado, para valer o :focus-visible.
+    await target.focus()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await expect(target).toBeFocused()
+    // A cor do contorno anda com o motion-press (150 ms): vale a do fim.
+    const outline = () =>
+      target.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return {
+          visible: node.matches(':focus-visible'),
+          style: style.outlineStyle,
+          width: Number.parseFloat(style.outlineWidth),
+          offset: Number.parseFloat(style.outlineOffset),
+          color: style.outlineColor,
+        }
+      })
+    const text = await around.evaluate((node) => getComputedStyle(node).color)
+    await expect.poll(outline).toMatchObject({ visible: true, style: 'solid', color: text })
+    const { width, offset } = await outline()
+    expect(width).toBeGreaterThanOrEqual(2)
+    expect(offset).toBeGreaterThanOrEqual(2)
+  }
+})
+
 test('confirmar uma fixa de hoje pelo card Dinheiro', async ({ page }) => {
   await loginAsNewUser(page)
   const description = unique('Fixa')

@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 
 import { Button } from '@/components/ui/button'
 
+import { TODAY_FOCUS } from './focus'
 import { type NoticeAction, type PendingNotice, dismissNotice, dismissedKeys } from './today-notices'
 
 /** O ícone decorativo de cada tipo de aviso, pelo começo da chave. */
@@ -15,8 +16,7 @@ function iconFor(key: string) {
 }
 
 // A seta tem 36px; o `after` leva a área de toque a 44px.
-const GO =
-  'today-notice-go relative grid size-9 shrink-0 place-items-center rounded-full motion-press outline-none after:absolute after:-inset-1 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4'
+const GO = `today-notice-go relative grid size-9 shrink-0 place-items-center rounded-full motion-press after:absolute after:-inset-1 ${TODAY_FOCUS} [&_svg]:size-4`
 
 /**
  * Um aviso de pendência por vez: o primeiro da lista que a conta não escondeu hoje. O X esconde até o dia seguinte;

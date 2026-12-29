@@ -16,11 +16,10 @@ import type { Card } from '@/lib/types'
 import { formatTodayLine, greetingLine } from './greeting'
 import { Cover } from './covers/Cover'
 import { MoneyCard } from './MoneyCard'
+import { TODAY_FOCUS } from './focus'
 import { pendingNotices } from './today-notices'
 import { TodayNotice } from './TodayNotice'
 import { useNow } from './useNow'
-
-const FOCUS_RING = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /**
  * A Hoje: só o dia. À esquerda, a data, a saudação, a frase de quanto vai sobrar, um aviso de pendência e os atalhos;
@@ -60,7 +59,7 @@ export function TodayPage() {
       return (
         <button
           type="button"
-          className={`self-start rounded-sm text-left text-lg font-medium text-foreground underline underline-offset-4 ${FOCUS_RING}`}
+          className={`self-start rounded-sm text-left text-lg font-medium text-foreground underline underline-offset-4 ${TODAY_FOCUS}`}
           onClick={() => setBalanceOpen(true)}
         >
           Informe o saldo para ver quanto vai sobrar.
@@ -101,7 +100,7 @@ export function TodayPage() {
             <button
               ref={newEntry}
               type="button"
-              className={`today-chip inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium motion-press ${FOCUS_RING}`}
+              className={`today-chip inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium motion-press ${TODAY_FOCUS}`}
               onClick={() => setCreating(true)}
             >
               <PlusIcon aria-hidden="true" className="size-4" />
