@@ -128,6 +128,11 @@
 [data-cover][data-paused] [data-anim] {
   animation-play-state: paused;
 }
+/* Com uma janela ou um menu aberto, o Radix marca o body com data-scroll-locked. A capa fica atrás do fundo da janela,
+   e animar ali só gasta CPU (o dobro, com o desfoque por cima). O play-state retoma de onde parou, sem pulo. */
+body[data-scroll-locked] [data-cover] [data-anim] {
+  animation-play-state: paused;
+}
 @media (prefers-reduced-motion: reduce) {
   [data-cover] [data-anim] {
     animation: none !important;

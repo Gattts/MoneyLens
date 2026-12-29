@@ -62,6 +62,23 @@ test('a capa anima e para quando a aba fica escondida', async ({ page }) => {
     .toBe(true)
 })
 
+test('com uma janela aberta por cima, a capa para, e volta ao fechar', async ({ page }) => {
+  await loginAsNewUser(page)
+  await expect(page.locator('[data-cover]')).toHaveAttribute('data-cover', 'cobre-dia')
+  await expect.poll(() => coverAnimations(page)).toContain('running')
+  await page.getByRole('button', { name: 'Novo lançamento' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect
+    .poll(async () => {
+      const states = await coverAnimations(page)
+      return states.length > 0 && states.every((state) => state === 'paused')
+    })
+    .toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect.poll(() => coverAnimations(page)).toContain('running')
+})
+
 test('com menos movimento, a capa não tem animação', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await loginAsNewUser(page)
