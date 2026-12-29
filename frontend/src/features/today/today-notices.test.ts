@@ -70,6 +70,23 @@ describe('pendingNotices', () => {
     expect(pendingNotices({ cards: [editable] })[0].action).toEqual({ kind: 'dates', card: editable })
     expect(pendingNotices({ cards: [locked] })[0].action).toEqual({ kind: 'link', to: '/financas' })
   })
+
+  // A fatura aberta costuma deixar mudar só uma das datas (o fechamento já passou, ou o vencimento veio do banco): a
+  // janela ainda serve para a outra.
+  it.each([
+    [true, false],
+    [false, true],
+  ])(
+    'com só uma das datas editável (fechamento %s, vencimento %s), a seta ainda abre o Conferir datas',
+    (closing, due) => {
+      const base = card({ check_dates: true })
+      const partial = card({
+        check_dates: true,
+        current_invoice: { ...base.current_invoice, can_edit_closing: closing, can_edit_due: due },
+      })
+      expect(pendingNotices({ cards: [partial] })[0].action).toEqual({ kind: 'dates', card: partial })
+    },
+  )
 })
 
 describe('staleNoticeText', () => {
@@ -79,6 +96,11 @@ describe('staleNoticeText', () => {
       'O salário de 15/11 foi confirmado depois. Se ele entrou depois que você informou o saldo, atualize.',
     ],
     ['2026-11-25', 'É de antes do salário de 25/11. Atualize para a conta ficar certa.'],
+    // O salário com a mesma data do saldo: "com data até a do saldo" (spec 8.6) inclui o próprio dia.
+    [
+      '2026-11-20',
+      'O salário de 20/11 foi confirmado depois. Se ele entrou depois que você informou o saldo, atualize.',
+    ],
     [null, 'Atualize para a conta ficar certa.'],
   ])('o texto do saldo de 20/11 com o último salário em %s', (last, text) => {
     expect(staleNoticeText(staleOn(last))).toBe(text)
@@ -102,6 +124,12 @@ describe('os avisos escondidos no navegador', () => {
     dismissNotice('ana', 'saldo:2026-11-20', '2026-12-01')
     expect(dismissedKeys('ana', '2026-12-01')).toEqual(new Set(['saldo:2026-11-20']))
     expect(dismissedKeys('bia', '2026-11-30')).toEqual(new Set(['standby:2']))
+  })
+
+  it('dois X no mesmo dia guardam os dois avisos', () => {
+    dismissNotice('ana', 'saldo:2026-11-20', '2026-11-30')
+    dismissNotice('ana', 'salario', '2026-11-30')
+    expect(dismissedKeys('ana', '2026-11-30')).toEqual(new Set(['saldo:2026-11-20', 'salario']))
   })
 
   it('lixo guardado ou localStorage que lança vale como nada escondido', () => {

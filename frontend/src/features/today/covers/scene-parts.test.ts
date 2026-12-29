@@ -37,6 +37,13 @@ describe('scatter', () => {
     expect(scatter(5, 60, area)).toEqual(points)
     expect(scatter(6, 60, area)).not.toEqual(points)
   })
+
+  it('scatter arredonda x, y e r para uma casa decimal, como o script das maquetes', () => {
+    const tenths = (value: number) => Math.abs(value * 10 - Math.round(value * 10)) < 1e-9
+    for (const { x, y, r } of scatter(5, 60, { x: [40, 980], y: [10, 260] })) {
+      expect([x, y, r].every(tenths), `${x} ${y} ${r}`).toBe(true)
+    }
+  })
 })
 
 describe('pinePath', () => {

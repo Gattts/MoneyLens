@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Dock } from './Dock'
 
@@ -14,6 +14,8 @@ function showAt(path: string) {
 }
 
 describe('Dock', () => {
+  afterEach(() => vi.restoreAllMocks())
+
   it('todos os itens têm nome acessível, e só o aceso tem aria-current', () => {
     const { dock } = showAt('/financas')
     const links = within(dock).getAllByRole('link')
@@ -34,6 +36,27 @@ describe('Dock', () => {
       const label = within(dock).getByRole('link', { name }).querySelector<HTMLElement>('span[style]')
       expect(label).toHaveStyle({ width: '0px' })
     }
+  })
+
+  // O jsdom mede 0 em tudo: com isso, o teste acima passaria até com todos os nomes abertos. Aqui cada nome mede 40px.
+  it('o nome aceso abre com a largura medida, e os outros ficam fechados', () => {
+    const real = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = real(element, pseudo)
+      if (!(element instanceof HTMLElement) || !element.classList.contains('whitespace-nowrap')) return style
+      return new Proxy(style, {
+        get: (target, key) => {
+          if (key === 'width') return '40px'
+          const value: unknown = Reflect.get(target, key, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+    })
+    const { dock } = showAt('/financas')
+    const label = (name: string) => within(dock).getByRole('link', { name }).querySelector<HTMLElement>('span[style]')!
+    expect(label('Finanças')).toHaveStyle({ width: '40px' })
+    expect(label('Hoje')).toHaveStyle({ width: '0px' })
+    expect(label('Metas')).toHaveStyle({ width: '0px' })
   })
 
   it('o item aceso usa a cor de cima da pílula; os outros, a da barra', () => {

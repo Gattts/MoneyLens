@@ -39,13 +39,15 @@ test('o X esconde o aviso do salário até amanhã', async ({ page }) => {
 
 // Spec 8.11: foco visível por cima da capa. A seta tem a cor do texto do aviso, e um anel colado nela, da mesma cor,
 // some; o atalho é claro sobre o céu claro do Cobre. O contorno sai sólido, afastado do botão e na cor do texto em
-// volta, que tem o contraste conferido contra o vidro do aviso e contra o céu.
-test('o foco do teclado na seta do aviso e no Novo lançamento aparece por cima da capa', async ({ page }) => {
+// volta, que tem o contraste conferido contra o vidro do aviso e contra o céu. A frase sem saldo também é um botão.
+test('o foco do teclado na seta do aviso, no Novo lançamento e na frase aparece por cima da capa', async ({ page }) => {
   await loginAsNewUser(page)
   const notice = page.getByRole('region', { name: 'Aviso', exact: true })
+  const column = page.locator('.today-column')
   const targets = [
     { target: notice.getByRole('link', { name: 'Cadastrar salário' }), around: notice },
-    { target: page.getByRole('button', { name: 'Novo lançamento' }), around: page.locator('.today-column') },
+    { target: page.getByRole('button', { name: 'Novo lançamento' }), around: column },
+    { target: page.getByRole('button', { name: 'Informe o saldo para ver quanto vai sobrar.' }), around: column },
   ]
   for (const { target, around } of targets) {
     // Pelo teclado, para valer o :focus-visible.
@@ -95,11 +97,13 @@ test('confirmar uma fixa de hoje pelo card Dinheiro', async ({ page }) => {
   await expect(page.getByRole('button', { name: `Confirmar ${description}` })).toHaveCount(0)
 })
 
-// Review Focus 1: o cadastro aceita nome de usuário de até 50 caracteres e nome de cartão de até 60, sem espaço.
+// Review Focus 1: o cadastro aceita nome de usuário de até 50 caracteres e nome de cartão de até 60, sem espaço. O nome
+// leva pontos, e não hífens: o navegador já quebra a linha depois de um hífen, e aí o teste não provaria a quebra no
+// meio da palavra.
 test('nomes longos cabem em 360px', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   const letters = Array.from({ length: 5 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('')
-  await loginAsNewUser(page, `pessoa-com-um-nome-de-usuario-bem-comprido-${letters}`)
+  await loginAsNewUser(page, `pessoa.com.um.nome.de.usuario.bem.comprido.${letters}`)
   const name = `Cartão-${'x'.repeat(53)}`
   // Cartão novo sempre tem as datas da fatura para conferir.
   const card = await page.request.post('/api/cards', {

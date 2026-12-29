@@ -22,6 +22,8 @@ describe('firstName', () => {
     ['ana', 'Ana'],
     ['  maria  ', 'Maria'],
     ['João Paulo', 'João'],
+    // Só a inicial muda: o resto fica como a pessoa escreveu.
+    ['mariaClara', 'MariaClara'],
     ['', ''],
   ])('o nome de %j é %j', (username, expected) => expect(firstName(username)).toBe(expected))
 })

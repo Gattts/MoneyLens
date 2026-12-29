@@ -136,6 +136,56 @@ describe('TodayPage', () => {
     expect(await screen.findByText('Seu saldo é de 20/11')).toBeInTheDocument()
   })
 
+  // O teste acima segura só a sobra. Aqui a sobra (com o saldo antigo) já chegou, e falta a outra resposta: o aviso
+  // do saldo não pode entrar antes dela, senão o das datas ou o da importação entraria depois na frente dele.
+  it.each([
+    [
+      'os cartões',
+      (release: Promise<void>) =>
+        vi.mocked(api.cards.list).mockImplementation(async () => {
+          await release
+          return []
+        }),
+    ],
+    [
+      'as importações',
+      (release: Promise<void>) =>
+        vi.mocked(api.invoices.list).mockImplementation(async () => {
+          await release
+          return { imports: [], standby_count: 0, standby_cents: 0 }
+        }),
+    ],
+  ] as const)('os avisos esperam também %s', async (_, hold) => {
+    vi.mocked(api.leftover.get).mockResolvedValue(STALE)
+    let release: () => void = () => {}
+    hold(new Promise<void>((resolve) => (release = resolve)))
+    show()
+    expect(await sentence()).toBe('Vai faltar ↓ R$ 150,00 até 24/12.')
+    expect(screen.queryByRole('region', { name: 'Aviso' })).toBeNull()
+    await act(async () => release())
+    expect(await screen.findByText('Seu saldo é de 20/11')).toBeInTheDocument()
+  })
+
+  it('a seta do saldo antigo abre a janela do saldo', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(STALE)
+    const { user } = show()
+    const notice = await screen.findByRole('region', { name: 'Aviso' })
+    await user.click(within(notice).getByRole('button', { name: 'Atualizar saldo' }))
+    expect(await screen.findByRole('dialog', { name: 'Atualizar saldo' })).toBeInTheDocument()
+  })
+
+  // O teste de contraste confere as --today-* por cima da capa; estas classes são o que faz a tela usá-las.
+  it('cada parte da Hoje leva a classe que troca as cores pelas da capa', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(STALE)
+    show()
+    const notice = await screen.findByRole('region', { name: 'Aviso' })
+    expect(screen.getByRole('heading', { level: 1 }).closest('section')).toHaveClass('today-column')
+    expect(notice).toHaveClass('today-notice')
+    expect(within(notice).getByRole('button', { name: 'Atualizar saldo' })).toHaveClass('today-notice-go')
+    expect(screen.getByRole('button', { name: 'Novo lançamento' })).toHaveClass('today-chip')
+    expect(await screen.findByRole('region', { name: 'Dinheiro' })).toHaveClass('today-card')
+  })
+
   it('com o olho ligado, nenhum valor da Hoje aparece', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(
       leftover({

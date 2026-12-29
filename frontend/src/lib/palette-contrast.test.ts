@@ -368,6 +368,66 @@ describe('cores das capas (covers.css)', () => {
   })
 })
 
+// As contas acima valem para a tela só se cada parte da Hoje trocar as variáveis de sempre pelas --today-* conferidas:
+// sem isso, o texto da coluna usaria, por exemplo, o --muted-foreground da página por cima do céu da capa.
+describe('as partes da Hoje usam as cores conferidas por cima da capa', () => {
+  const scope = (selector: string) => {
+    const body = new RegExp(`\\n\\s*\\${selector} \\{([^}]*)\\}`).exec(CSS.replace(/\/\*[\s\S]*?\*\//g, ''))?.[1]
+    expect(body, selector).toBeDefined()
+    return Object.fromEntries(
+      body!
+        .split(';')
+        .map((line) => line.trim())
+        .filter((line) => line.includes(':'))
+        .map((line) => [line.slice(0, line.indexOf(':')).trim(), line.slice(line.indexOf(':') + 1).trim()]),
+    )
+  }
+
+  it.each([
+    [
+      '.today-topbar',
+      {
+        color: 'var(--today-text)',
+        '--foreground': 'var(--today-text)',
+        '--brand': 'var(--today-accent)',
+        '--primary': 'var(--today-text)',
+        '--primary-foreground': 'var(--today-avatar-foreground)',
+        '--muted': 'var(--today-hover)',
+        '--ring': 'var(--today-text)',
+      },
+    ],
+    [
+      '.today-column',
+      {
+        color: 'var(--today-text)',
+        '--foreground': 'var(--today-text)',
+        '--muted-foreground': 'var(--today-muted)',
+        '--income': 'var(--today-income)',
+        '--expense': 'var(--today-expense)',
+        '--muted': 'var(--today-hover)',
+        '--primary': 'var(--today-text)',
+        '--primary-foreground': 'var(--today-avatar-foreground)',
+        '--ring': 'var(--today-text)',
+      },
+    ],
+    ['.today-chip', { 'background-color': 'var(--today-chip)', color: 'var(--today-chip-foreground)' }],
+    [
+      '.today-notice',
+      {
+        'background-color': 'var(--today-notice)',
+        color: 'var(--today-notice-foreground)',
+        '--foreground': 'var(--today-notice-foreground)',
+        '--muted-foreground': 'var(--today-notice-muted)',
+        '--ring': 'var(--today-notice-foreground)',
+      },
+    ],
+    ['.today-notice-go', { 'background-color': 'var(--today-notice-go)', color: 'var(--today-notice-go-foreground)' }],
+    ['.today-card', { '--card': 'var(--today-card)', '--border': 'var(--today-card-border)' }],
+  ])('%s', (selector, expected) => {
+    expect(scope(selector)).toMatchObject(expected)
+  })
+})
+
 describe('selos do termômetro', () => {
   const DASHBOARD = readProjectFile('../features/dashboard/DashboardPage.tsx')
 

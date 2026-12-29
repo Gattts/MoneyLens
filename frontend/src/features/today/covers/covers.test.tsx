@@ -90,6 +90,37 @@ describe('capas', () => {
     expect([...inScenes].sort()).toEqual([...inCss].sort())
   })
 
+  // Uma --cv-* que falta no bloco da cena não reprova o teste de contraste (ele só confere as que existem): a parte
+  // pintada com ela sai preta, ou some. Conta o que é pintado: as partes fora do <defs> e os degradês que elas usam (a
+  // cena de dia traz no <defs> degradês que só a noite usa).
+  it.each(SCENES)('toda --cv-* que a cena %s pinta está no bloco dela', (name, Scene, night) => {
+    const { container, unmount } = render(createElement(Scene, { night }))
+    const used = new Set<string>()
+    const read = (element: Element) => {
+      const text = ['style', 'fill', 'stroke'].map((attribute) => element.getAttribute(attribute) ?? '').join(' ')
+      for (const [, variable] of text.matchAll(/var\((--cv-[\w-]+)\)/g)) used.add(variable)
+    }
+    for (const element of container.querySelectorAll('svg *')) {
+      if (element.closest('defs')) continue
+      read(element)
+      for (const attribute of ['fill', 'stroke']) {
+        const id = /^url\(#([\w-]+)\)$/.exec(element.getAttribute(attribute) ?? '')?.[1]
+        if (id) for (const stop of container.querySelectorAll(`[id='${id}'] *`)) read(stop)
+      }
+    }
+    unmount()
+    const block = new RegExp(`\\[data-cover='${name}'\\] \\{([^}]*)\\}`).exec(CSS)?.[1] ?? ''
+    const defined = new Set([...block.matchAll(/(--cv-[\w-]+)\s*:/g)].map(([, variable]) => variable))
+    expect(used.size).toBeGreaterThan(0)
+    expect([...used].filter((variable) => !defined.has(variable))).toEqual([])
+  })
+
+  it('abaixo de 1024px, a lua e o sol somem, porque a coluna passa por ali', () => {
+    expect(CSS).toMatch(
+      /@media \(max-width: 1023\.98px\) \{\s*\[data-cover\] \[data-part='sky-light'\] \{\s*display: none;\s*\}\s*\}/,
+    )
+  })
+
   it('as cenas não têm cor escrita no TSX', () => {
     for (const file of ['./CobreScene.tsx', './LenteScene.tsx', './PbScene.tsx', './sky.tsx']) {
       expect(readProjectFile(file), file).not.toMatch(/#[0-9a-f]{3,8}\b/i)

@@ -120,6 +120,25 @@ describe('TodayNotice', () => {
     expect(onAction).toHaveBeenCalledExactlyOnceWith({ kind: 'dates', card: nubank })
   })
 
+  it('o X de uma conta não esconde o aviso de outra na mesma tela', async () => {
+    const view = (username: string) => (
+      <MemoryRouter>
+        <TodayNotice
+          notices={[STALE, SALARY]}
+          username={username}
+          today="2026-11-30"
+          onAction={vi.fn()}
+          afterLast={createRef()}
+        />
+      </MemoryRouter>
+    )
+    const { rerender } = render(view('ana'))
+    await userEvent.click(screen.getByRole('button', { name: HIDE }))
+    expect(notice()).toHaveTextContent('Cadastre seu salário como fixa')
+    rerender(view('bia'))
+    expect(notice()).toHaveTextContent('Seu saldo é de 20/11')
+  })
+
   it('sem aviso, não renderiza nada', () => {
     const { container } = render(
       <MemoryRouter>

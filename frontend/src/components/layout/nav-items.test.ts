@@ -95,6 +95,8 @@ describe('FINANCE_TABS', () => {
 describe('financeTabFor', () => {
   it('/faturas/7 acende Importar', () => expect(financeTabFor('/faturas/7')).toBe('/faturas'))
 
+  it('qualquer importação aberta acende Importar', () => expect(financeTabFor('/faturas/123')).toBe('/faturas'))
+
   it.each([
     ['/financas', '/financas'],
     ['/faturas', '/faturas'],

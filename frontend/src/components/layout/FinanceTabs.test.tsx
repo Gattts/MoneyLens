@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -65,5 +66,21 @@ describe('FinanceTabs', () => {
     fireEvent.scroll(nav)
     expect(nav).toHaveAttribute('data-more-left')
     expect(nav).not.toHaveAttribute('data-more-right')
+  })
+
+  // A barra fica fora do bloco da página (AppLayout): trocar de aba não a monta de novo, só muda a aba aberta.
+  it('ao trocar de aba, a barra rola até a aba nova', async () => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(900)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      return [...(this.parentElement?.children ?? [])].indexOf(this) * 100
+    })
+    const nav = showAt('/tetos')
+    expect(nav.scrollLeft).toBe(400)
+    await userEvent.click(within(nav).getByRole('link', { name: 'Resumo' }))
+    expect(within(nav).getByRole('link', { name: 'Resumo' })).toHaveAttribute('aria-current', 'page')
+    expect(nav.scrollLeft).toBe(0)
+    expect(nav).not.toHaveAttribute('data-more-left')
   })
 })

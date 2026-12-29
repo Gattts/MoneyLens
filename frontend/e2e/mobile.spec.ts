@@ -83,6 +83,34 @@ test('no celular, a barra de abas rola e a aba aberta fica à vista', async ({ p
   expect(overflow).toBeLessThanOrEqual(0)
 })
 
+// A seta do aviso tem 36px desenhados e a área de toque estendida a 44px (o ::after); o X tem 44px. Um toque a 21px
+// do meio, nos quatro lados, ainda cai no botão.
+test('no celular, a seta e o X do aviso têm alvo de toque de pelo menos 44 × 44', async ({ page }) => {
+  await loginAsNewUser(page)
+  const notice = page.getByRole('region', { name: 'Aviso', exact: true })
+  const targets = [
+    notice.getByRole('link', { name: 'Cadastrar salário' }),
+    notice.getByRole('button', { name: 'Esconder aviso até amanhã' }),
+  ]
+  for (const target of targets) {
+    await expect(target).toBeVisible()
+    const hits = await target.evaluate((node) => {
+      const box = node.getBoundingClientRect()
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
+      return [
+        [-21, 0],
+        [21, 0],
+        [0, -21],
+        [0, 21],
+      ].map(([dx, dy]) => {
+        const hit = document.elementFromPoint(x + dx, y + dy)
+        return hit !== null && node.contains(hit)
+      })
+    })
+    expect(hits).toEqual([true, true, true, true])
+  }
+})
+
 test('no celular, o foco do teclado nunca fica atrás da barra na Hoje', async ({ page }) => {
   await loginAsNewUser(page)
   expect(await focusCoveredByBars(page)).toEqual([])

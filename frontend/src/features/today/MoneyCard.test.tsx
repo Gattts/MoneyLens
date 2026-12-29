@@ -157,6 +157,59 @@ describe('MoneyCard', () => {
     expect(await screen.findByRole('dialog', { name: 'Fatura Nubank' })).toBeInTheDocument()
   })
 
+  it('fixa de entrada atrasada pede o dia em que o dinheiro entrou', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        items: [],
+        pending_until_today: [fixa({ rule_id: 5, description: 'Salário', amount_cents: 300_000 })],
+      }),
+    )
+    const { user } = show()
+    const [row] = await screen.findAllByRole('listitem')
+    await user.click(within(row).getByRole('button', { name: 'Confirmar Salário' }))
+    expect(within(row).getByLabelText('Dia em que o dinheiro entrou')).toHaveValue('2026-11-20')
+  })
+
+  it('enquanto uma fixa confirma, os outros Confirmar ficam desligados', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        items: [],
+        pending_until_today: [
+          fixa({ rule_id: 4, description: 'Academia', date: TODAY }),
+          fixa({ rule_id: 6, description: 'Seguro', date: TODAY }),
+        ],
+      }),
+    )
+    vi.mocked(api.recurring.confirm).mockImplementation(() => new Promise<Transaction>(() => {}))
+    const { user } = show()
+    await user.click(await screen.findByRole('button', { name: 'Confirmar Academia' }))
+    expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeDisabled()
+  })
+
+  it('Marcar como paga abre a fatura do cartão da linha, e não a do primeiro da lista', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [OVERDUE] }))
+    vi.mocked(api.cards.list).mockResolvedValue([card({ id: 9, name: 'Inter' }), NUBANK])
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({ card_id: 1, due_date: '2026-11-25', shown_due_date: '2026-11-25', status: 'overdue' }),
+    )
+    const { user } = show()
+    const [row] = await screen.findAllByRole('listitem')
+    await user.click(await within(row).findByRole('button', { name: 'Marcar como paga' }))
+    expect(await screen.findByRole('dialog', { name: 'Fatura Nubank' })).toBeInTheDocument()
+  })
+
+  it('sem o cartão carregado, a fatura vencida fica sem o Marcar como paga', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [OVERDUE] }))
+    vi.mocked(api.cards.list).mockRejectedValue(new Error('fora do ar'))
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({ card_id: 1, due_date: '2026-11-25', shown_due_date: '2026-11-25', status: 'overdue' }),
+    )
+    show()
+    const [row] = await screen.findAllByRole('listitem')
+    expect(await within(row).findByText('venceu em 25/11, sem pagamento registrado')).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: 'Marcar como paga' })).toBeNull()
+  })
+
   it.each([
     ['2026-12-06', 'vence 06/12 · o banco cobra em 07/12'],
     ['2026-12-07', 'vence 07/12'],
@@ -228,6 +281,14 @@ describe('MoneyCard', () => {
     expect(screen.queryByRole('heading', { name: 'Para resolver' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Lançados hoje' })).toBeNull()
     expect(screen.queryByRole('list')).toBeNull()
+  })
+
+  it('enquanto a sobra ou os lançamentos não chegam, o card mostra o esqueleto', async () => {
+    vi.mocked(api.transactions.list).mockImplementation(() => new Promise<Transaction[]>(() => {}))
+    show()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Dinheiro' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Carregando')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText('Saldo de hoje')).toBeNull()
   })
 
   it('com erro, Tentar de novo busca outra vez', async () => {

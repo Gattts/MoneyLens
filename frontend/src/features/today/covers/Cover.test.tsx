@@ -55,6 +55,20 @@ describe('Cover', () => {
     expect(cover()).toHaveAttribute('data-cover', 'pb-dia')
   })
 
+  // O data-cover diz qual cena devia estar; aqui, a parte que só aquela cena tem prova que ela é a desenhada.
+  it.each([
+    ['cobre', 'claro', "[data-anim='flock']"],
+    ['cobre', 'escuro', "[data-anim='shooting-star']"],
+    ['lente', 'claro', "[data-anim='birds']"],
+    ['lente', 'escuro', "[data-part='fox']"],
+    ['pb', 'claro', "[data-part='sled']"],
+    ['pb', 'escuro', "[data-anim='lantern']"],
+  ] as const)('a paleta %s no modo %s desenha a cena dela', (palette, mode, part) => {
+    act(() => setAppearance({ palette, theme_mode: mode }))
+    render(<Cover />)
+    expect(cover()?.querySelector(part)).not.toBeNull()
+  })
+
   it('para com a aba escondida e volta com ela visível', () => {
     render(<Cover />)
     expect(cover()).not.toHaveAttribute('data-paused')
