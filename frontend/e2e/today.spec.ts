@@ -113,7 +113,8 @@ test('nomes longos cabem em 360px', async ({ page }) => {
 
   await page.reload()
   const notice = page.getByRole('region', { name: 'Aviso', exact: true })
-  await expect(notice).toContainText(`Confira as datas da fatura do ${name}`)
+  await expect(notice).toContainText(/Confira as datas da fatura de \p{L}+( de \d{4})? do /u)
+  await expect(notice).toContainText(` do ${name}`)
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(0)
   expect(await textRight(page.getByRole('heading', { level: 1 }))).toBeLessThanOrEqual(360)

@@ -1,4 +1,4 @@
-import { formatDayMonth } from '@/lib/dates'
+import { currentMonth, formatDayMonth, formatMonthName } from '@/lib/dates'
 import type { Card, Leftover } from '@/lib/types'
 
 export type NoticeAction =
@@ -33,8 +33,14 @@ export function staleNoticeText(leftover: Leftover): string {
  * ordem da lista), importação com itens parados e salário sem fixa. Sem saldo informado não há aviso de saldo: a
  * frase da Hoje já pede o saldo.
  */
-export function pendingNotices(input: { leftover?: Leftover; cards?: Card[]; standbyCount?: number }): PendingNotice[] {
-  const { leftover, cards = [], standbyCount = 0 } = input
+export function pendingNotices(input: {
+  leftover?: Leftover
+  cards?: Card[]
+  standbyCount?: number
+  /** O dia de hoje (AAAA-MM-DD): o mês da fatura no aviso das datas leva o ano só quando é outro. */
+  today?: string
+}): PendingNotice[] {
+  const { leftover, cards = [], standbyCount = 0, today = currentMonth() } = input
   const notices: PendingNotice[] = []
   const balance = leftover?.balance
   if (leftover && balance?.stale) {
@@ -51,7 +57,8 @@ export function pendingNotices(input: { leftover?: Leftover; cards?: Card[]; sta
     const invoice = card.current_invoice
     notices.push({
       key: `datas:${card.id}:${invoice.month}`,
-      title: `Confira as datas da fatura do ${card.name}`,
+      // O mês diz qual fatura: a seta abre a aberta, e o card pode mostrar, logo abaixo, outra que vence em breve.
+      title: `Confira as datas da fatura de ${formatMonthName(invoice.month, today)} do ${card.name}`,
       text: 'Veja no app do banco quando ela fecha e vence.',
       actionLabel: 'Conferir datas',
       // A janela só edita o que a fatura deixa; sem nada editável, o Resumo mostra as datas e o lembrete.

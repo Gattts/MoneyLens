@@ -49,7 +49,7 @@ export function TodayPage() {
   // Os avisos só entram quando as três respostas chegaram (com sucesso ou erro): assim eles não trocam de lugar.
   const settled = !leftover.isPending && !cards.isPending && !imports.isPending
   const notices = settled
-    ? pendingNotices({ leftover: leftover.data, cards: cards.data, standbyCount: imports.data?.standby_count })
+    ? pendingNotices({ leftover: leftover.data, cards: cards.data, standbyCount: imports.data?.standby_count, today })
     : []
 
   function sentence() {

@@ -34,14 +34,26 @@ describe('pendingNotices', () => {
       leftover: leftover({ salary: null }),
       cards: [card({ name: 'Nubank', check_dates: true })],
       standbyCount: 3,
+      today: '2026-10-15',
     })
     expect(notices.map(({ title, text, actionLabel }) => [title, text, actionLabel])).toEqual([
-      ['Confira as datas da fatura do Nubank', 'Veja no app do banco quando ela fecha e vence.', 'Conferir datas'],
+      [
+        'Confira as datas da fatura de outubro do Nubank',
+        'Veja no app do banco quando ela fecha e vence.',
+        'Conferir datas',
+      ],
       ['Uma importação tem itens parados', 'Resolva para eles virarem lançamentos.', 'Resolver importação'],
       ['Cadastre seu salário como fixa', 'Assim a conta vai até o dia do salário.', 'Cadastrar salário'],
     ])
     expect(notices[1].action).toEqual({ kind: 'link', to: '/faturas' })
     expect(notices[2].action).toEqual({ kind: 'link', to: '/fixas' })
+  })
+
+  it('o título das datas diz o mês da fatura aberta, com o ano quando é outro', () => {
+    const cards = [card({ name: 'Nubank', check_dates: true })]
+    expect(pendingNotices({ cards, today: '2027-01-02' })[0].title).toBe(
+      'Confira as datas da fatura de outubro de 2026 do Nubank',
+    )
   })
 
   it('sem saldo informado não há aviso de saldo', () => {
