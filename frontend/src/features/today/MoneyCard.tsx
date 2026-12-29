@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Amount } from '@/components/money-display'
@@ -130,21 +130,34 @@ export function MoneyCard({ today, onOpenBalance }: { today: string; onOpenBalan
   const confirming = useConfirmFixa()
   const [expanded, setExpanded] = useState(false)
   const [paying, setPaying] = useState<{ card: Card; month: string } | null>(null)
+  // Confirmar tira a linha da lista, e o foco do teclado cairia no body. Quando a lista nova chega, ele vai para o
+  // título "Para resolver", ou para "Dinheiro" quando a lista acabou; só se o foco se perdeu.
+  const resolveTitle = useRef<HTMLHeadingElement>(null)
+  const cardTitle = useRef<HTMLHeadingElement>(null)
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (!refocus.current || confirming.pending) return
+    refocus.current = false
+    if (document.activeElement && document.activeElement !== document.body) return
+    ;(resolveTitle.current ?? cardTitle.current)?.focus()
+  })
 
   function body() {
     if (leftover.isError || transactions.isError) {
       return (
-        <Button
-          variant="link"
-          size="sm"
-          className="h-auto self-start p-0"
-          onClick={() => {
-            void leftover.refetch()
-            void transactions.refetch()
-          }}
-        >
-          Não deu para carregar. Tentar de novo
-        </Button>
+        <div role="alert" className="flex">
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto self-start p-0"
+            onClick={() => {
+              void leftover.refetch()
+              void transactions.refetch()
+            }}
+          >
+            Não deu para carregar. Tentar de novo
+          </Button>
+        </div>
       )
     }
     if (leftover.isPending || transactions.isPending) return <LoadingBlock rows={4} />
@@ -180,25 +193,25 @@ export function MoneyCard({ today, onOpenBalance }: { today: string; onOpenBalan
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-muted-foreground">Hoje saíram</dt>
             <dd>
-              <Amount cents={totals.expenseCents} tone="expense" />
+              <Amount cents={totals.expenseCents} tone="expense" spoken={false} />
             </dd>
           </div>
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-muted-foreground">Hoje entraram</dt>
             <dd>
-              <Amount cents={totals.incomeCents} tone="income" />
+              <Amount cents={totals.incomeCents} tone="income" spoken={false} />
             </dd>
           </div>
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-muted-foreground">Ainda saem até {formatDayMonth(data.horizon)}</dt>
             <dd>
-              <Amount cents={data.outflow_cents} tone="expense" />
+              <Amount cents={data.outflow_cents} tone="expense" spoken={false} />
             </dd>
           </div>
         </dl>
         {resolve.length > 0 && (
           <div className="flex flex-col gap-1">
-            <h3 id={resolveHeading} className="text-sm font-semibold">
+            <h3 ref={resolveTitle} id={resolveHeading} tabIndex={-1} className="text-sm font-semibold">
               Para resolver
             </h3>
             <ul aria-labelledby={resolveHeading} className="flex flex-col divide-y divide-(--today-card-divider)">
@@ -209,12 +222,13 @@ export function MoneyCard({ today, onOpenBalance }: { today: string; onOpenBalan
                     fixa={row.fixa}
                     today={today}
                     disabled={confirming.pending}
-                    onConfirm={(date) =>
+                    onConfirm={(date) => {
+                      refocus.current = true
                       void confirming.confirm(
                         { ruleId: row.fixa.rule_id, name: row.fixa.description, scheduled: row.fixa.date },
                         date,
                       )
-                    }
+                    }}
                   />
                 ) : (
                   <InvoiceRow
@@ -264,7 +278,7 @@ export function MoneyCard({ today, onOpenBalance }: { today: string; onOpenBalan
       className="today-card flex flex-col gap-4 rounded-2xl border bg-card p-4 text-card-foreground shadow-sm"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 id={heading} className="text-base font-semibold">
+        <h2 ref={cardTitle} id={heading} tabIndex={-1} className="text-base font-semibold">
           Dinheiro
         </h2>
         <Link to="/financas" className={LINK}>

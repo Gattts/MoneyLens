@@ -119,9 +119,10 @@ describe('MoneyCard', () => {
     show()
     await screen.findByText('Hoje saíram')
     expect(api.transactions.list).toHaveBeenCalledWith({ month: '2026-11' })
-    expect(sum('Hoje saíram')).toBe('saída, ↓ R$ 20,00')
+    // O rótulo já diz a direção: o leitor de tela não ouve "saída" de novo.
+    expect(sum('Hoje saíram')).toBe('↓ R$ 20,00')
     expect(sum('Hoje entraram')).toBe('R$ 0,00')
-    expect(sum('Ainda saem até 24/12')).toBe('saída, ↓ R$ 750,00')
+    expect(sum('Ainda saem até 24/12')).toBe('↓ R$ 750,00')
   })
 
   it('fixa atrasada pede a data, e a de hoje confirma direto', async () => {
@@ -209,6 +210,27 @@ describe('MoneyCard', () => {
     await act(async () => release())
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Confirmar Academia' })).toBeNull())
     await waitFor(() => expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeEnabled())
+  })
+
+  it('depois de confirmar pelo teclado, o foco vai para Para resolver, e para Dinheiro quando a lista acaba', async () => {
+    const both = [
+      fixa({ rule_id: 4, description: 'Academia', date: TODAY }),
+      fixa({ rule_id: 6, description: 'Seguro', date: TODAY }),
+    ]
+    vi.mocked(api.leftover.get)
+      .mockResolvedValue(leftover({ items: [], pending_until_today: [] }))
+      .mockResolvedValueOnce(leftover({ items: [], pending_until_today: both }))
+      .mockResolvedValueOnce(leftover({ items: [], pending_until_today: both.slice(1) }))
+    const { user } = show()
+    ;(await screen.findByRole('button', { name: 'Confirmar Academia' })).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Confirmar Academia' })).toBeNull())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Para resolver' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeEnabled())
+    screen.getByRole('button', { name: 'Confirmar Seguro' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Para resolver' })).toBeNull())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Dinheiro' })).toHaveFocus())
   })
 
   it('o 2º clique de um clique duplo não confirma a fixa que subiu para o lugar', async () => {
@@ -341,6 +363,8 @@ describe('MoneyCard', () => {
     vi.mocked(api.leftover.get).mockRejectedValueOnce(new Error('fora do ar'))
     vi.mocked(api.transactions.list).mockRejectedValueOnce(new Error('fora do ar'))
     const { user } = show()
+    // O erro chega ao leitor de tela.
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não deu para carregar. Tentar de novo')
     await user.click(await screen.findByRole('button', { name: 'Não deu para carregar. Tentar de novo' }))
     expect(await screen.findByText('a partir do saldo de 30/11')).toBeInTheDocument()
     expect(api.leftover.get).toHaveBeenCalledTimes(2)
