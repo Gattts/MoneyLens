@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -129,6 +129,31 @@ describe('AppLayout', () => {
     renderLayout(false, '/financas')
     expect(screen.getByRole('banner')).toHaveClass('sticky')
     expect(screen.getByRole('banner')).not.toHaveClass('today-topbar')
+  })
+
+  it.each([
+    ['/Lancamentos/', 'Lançamentos'],
+    ['/lancamentos/', 'Lançamentos'],
+    ['//financas', 'Resumo'],
+    ['/FATURAS/7', 'Importar'],
+  ])(
+    'maiúscula, barra no fim ou barra repetida vão para o endereço certo: em %s, as abas aparecem com %s acesa',
+    (path, tab) => {
+      renderLayout(false, path)
+      const tabs = screen.getByRole('navigation', { name: 'Finanças' })
+      expect(within(tabs).getByRole('link', { name: tab })).toHaveAttribute('aria-current', 'page')
+      const dock = screen.getByRole('navigation', { name: 'Principal' })
+      expect(within(dock).getByRole('link', { name: 'Finanças' })).toHaveAttribute('aria-current', 'page')
+    },
+  )
+
+  it('o endereço certo mantém o mês, e em // a Hoje abre com a barra do topo da capa', () => {
+    renderLayout(false, '/Lancamentos/?mes=2026-10')
+    const tabs = screen.getByRole('navigation', { name: 'Finanças' })
+    expect(within(tabs).getByRole('link', { name: 'Tetos' })).toHaveAttribute('href', '/tetos?mes=2026-10')
+    cleanup()
+    renderLayout(false, '//')
+    expect(screen.getByRole('banner')).toHaveClass('today-topbar')
   })
 
   it('a barra do topo tem o olho, o sino, o claro/escuro e o menu da conta', () => {

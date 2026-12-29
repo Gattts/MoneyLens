@@ -1,5 +1,5 @@
 import { Suspense, useState } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { Navigate, Outlet, useLocation } from 'react-router'
 
 import { LoadingBlock } from '@/components/query-state'
 import { AlertsProvider } from '@/features/limits/AlertsPanel'
@@ -11,7 +11,7 @@ import { currentMonth } from '@/lib/dates'
 import { Dock } from './Dock'
 import { FinanceTabs } from './FinanceTabs'
 import { LensFan } from './LensFan'
-import { isFinancePath, PAGES_WITH_MONTH } from './nav-items'
+import { canonicalPath, isFinancePath, PAGES_WITH_MONTH } from './nav-items'
 import { TopBar } from './TopBar'
 
 export function AppLayout() {
@@ -26,11 +26,14 @@ function Shell() {
   const [newTransaction, setNewTransaction] = useState(false)
   // A URL muda na hora, mas a página antiga fica na tela até o código da nova chegar: `data-route` diz qual está
   // de fato aparecendo (os testes de ponta a ponta esperam por ela antes de clicar).
-  const { pathname } = useLocation()
+  const { pathname, search, hash } = useLocation()
   // O lançamento da lente usa o mês da página, quando ela tem mês (como o "Novo lançamento" de Lançamentos).
   const [pageMonth] = useMonthParam()
   const month = PAGES_WITH_MONTH.has(pathname) ? pageMonth : currentMonth()
   useAlertToast()
+  // /Lancamentos/ ou //financas abrem a página certa, mas sem abas nem item aceso: troca pelo endereço certo.
+  const canonical = canonicalPath(pathname)
+  if (canonical !== pathname) return <Navigate replace to={{ pathname: canonical, search, hash }} />
   return (
     <div className="flex min-h-svh flex-col">
       <TopBar />

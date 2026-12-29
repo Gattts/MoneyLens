@@ -58,3 +58,13 @@ export function activeDockItem(pathname: string): string | null {
   if (pathname === '/' || pathname === '/metas') return pathname
   return isFinancePath(pathname) ? '/financas' : null
 }
+
+/**
+ * O endereço certo de um caminho: em minúsculas, com as barras repetidas juntadas e sem a barra no fim (menos a raiz).
+ * As comparações daqui são exatas, e o roteador aceita /Lancamentos/ ou //financas sem acender aba nem item. Baixar
+ * a caixa é seguro: nenhuma rota do app tem parâmetro que diferencia maiúsculas (o id das faturas é número).
+ */
+export function canonicalPath(pathname: string): string {
+  const path = pathname.toLowerCase().replace(/\/{2,}/g, '/')
+  return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path
+}
