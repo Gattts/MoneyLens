@@ -8,7 +8,7 @@ export function NotFoundPage() {
     <>
       <PageHeader title="Página não encontrada" description="O endereço digitado não existe." />
       <Button asChild className="self-start">
-        <Link to="/">Voltar ao Início</Link>
+        <Link to="/">Voltar para Hoje</Link>
       </Button>
     </>
   )

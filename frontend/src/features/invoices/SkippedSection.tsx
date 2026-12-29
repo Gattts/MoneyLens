@@ -39,7 +39,7 @@ function reasonText(line: InvoiceLine): string | null {
     const parcel = number && total ? `a parcela ${number}/${total}` : 'uma parcela'
     return `Parece ${parcel} de uma compra já lançada, mas ela está longe desta fatura e ficou onde está. Se for uma compra nova, lance à mão.`
   }
-  if (line.duplicate_of) return `Parece a fixa ${line.duplicate_of}: confirme a fixa no Início.`
+  if (line.duplicate_of) return `Parece a fixa ${line.duplicate_of}: confirme a fixa no Resumo.`
   return line.skip_reason && SKIP_REASON_LABELS[line.skip_reason]
 }
 

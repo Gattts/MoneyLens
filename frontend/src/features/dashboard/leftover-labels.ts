@@ -103,7 +103,7 @@ export interface LeftoverStat {
   hintCents: number | null
   hintDanger: boolean
   /**
-   * A frase do título do Início: o valor entra entre `before` e `after`. `saysDirection`: a frase já diz se sobra
+   * A frase do título do Resumo: o valor entra entre `before` e `after`. `saysDirection`: a frase já diz se sobra
    * ou falta ("Sobraram", "Vai faltar"), e o leitor de tela não ouve "entrada" ou "saída" de novo.
    */
   sentence: { before: string; after: string; saysDirection: boolean }
@@ -174,4 +174,16 @@ export function leftoverStat(
         hintDanger,
         sentence: { before: 'Vai faltar ', after: ` até ${until}.`, saysDirection: true },
       }
+}
+
+/**
+ * A frase da Hoje: a mesma do título do Resumo (`leftoverStat`), com o valor entre `before` e `after`. `danger` é a
+ * falta, que sai como saída. Sem saldo informado, ou sem o fim calculado, não há frase.
+ */
+export function endSentence(
+  leftover: Leftover,
+): { before: string; after: string; cents: number; danger: boolean } | null {
+  if (!leftover.balance || leftover.end_cents == null) return null
+  const { sentence, cents, tone } = leftoverStat(leftover, 0, 0, currentMonth())
+  return { before: sentence.before, after: sentence.after, cents, danger: tone === 'danger' }
 }

@@ -1,0 +1,355 @@
+/*
+ * As capas da Hoje (spec 8.9 e 8.10). Toda cor de cena é uma --cv-* no bloco da cena, e o SVG a usa por style
+ * (fill: var(--cv-…)), nunca em hex no TSX. As cores de paisagem ficam entre o --today-land-dark e o
+ * --today-land-light da paleta, em luminância: o teste de contraste confere o vidro do aviso, dos atalhos e do card
+ * por cima desses dois extremos. Ficam fora a lua e o sol (--cv-light-*) e o que é pequeno (--cv-detail-*).
+ */
+/* Cobre: as cores do .c1 e do .c2 da maquete. O brilho da noite é o halo da lua. */
+[data-cover='cobre-dia'] {
+  --cv-sky-3: #dc9b72;
+  --cv-sky-4: #e9b48c;
+  --cv-glow: #ffe1bd;
+  --cv-ridge: #a27a6c;
+  --cv-hill-1: #76605f;
+  --cv-hill-2: #4c4753;
+  --cv-hill-3: #2c2f3b;
+  --cv-trees: #1e2230;
+  --cv-detail-bird: #1b1720;
+}
+[data-cover='cobre-noite'] {
+  --cv-sky-3: #272a3a;
+  --cv-sky-4: #46383b;
+  --cv-glow: #69574f;
+  --cv-ridge: #2a2a38;
+  --cv-hill-1: #1f2230;
+  --cv-hill-2: #171b26;
+  --cv-hill-3: #10141c;
+  --cv-trees: #090c12;
+  --cv-light-moon: #f3d9c4;
+  --cv-detail-star: #ffffff;
+}
+/*
+ * Lente: as cores de lente() do script das maquetes. O caminho da lua é o #9fe3d8 a 28% por cima do lago, e o halo da
+ * lua, o #bff0e8 a 30% por cima do céu, os dois já misturados.
+ */
+[data-cover='lente-dia'] {
+  --cv-sky-3: #f3faf8;
+  --cv-sky-4: #ffffff;
+  --cv-hill-1: #b6d8d2;
+  --cv-hill-2: #9dcac3;
+  --cv-forest-back: #6fa8a0;
+  --cv-forest-front: #3f7f78;
+  --cv-lake-1: #d3eae6;
+  --cv-lake-2: #a9d3cd;
+  --cv-reflection: #7fb4ad;
+  --cv-bank: #2b6a63;
+  --cv-bank-trees: #1d5049;
+  --cv-detail-bird: #2f625d;
+  --cv-detail-glint: #ffffff;
+}
+[data-cover='lente-noite'] {
+  --cv-sky-3: #0f2e2b;
+  --cv-sky-4: #173f3b;
+  --cv-glow: #3d524f;
+  --cv-hill-1: #0c2523;
+  --cv-hill-2: #0a201e;
+  --cv-forest-back: #071917;
+  --cv-forest-front: #051311;
+  --cv-lake-1: #0d2a27;
+  --cv-lake-2: #071a18;
+  --cv-reflection: #0f302c;
+  --cv-moonpath: #375f5a;
+  --cv-bank: #041210;
+  --cv-bank-trees: #030d0c;
+  --cv-fox: #020706;
+  --cv-light-moon: #d9f4ef;
+  --cv-detail-star: #e6fffb;
+  --cv-detail-glint: #d2f5ee;
+  --cv-detail-ripple: #cdf3ec;
+  --cv-detail-fox-tip: #cfe9e4;
+  --cv-detail-firefly: #d8f0a0;
+}
+/*
+ * Preto e branco: as cores de pb() do script das maquetes. O halo do sol (o branco a 90%) e o da lua (o branco a 16%)
+ * já vêm misturados ao céu. O time do trenó de dia (#232326) já fica dentro dos limites: o land-dark é #1f1f22.
+ */
+[data-cover='pb-dia'] {
+  --cv-sky-3: #f9f9fa;
+  --cv-sky-4: #ffffff;
+  --cv-glow: #fbfbfc;
+  --cv-mountain-lit: #f5f5f7;
+  --cv-mountain-shade: #c6c6cc;
+  --cv-hill-far: #e0e0e4;
+  --cv-hill-mid: #ebebee;
+  --cv-hill-near: #f6f6f8;
+  --cv-hill-front: #ffffff;
+  --cv-edge: #d0d0d5;
+  --cv-trees: #3f3f46;
+  --cv-snow: #ffffff;
+  --cv-team: #232326;
+  --cv-track: #cdcdd2;
+  --cv-light-sun: #ffffff;
+  --cv-detail-face: #e8e8ea;
+  --cv-detail-flake: #ffffff;
+}
+[data-cover='pb-noite'] {
+  --cv-sky-3: #1b1b1e;
+  --cv-sky-4: #2b2b2f;
+  --cv-glow: #303032;
+  --cv-mountain-lit: #4a4a51;
+  --cv-mountain-shade: #2b2b30;
+  --cv-hill-far: #2f2f35;
+  --cv-hill-mid: #3d3d44;
+  --cv-hill-near: #50505a;
+  --cv-hill-front: #62626b;
+  --cv-edge: #74747d;
+  --cv-trees: #141416;
+  --cv-snow: #70707a;
+  --cv-team: #0b0b0c;
+  --cv-track: #44444b;
+  --cv-light-moon: #ececef;
+  --cv-detail-face: #8d8d95;
+  --cv-detail-flake: #ffffff;
+  --cv-detail-star: #ffffff;
+  --cv-detail-lantern: #fff6dc;
+  --cv-detail-lantern-glow: #d8d1be;
+}
+
+/*
+ * Movimento. Cada parte animada leva data-anim="nome" e a regra [data-cover] [data-anim='nome'] { animation: cv-nome
+ * … infinite }. Durações de 0,6 s a 30 s; o que mexe na transparência dura pelo menos 2 s; curvas só por palavra.
+ * A posição de base de cada parte é a pose parada (spec 8.10): é nela que a capa fica para quem pediu menos
+ * movimento. Esta regra ganha da regra global de 1 ms do index.css por ser mais específica.
+ */
+[data-cover] [data-anim] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-cover][data-paused] [data-anim] {
+  animation-play-state: paused;
+}
+/* Com uma janela ou um menu aberto, o Radix marca o body com data-scroll-locked. A capa fica atrás do fundo da janela,
+   e animar ali só gasta CPU (o dobro, com o desfoque por cima). O play-state retoma de onde parou, sem pulo. */
+body[data-scroll-locked] [data-cover] [data-anim] {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-cover] [data-anim] {
+    animation: none !important;
+  }
+}
+
+/*
+ * O bando cruza o céu em 16 s, num ciclo de 28 s: some pela esquerda, volta para fora da tela pela direita e espera.
+ * As estrelas piscam em tempos diferentes (o tempo e o atraso de cada uma vão no style); a estrela cadente passa em
+ * 1 s, a cada 14 s.
+ */
+[data-cover] [data-anim='flock'] {
+  animation: cv-flock 28s linear infinite;
+}
+[data-cover] [data-anim='glow'] {
+  animation: cv-glow 9s ease-in-out infinite;
+}
+[data-cover] [data-anim='twinkle'] {
+  animation: cv-twinkle 5s ease-in-out infinite;
+}
+[data-cover] [data-anim='shooting-star'] {
+  animation: cv-shooting-star 14s linear infinite;
+}
+@keyframes cv-flock {
+  0% {
+    translate: 520px 18px;
+  }
+  57% {
+    translate: -640px -26px;
+  }
+  57.01%,
+  100% {
+    translate: 520px 18px;
+  }
+}
+@keyframes cv-glow {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+  50% {
+    scale: 1.05;
+    opacity: 0.8;
+  }
+}
+@keyframes cv-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes cv-shooting-star {
+  0%,
+  92% {
+    translate: 0 0;
+    opacity: 0;
+  }
+  93% {
+    opacity: 1;
+  }
+  99%,
+  100% {
+    translate: -220px 88px;
+    opacity: 0;
+  }
+}
+
+/*
+ * Lente. Os dois bandos cruzam em 15 e 17 s, em ciclos de 26 e 30 s (o segundo leva o tempo no style). O brilho da
+ * água tremula. De noite, a raposa bebe num ciclo de 7 s: a cabeça gira pelo ombro (o canto de cima, à direita, do
+ * grupo da cabeça), e os círculos abrem quando o focinho toca a água, aos 80% do ciclo (o atraso de -1,4 s acerta o
+ * passo dos dois desde o começo).
+ */
+[data-cover] [data-anim='birds'] {
+  animation: cv-birds 26s linear infinite;
+}
+[data-cover] [data-anim='glint'] {
+  animation: cv-glint 4s ease-in-out infinite;
+}
+[data-cover] [data-anim='fox-drink'] {
+  transform-origin: right top;
+  animation: cv-fox-drink 7s ease-in-out infinite;
+}
+[data-cover] [data-anim='ripple'] {
+  animation: cv-ripple 7s ease-out -1.4s infinite;
+}
+[data-cover] [data-anim='moonpath'] {
+  animation: cv-moonpath 4s ease-in-out infinite;
+}
+[data-cover] [data-anim='firefly'] {
+  animation: cv-firefly 4s ease-in-out infinite;
+}
+@keyframes cv-birds {
+  0% {
+    translate: 620px 10px;
+  }
+  58% {
+    translate: -620px -14px;
+  }
+  58.01%,
+  100% {
+    translate: 620px 10px;
+  }
+}
+@keyframes cv-glint {
+  0%,
+  100% {
+    opacity: 1;
+    scale: 1 1;
+  }
+  50% {
+    opacity: 0.35;
+    scale: 0.6 1;
+  }
+}
+@keyframes cv-fox-drink {
+  0%,
+  30% {
+    rotate: 0deg;
+  }
+  40%,
+  70% {
+    rotate: 40deg;
+  }
+  80%,
+  100% {
+    rotate: 0deg;
+  }
+}
+@keyframes cv-ripple {
+  0% {
+    scale: 0.4;
+    opacity: 1;
+  }
+  45%,
+  100% {
+    scale: 1.5;
+    opacity: 0;
+  }
+}
+@keyframes cv-moonpath {
+  0%,
+  100% {
+    opacity: 1;
+    scale: 1 1;
+  }
+  50% {
+    opacity: 0.75;
+    scale: 1.05 1;
+  }
+}
+@keyframes cv-firefly {
+  0%,
+  100% {
+    opacity: 0.15;
+    translate: 0 0;
+  }
+  50% {
+    opacity: 1;
+    translate: 0 -4px;
+  }
+}
+
+/*
+ * Preto e branco. Cada floco desce 660 em 8 a 14 s (o tempo e o atraso vão no style), aparecendo e sumindo nas pontas.
+ * Os pares de patas de cada lobo giram pelo quadril (o meio de cima do par) em 0,8 s. A lanterna tremeluz de noite.
+ */
+[data-cover] [data-anim='snow'] {
+  animation: cv-snow 11s linear infinite;
+}
+[data-cover] [data-anim='wolf-legs'] {
+  transform-origin: center top;
+  animation: cv-wolf-legs 0.8s ease-in-out infinite;
+}
+[data-cover] [data-anim='lantern'] {
+  animation: cv-lantern 2.5s ease-in-out infinite;
+}
+@keyframes cv-snow {
+  0% {
+    translate: -8px -330px;
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    translate: 8px 330px;
+    opacity: 0;
+  }
+}
+@keyframes cv-wolf-legs {
+  0%,
+  100% {
+    rotate: -14deg;
+  }
+  50% {
+    rotate: 14deg;
+  }
+}
+@keyframes cv-lantern {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+/* A lua e o sol ficam entre a coluna e o card no computador; abaixo de 1024px, a coluna passa por ali. */
+@media (max-width: 1023.98px) {
+  [data-cover] [data-part='sky-light'] {
+    display: none;
+  }
+}

@@ -54,7 +54,7 @@ export function RecurringPage() {
     <>
       <PageHeader
         title="Fixas"
-        description="Receitas e despesas que se repetem todo mês. Elas aparecem como previstas no Início até você confirmar."
+        description="Receitas e despesas que se repetem todo mês. Elas aparecem como previstas no Resumo até você confirmar."
         sentence={
           rules.isPending ? (
             <SentenceSkeleton />

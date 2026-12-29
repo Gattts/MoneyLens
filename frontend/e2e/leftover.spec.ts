@@ -6,6 +6,7 @@ import { expenseCategory, iso, loginAsNewUser, navigate, openBell, unique } from
 
 test('informar o saldo e ver o card', async ({ page }) => {
   await loginAsNewUser(page)
+  await navigate(page, 'Resumo')
   await page.getByRole('button', { name: 'Informar saldo' }).click()
   const dialog = page.getByRole('dialog', { name: 'Informar saldo' })
   await dialog.getByLabel('Valor').fill('1.234,56')
@@ -53,6 +54,7 @@ test('antecipar a fatura aberta e ver antecipado', async ({ page }) => {
 
 test('ver Vai faltar dinheiro no sino', async ({ page }) => {
   await loginAsNewUser(page)
+  await navigate(page, 'Resumo')
   const today = new Date()
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
   // O saldo de ontem (R$ 10,00) menos o Pix de hoje (R$ 50,00): o saldo de hoje já é negativo.
@@ -74,7 +76,7 @@ test('ver Vai faltar dinheiro no sino', async ({ page }) => {
   await page.reload()
 
   const text = 'Vai faltar dinheiro hoje: o saldo já está R$ 40,00 no vermelho'
-  // No topo do Início (o aviso de destaque) e no sino.
+  // No topo do Resumo (o aviso de destaque) e no sino.
   await expect(page.getByRole('main').getByText(text)).toBeVisible()
   const panel = await openBell(page)
   await expect(panel.getByText(text)).toBeVisible()

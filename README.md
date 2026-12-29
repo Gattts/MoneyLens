@@ -148,6 +148,9 @@ aceito sozinho (o Render informa esse endereço em `RENDER_EXTERNAL_HOSTNAME`).
    `FIN_PROXY_SECRET`, cole um segredo novo e guarde-o para o Worker. O `FIN_SECRET_KEY` é gerado sozinho.
 4. Depois do primeiro deploy, anote o endereço do serviço (ex.: `https://financeiro-api.onrender.com`) e
    confira que `/api/health` responde `{"status":"ok"}`.
+5. Em **Environment**, defina `TZ=America/Sao_Paulo`. A data de "hoje" do servidor (saldo de hoje, fixas do dia,
+   faturas vencidas) passa a ser a de São Paulo; sem ela, das 21h à meia-noite o servidor já estaria no dia seguinte.
+   O serviço em produção tem essa variável no painel, e não no `render.yaml`.
 
 No plano gratuito, o serviço dorme depois de 15 minutos sem acesso, e o primeiro acesso depois disso demora
 cerca de um minuto.

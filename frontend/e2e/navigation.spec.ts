@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Locator, test } from '@playwright/test'
 
 import { createTransaction, focusCoveredByBars, login, navigate, unique } from './helpers'
 
@@ -26,6 +26,8 @@ test('o olho esconde os valores e lembra ao recarregar', async ({ page }) => {
 test('o fim de uma página longa fica acima da barra', async ({ page }) => {
   await login(page)
   await navigate(page, 'Categorias')
+  // A lista chega depois da troca de rota: rolar antes dela deixaria o fim da página mais para baixo.
+  await page.waitForLoadState('networkidle')
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   const last = await page.locator('main').getByRole('button').last().boundingBox()
   const dock = await page.getByRole('navigation', { name: 'Principal' }).boundingBox()
@@ -39,15 +41,95 @@ test('numa janela baixa, o foco do teclado nunca fica atrás das barras', async 
   expect(await focusCoveredByBars(page)).toEqual([])
 })
 
-test('o Mais abre acima da barra, leva o mês para Tetos e fecha com Esc', async ({ page }) => {
+test('a barra tem Hoje, Finanças e Metas, e Finanças acende nas abas', async ({ page }) => {
   await login(page)
+  const dock = page.getByRole('navigation', { name: 'Principal' })
+  await expect(dock.getByRole('link')).toHaveCount(3)
+  for (const name of ['Hoje', 'Finanças', 'Metas'])
+    await expect(dock.getByRole('link', { name, exact: true })).toBeVisible()
+  await expect(dock.getByRole('button', { name: 'Mais' })).toHaveCount(0)
+  await page.goto('/lancamentos')
+  await expect(dock.getByRole('link', { name: 'Finanças', exact: true })).toHaveAttribute('aria-current', 'page')
+  const tabs = page.getByRole('navigation', { name: 'Finanças' })
+  await expect(tabs.getByRole('link', { name: 'Lançamentos', exact: true })).toHaveAttribute('aria-current', 'page')
+})
+
+test('a pílula desliza até Finanças ao abrir Lançamentos e some em Configurações', async ({ page }) => {
+  await login(page)
+  const dock = page.getByRole('navigation', { name: 'Principal' })
+  const pill = dock.locator('[data-pill]')
+  // A pílula fica na posição e na largura do item aceso (a fonte que chega depois faz a barra medir de novo).
+  const onTopOf = async (item: Locator) => {
+    const [a, b] = [(await pill.boundingBox())!, (await item.boundingBox())!]
+    return Math.abs(a.x - b.x) < 1 && Math.abs(a.width - b.width) < 1
+  }
+  await expect.poll(() => onTopOf(dock.getByRole('link', { name: 'Hoje', exact: true }))).toBe(true)
+  await navigate(page, 'Lançamentos')
+  await expect.poll(() => onTopOf(dock.getByRole('link', { name: 'Finanças', exact: true }))).toBe(true)
+  await navigate(page, 'Configurações')
+  await expect(pill).toBeHidden()
+})
+
+// Um clique de verdade segura o botão por um instante, e ele encolhe (motion-press). A medida do nome não pode pegar
+// esse encolhimento: se pegar, a barra mede de novo no meio da troca, e a pílula pula para o fim sem andar.
+test('com um clique demorado, a pílula desliza até Finanças sem pular', async ({ page }) => {
+  await login(page)
+  await page.waitForLoadState('networkidle')
+  const finance = page
+    .getByRole('navigation', { name: 'Principal' })
+    .getByRole('link', { name: 'Finanças', exact: true })
+  const box = (await finance.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  // A cada quadro, durante 700 ms: a pílula está com a transição?
+  const frames = page.evaluate(
+    () =>
+      new Promise<boolean[]>((resolve) => {
+        const pill = document.querySelector('[data-pill]')!
+        const seen: boolean[] = []
+        const start = performance.now()
+        const frame = () => {
+          seen.push(pill.className.includes('transition-'))
+          if (performance.now() - start < 700) requestAnimationFrame(frame)
+          else resolve(seen)
+        }
+        requestAnimationFrame(frame)
+      }),
+  )
+  await page.mouse.down()
+  await page.waitForTimeout(100)
+  await page.mouse.up()
+  await expect(page).toHaveURL(/\/financas$/)
+  const seen = await frames
+  const first = seen.indexOf(true)
+  expect(first).toBeGreaterThanOrEqual(0)
+  // Depois que a troca começa, nenhum quadro sem a transição até o fim da amostra.
+  expect(seen.slice(first).every(Boolean)).toBe(true)
+})
+
+test('as abas de Finanças levam o mês entre Resumo, Lançamentos e Tetos', async ({ page }) => {
+  await login(page)
+  const where = () => {
+    const url = new URL(page.url())
+    return url.pathname + url.search
+  }
   await page.goto('/lancamentos?mes=2026-10')
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('button', { name: 'Mais' }).click()
-  const more = page.getByRole('dialog', { name: 'Tudo no MoneyLens' })
-  await expect(more.getByRole('link', { name: 'Tetos' })).toHaveAttribute('href', '/tetos?mes=2026-10')
-  await expect(more.getByRole('link', { name: 'Metas' })).toBeHidden() // no computador, Metas está na barra
-  await page.keyboard.press('Escape')
-  await expect(more).toBeHidden()
+  const tabs = page.getByRole('navigation', { name: 'Finanças' })
+  await tabs.getByRole('link', { name: 'Tetos', exact: true }).click()
+  await expect.poll(where).toBe('/tetos?mes=2026-10')
+  await tabs.getByRole('link', { name: 'Resumo', exact: true }).click()
+  await expect.poll(where).toBe('/financas?mes=2026-10')
+  await expect(page.getByRole('heading', { level: 1, name: 'Resumo' })).toBeVisible()
+  await tabs.getByRole('link', { name: 'Cartões', exact: true }).click()
+  await expect.poll(where).toBe('/cartoes')
+  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Hoje', exact: true }).click()
+  await expect.poll(where).toBe('/')
+})
+
+test('o endereço antigo /?mes= abre a Hoje', async ({ page }) => {
+  await login(page)
+  await page.goto('/?mes=2026-10')
+  await expect(page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite), Teste$/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Mês anterior' })).toHaveCount(0)
 })
 
 test('a lente leva cada atalho ao lugar certo', async ({ page }) => {
@@ -95,6 +177,7 @@ test('com a janela aberta, a barra flutuante e a lente ficam atrás do véu: o c
   page,
 }) => {
   await login(page)
+  await navigate(page, 'Resumo')
   await page.getByRole('button', { name: 'Novo lançamento' }).first().click()
   await expect(page.getByRole('dialog', { name: 'Novo lançamento' })).toBeVisible()
   for (const selector of ['button[aria-label="Criar"]', 'nav[aria-label="Principal"] a']) {
@@ -117,8 +200,23 @@ test('o aviso rápido não cobre a pílula do mês: logo depois de salvar, o Pr�
   await expect.poll(() => new URL(page.url()).searchParams.get('mes')).not.toBe(before)
 })
 
+test('o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Tetos responde', async ({ page }) => {
+  await login(page)
+  await navigate(page, 'Lançamentos')
+  await createTransaction(page, unique('Aviso'), '12,34', '🍽️ Comida fora') // espera o "Lançamento salvo."
+  // Com o aviso por cima, o clique não chega na aba (e o aviso não some com o mouse em cima dele).
+  const tabs = page.getByRole('navigation', { name: 'Finanças' })
+  const bar = (await tabs.boundingBox())!
+  // O aviso entra descendo do alto: a conta vale para onde ele para.
+  const toast = page.locator('[data-sonner-toast]').first()
+  await expect.poll(async () => (await toast.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(bar.y + bar.height)
+  await tabs.getByRole('link', { name: 'Tetos', exact: true }).click({ timeout: 3000 })
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/tetos')
+})
+
 test('com a janela aberta, a lente fica fora do alcance', async ({ page }) => {
   await login(page)
+  await navigate(page, 'Resumo')
   await page.getByRole('button', { name: 'Novo lançamento' }).first().click()
   await expect(page.getByRole('dialog', { name: 'Novo lançamento' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Criar' })).toHaveCount(0)

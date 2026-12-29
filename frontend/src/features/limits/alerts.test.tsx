@@ -53,8 +53,8 @@ function renderWith(children: ReactNode) {
   )
 }
 
-function ToastProbe() {
-  useAlertToast()
+function ToastProbe({ onToday = false }: { onToday?: boolean }) {
+  useAlertToast(onToday)
   return null
 }
 
@@ -117,7 +117,7 @@ describe('sino de avisos', () => {
     expect(vi.mocked(api.notices.read)).not.toHaveBeenCalled()
   })
 
-  it('o aviso do Início mostra até 3 não lidos e Ver todos abre o painel', async () => {
+  it('o aviso do Resumo mostra até 3 não lidos e Ver todos abre o painel', async () => {
     vi.mocked(api.alerts.list).mockResolvedValue(alerts(FOUR))
     const user = userEvent.setup()
     renderWith(<AlertBanner />)
@@ -129,7 +129,7 @@ describe('sino de avisos', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
-  it('com o olho fechado, o aviso do Início e o painel do sino não leem bolinhas', async () => {
+  it('com o olho fechado, o aviso do Resumo e o painel do sino não leem bolinhas', async () => {
     setValuesHidden(true)
     try {
       const user = userEvent.setup()
@@ -148,7 +148,7 @@ describe('sino de avisos', () => {
     }
   })
 
-  it('o aviso do Início some sem alertas não lidos', async () => {
+  it('o aviso do Resumo some sem alertas não lidos', async () => {
     vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert({ read_at: '2026-10-27T13:00:00Z' })]))
     const { container } = renderWith(<AlertBanner />)
     await vi.waitFor(() => expect(vi.mocked(api.alerts.list)).toHaveBeenCalled())
@@ -219,6 +219,29 @@ describe('sino de avisos', () => {
     }
   })
 
+  it('na Hoje, o aviso ao entrar espera a primeira página fora dela, e aparece uma vez só', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = (onToday: boolean) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <AlertsProvider>
+            <ToastProbe onToday={onToday} />
+          </AlertsProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view(true))
+    await vi.waitFor(() => expect(vi.mocked(api.alerts.list)).toHaveBeenCalled())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(vi.mocked(toast)).not.toHaveBeenCalled()
+    rerender(view(false))
+    await vi.waitFor(() => expect(vi.mocked(toast)).toHaveBeenCalledWith('Você tem 2 avisos'))
+    rerender(view(true))
+    rerender(view(false))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(vi.mocked(toast)).toHaveBeenCalledOnce()
+  })
+
   it('o aviso ao entrar fala no singular com um alerta', async () => {
     vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert()]))
     renderWith(<ToastProbe />)
@@ -282,7 +305,7 @@ describe('alertas e avisos juntos', () => {
     expect(items[0]).not.toContain('Resolvido')
   })
 
-  it('o aviso do Início mostra lembrete de hoje e vencido, mas não o de 2 dias nem detecções', async () => {
+  it('o aviso do Resumo mostra lembrete de hoje e vencido, mas não o de 2 dias nem detecções', async () => {
     vi.mocked(api.notices.list).mockResolvedValue(
       notices([
         overdue,

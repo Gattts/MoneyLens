@@ -1,15 +1,21 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
+import { toast } from 'sonner'
 import { describe, expect, it, vi } from 'vitest'
 
 import { AuthContext } from '@/features/auth/auth-context'
+import { alert, alerts } from '@/features/limits/test-data'
 import { api } from '@/lib/api'
 import { todayIso } from '@/lib/dates'
 
 import { AppLayout } from './AppLayout'
 
+vi.mock('sonner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('sonner')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+}))
 vi.mock('@/lib/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/api')>()
   return {
@@ -47,83 +53,113 @@ function renderLayout(isAdmin: boolean, path = '/') {
   )
 }
 
-async function openMore() {
-  await userEvent.click(screen.getByRole('button', { name: 'Mais' }))
-  return screen.getByRole('dialog', { name: 'Tudo no MoneyLens' })
-}
-
 describe('AppLayout', () => {
-  it('a barra tem Início, Lançamentos, Cartões, Metas e Mais', () => {
+  it('a barra tem só Hoje, Finanças e Metas, e não tem Mais', () => {
     renderLayout(false)
     const dock = screen.getByRole('navigation', { name: 'Principal' })
-    for (const name of ['Início', 'Lançamentos', 'Cartões', 'Metas'])
-      expect(within(dock).getByRole('link', { name })).toBeInTheDocument()
-    expect(within(dock).getByRole('button', { name: 'Mais' })).toBeInTheDocument()
-  })
-
-  it('o Mais lista o resto, e Usuários só aparece para administrador', async () => {
-    renderLayout(false)
-    const sheet = await openMore()
-    for (const name of ['Fixas', 'Importar', 'Tetos', 'Categorias', 'Previsão', 'Balanço anual', 'Configurações'])
-      expect(within(sheet).getByRole('link', { name })).toBeInTheDocument()
-    expect(within(sheet).queryByRole('link', { name: 'Usuários' })).not.toBeInTheDocument()
-  })
-
-  it('administrador vê Usuários no Mais', async () => {
-    renderLayout(true)
-    const sheet = await openMore()
-    expect(within(sheet).getByRole('link', { name: 'Usuários' })).toHaveAttribute('href', '/usuarios')
-  })
-
-  it('com o Mais aberto, a barra fica fora do alcance', async () => {
-    renderLayout(false)
-    await openMore()
-    expect(screen.queryByRole('navigation', { name: 'Principal' })).not.toBeInTheDocument()
-  })
-
-  it('o Esc no Mais fecha a folha e devolve o foco ao botão Mais', async () => {
-    renderLayout(false)
-    await openMore()
-    await userEvent.keyboard('{Escape}')
-    expect(screen.queryByRole('dialog', { name: 'Tudo no MoneyLens' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Mais' })).toHaveFocus()
-  })
-
-  it('escolher um item do Mais fecha a folha', async () => {
-    renderLayout(false, '/')
-    const sheet = await openMore()
-    await userEvent.click(within(sheet).getByRole('link', { name: 'Fixas' }))
-    expect(screen.queryByRole('dialog', { name: 'Tudo no MoneyLens' })).not.toBeInTheDocument()
-    expect(screen.getByRole('main')).toHaveAttribute('data-route', '/fixas')
-  })
-
-  it('o Mais fica ativo numa página que mora nele, inclusive numa subpágina', () => {
-    renderLayout(false, '/faturas/7')
-    const more = within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('button', { name: 'Mais' })
-    expect(more).toHaveAttribute('data-active', 'true')
+    expect(
+      within(dock)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('aria-label') ?? link.textContent),
+    ).toEqual(['Hoje', 'Finanças', 'Metas'])
+    expect(within(dock).queryByRole('button', { name: 'Mais' })).not.toBeInTheDocument()
   })
 
   it.each([
-    ['/', true],
+    ['/', 'Hoje'],
+    ['/financas', 'Finanças'],
+    ['/faturas/7', 'Finanças'],
+    ['/metas', 'Metas'],
+    ['/configuracoes', null],
+  ])('em %s, a barra acende %s', (path, name) => {
+    renderLayout(false, path)
+    const dock = screen.getByRole('navigation', { name: 'Principal' })
+    const lit = within(dock)
+      .getAllByRole('link')
+      .filter((link) => link.getAttribute('aria-current') === 'page')
+    expect(lit.map((link) => link.getAttribute('aria-label') ?? link.textContent)).toEqual(name ? [name] : [])
+  })
+
+  it.each([
+    ['/financas', true],
+    ['/lancamentos', true],
+    ['/faturas/7', true],
+    ['/categorias', true],
+    ['/', false],
+    ['/metas', false],
+    ['/configuracoes', false],
+  ])('as abas de Finanças em %s: %s', (path, shown) => {
+    renderLayout(false, path)
+    const tabs = screen.queryByRole('navigation', { name: 'Finanças' })
+    if (shown) expect(tabs).toBeInTheDocument()
+    else expect(tabs).not.toBeInTheDocument()
+  })
+
+  it('as abas de Finanças ficam no alto do conteúdo, antes da página', () => {
+    renderLayout(false, '/lancamentos')
+    expect(screen.getByRole('main').firstElementChild).toBe(screen.getByRole('navigation', { name: 'Finanças' }))
+  })
+
+  it.each([
+    ['/financas', true],
     ['/lancamentos', true],
     ['/tetos', true],
+    ['/', false],
     ['/fixas', false],
     ['/anual', false],
-  ])('pílula do mês em %s: %s', (path, shown) => {
+  ])('a pílula do mês aparece em /financas, /lancamentos e /tetos, e não em /: em %s, %s', (path, shown) => {
     renderLayout(false, path)
     const pill = screen.queryByRole('group', { name: 'Escolher mês' })
     if (shown) expect(pill).toBeInTheDocument()
     else expect(pill).not.toBeInTheDocument()
   })
 
-  it('o mês acompanha só as páginas com mês', async () => {
+  it('o mês acompanha só as páginas com mês, e não vai para a Hoje', () => {
     renderLayout(false, '/lancamentos?mes=2026-10')
     const dock = screen.getByRole('navigation', { name: 'Principal' })
-    expect(within(dock).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/?mes=2026-10')
-    expect(within(dock).getByRole('link', { name: 'Cartões' })).toHaveAttribute('href', '/cartoes')
-    const sheet = await openMore()
-    expect(within(sheet).getByRole('link', { name: 'Tetos' })).toHaveAttribute('href', '/tetos?mes=2026-10')
-    expect(within(sheet).getByRole('link', { name: 'Fixas' })).toHaveAttribute('href', '/fixas')
+    expect(within(dock).getByRole('link', { name: 'Hoje' })).toHaveAttribute('href', '/')
+    expect(within(dock).getByRole('link', { name: 'Finanças' })).toHaveAttribute('href', '/financas?mes=2026-10')
+    expect(within(dock).getByRole('link', { name: 'Metas' })).toHaveAttribute('href', '/metas')
+    const tabs = screen.getByRole('navigation', { name: 'Finanças' })
+    expect(within(tabs).getByRole('link', { name: 'Tetos' })).toHaveAttribute('href', '/tetos?mes=2026-10')
+    expect(within(tabs).getByRole('link', { name: 'Fixas' })).toHaveAttribute('href', '/fixas')
+  })
+
+  it('na Hoje, a barra do topo não fica presa e usa as cores do texto da capa', () => {
+    renderLayout(false, '/')
+    expect(screen.getByRole('banner')).not.toHaveClass('sticky')
+    expect(screen.getByRole('banner')).toHaveClass('today-topbar')
+  })
+
+  it('nas outras páginas, a barra do topo continua presa, com as cores da paleta', () => {
+    renderLayout(false, '/financas')
+    expect(screen.getByRole('banner')).toHaveClass('sticky')
+    expect(screen.getByRole('banner')).not.toHaveClass('today-topbar')
+  })
+
+  it.each([
+    ['/Lancamentos/', 'Lançamentos'],
+    ['/lancamentos/', 'Lançamentos'],
+    ['//financas', 'Resumo'],
+    ['/FATURAS/7', 'Importar'],
+  ])(
+    'maiúscula, barra no fim ou barra repetida vão para o endereço certo: em %s, as abas aparecem com %s acesa',
+    (path, tab) => {
+      renderLayout(false, path)
+      const tabs = screen.getByRole('navigation', { name: 'Finanças' })
+      expect(within(tabs).getByRole('link', { name: tab })).toHaveAttribute('aria-current', 'page')
+      const dock = screen.getByRole('navigation', { name: 'Principal' })
+      expect(within(dock).getByRole('link', { name: 'Finanças' })).toHaveAttribute('aria-current', 'page')
+    },
+  )
+
+  it('o endereço certo mantém o mês, e em // a Hoje abre com a barra do topo da capa', () => {
+    renderLayout(false, '/Lancamentos/?mes=2026-10')
+    const tabs = screen.getByRole('navigation', { name: 'Finanças' })
+    expect(within(tabs).getByRole('link', { name: 'Tetos' })).toHaveAttribute('href', '/tetos?mes=2026-10')
+    cleanup()
+    renderLayout(false, '//')
+    expect(screen.getByRole('banner')).toHaveClass('today-topbar')
   })
 
   it('a barra do topo tem o olho, o sino, o claro/escuro e o menu da conta', () => {
@@ -169,19 +205,36 @@ describe('AppLayout', () => {
     expect(screen.getByRole('main')).toHaveAttribute('data-route', '/lancamentos')
   })
 
+  it('na Hoje, o aviso rápido do sino ao entrar espera; fora dela, ele aparece', async () => {
+    sessionStorage.clear()
+    vi.mocked(toast).mockClear()
+    vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert({ id: 1 })]))
+    try {
+      renderLayout(false, '/')
+      await vi.waitFor(() => expect(api.alerts.list).toHaveBeenCalled())
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(toast).not.toHaveBeenCalled()
+      cleanup()
+      renderLayout(false, '/financas')
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Você tem 1 aviso'))
+    } finally {
+      vi.mocked(api.alerts.list).mockResolvedValue({ unread: 0, items: [] })
+      sessionStorage.clear()
+    }
+  })
+
   it('a marca do app é MoneyLens', () => {
     renderLayout(false)
     expect(screen.getAllByText('MoneyLens').length).toBeGreaterThan(0)
     expect(screen.queryByText('Financeiro')).not.toBeInTheDocument()
   })
 
-  it('os itens da barra e do Mais afundam ao pressionar', async () => {
-    renderLayout(false)
+  it('os itens da barra e as abas de Finanças afundam ao pressionar', () => {
+    renderLayout(false, '/financas')
     const dock = screen.getByRole('navigation', { name: 'Principal' })
     for (const link of within(dock).getAllByRole('link')) expect(link).toHaveClass('motion-press')
-    expect(within(dock).getByRole('button', { name: 'Mais' })).toHaveClass('motion-press')
-    const sheet = await openMore()
-    for (const link of within(sheet).getAllByRole('link')) expect(link).toHaveClass('motion-press')
+    const tabs = screen.getByRole('navigation', { name: 'Finanças' })
+    for (const link of within(tabs).getAllByRole('link')) expect(link).toHaveClass('motion-press')
   })
 
   it('cada página entra num bloco novo (que anima na chegada); trocar o mês não refaz o bloco', async () => {
@@ -196,7 +249,7 @@ describe('AppLayout', () => {
           >
             <Routes>
               <Route element={<AppLayout />}>
-                <Route path="/" element={<p>Página Início</p>} />
+                <Route path="/" element={<p>Página Hoje</p>} />
                 <Route path="/lancamentos" element={<p>Página Lançamentos</p>} />
               </Route>
             </Routes>
@@ -209,8 +262,8 @@ describe('AppLayout', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
     expect(screen.getByText('Página Lançamentos').closest('[data-page]')).toBe(block)
     const dock = screen.getByRole('navigation', { name: 'Principal' })
-    await userEvent.click(within(dock).getByRole('link', { name: /Início/ }))
-    const next = (await screen.findByText('Página Início')).closest('[data-page]')
+    await userEvent.click(within(dock).getByRole('link', { name: 'Hoje' }))
+    const next = (await screen.findByText('Página Hoje')).closest('[data-page]')
     expect(next).not.toBeNull()
     expect(next).not.toBe(block)
   })

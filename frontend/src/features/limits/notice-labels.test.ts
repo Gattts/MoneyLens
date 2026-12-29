@@ -163,7 +163,7 @@ describe('avisos de sobra', () => {
     )
   })
 
-  it('só o "faltar" entra no destaque do Início e no aviso rápido', () => {
+  it('só o "faltar" entra no destaque do Resumo e no aviso rápido', () => {
     expect(HIGHLIGHTED_KINDS).toContain('leftover_short')
     expect(HIGHLIGHTED_KINDS).not.toContain('leftover_low')
   })

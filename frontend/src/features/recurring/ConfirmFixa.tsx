@@ -3,6 +3,7 @@ import { type ReactNode, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { todayIso } from '@/lib/dates'
+import { cn } from '@/lib/utils'
 
 /**
  * Confirmar uma fixa. A de hoje ou de depois confirma direto. A vencida pergunta o dia em que o dinheiro entrou ou
@@ -19,6 +20,7 @@ export function ConfirmFixa({
   askDate = true,
   icon = null,
   disabled = false,
+  controlClassName,
   onConfirm,
 }: {
   name: string
@@ -27,6 +29,8 @@ export function ConfirmFixa({
   askDate?: boolean
   icon?: ReactNode
   disabled?: boolean
+  /** Classe a mais em cada botão e no campo do dia: o card Dinheiro da Hoje passa a altura de toque do celular. */
+  controlClassName?: string
   onConfirm: (date?: string) => void
 }) {
   const today = todayIso()
@@ -43,7 +47,14 @@ export function ConfirmFixa({
         variant="outline"
         disabled={disabled}
         aria-label={label}
-        onClick={() => (overdue ? setAsking(true) : onConfirm(undefined))}
+        className={controlClassName}
+        onClick={(event) => {
+          // O 2º clique de um clique (ou toque) duplo chega com detail 2, às vezes já no Confirmar da fixa que subiu
+          // para o lugar desta. O teclado manda 0, então Enter e Espaço continuam valendo.
+          if (event.detail > 1) return
+          if (overdue) setAsking(true)
+          else onConfirm(undefined)
+        }}
       >
         {icon} Confirmar
       </Button>
@@ -66,17 +77,17 @@ export function ConfirmFixa({
         <Input
           id={inputId}
           type="date"
-          className="h-8 w-auto"
+          className={cn('h-8 w-auto', controlClassName)}
           max={today}
           required
           value={date}
           onChange={(event) => setDate(event.target.value)}
         />
       </span>
-      <Button size="sm" type="submit" disabled={disabled || !valid} aria-label={label}>
+      <Button size="sm" type="submit" disabled={disabled || !valid} aria-label={label} className={controlClassName}>
         Confirmar
       </Button>
-      <Button size="sm" type="button" variant="ghost" onClick={() => setAsking(false)}>
+      <Button size="sm" type="button" variant="ghost" className={controlClassName} onClick={() => setAsking(false)}>
         Cancelar
       </Button>
     </form>

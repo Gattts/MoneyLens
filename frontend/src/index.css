@@ -20,6 +20,8 @@
   --color-dock-foreground: var(--dock-foreground);
   --color-dock-active: var(--dock-active);
   --color-dock-border: var(--dock-border);
+  --color-dock-pill: var(--dock-pill);
+  --color-dock-pill-foreground: var(--dock-pill-foreground);
   --font-heading: var(--app-font);
   --font-sans: var(--app-font);
   --color-chart-5: var(--chart-5);
@@ -100,6 +102,8 @@
   --dock-foreground: #b9c3cf;
   --dock-active: #e3925c;
   --dock-border: transparent;
+  --dock-pill: rgb(227 146 92 / 22%);
+  --dock-pill-foreground: #f0b088;
   --needs: #3d6fb6;
   --wants: #8a5bbd;
   --savings: #2f6f6a;
@@ -108,6 +112,31 @@
   --chart-3: #8a5bbd;
   --chart-4: #2f6f6a;
   --chart-5: #7a8796;
+  /* A Hoje, por cima da capa: o céu atrás da coluna, a luz e a sombra da paisagem e o vidro de cada parte. */
+  --today-sky-1: #34414f;
+  --today-sky-2: #6e4c42;
+  --today-land-light: #ffe1bd;
+  --today-land-dark: #1e2230;
+  --today-text: #ffffff;
+  --today-muted: rgb(255 255 255 / 88%);
+  --today-accent: #ffd2b3;
+  --today-income: #7ef0a8;
+  --today-expense: #ffbdb2;
+  --today-avatar-foreground: #243447;
+  --today-hover: rgb(255 255 255 / 14%);
+  --today-chip: rgb(255 255 255 / 60%);
+  --today-chip-border: rgb(255 255 255 / 70%);
+  --today-chip-foreground: #243447;
+  --today-notice: rgb(22 26 36 / 66%);
+  --today-notice-foreground: #ffffff;
+  --today-notice-muted: rgb(255 255 255 / 80%);
+  --today-notice-icon: #ffd2b3;
+  --today-notice-icon-bg: rgb(227 146 92 / 30%);
+  --today-notice-go: #ffffff;
+  --today-notice-go-foreground: #243447;
+  --today-card: rgb(255 255 255 / 92%);
+  --today-card-border: rgb(255 255 255 / 60%);
+  --today-card-divider: #ece5da;
 }
 
 /* Lente, claro. */
@@ -141,6 +170,8 @@
   --dock-foreground: #48615f;
   --dock-active: #1f6f68;
   --dock-border: transparent;
+  --dock-pill: rgb(31 111 104 / 14%);
+  --dock-pill-foreground: #134944;
   --needs: #3d6fb6;
   --wants: #8a5bbd;
   --savings: #1f6f68;
@@ -149,6 +180,31 @@
   --chart-3: #8a5bbd;
   --chart-4: #5a96e6;
   --chart-5: #6f8986;
+  /* A Hoje, por cima da capa: o céu atrás da coluna, a luz e a sombra da paisagem e o vidro de cada parte. */
+  --today-sky-1: #c9e3df;
+  --today-sky-2: #e2f0ee;
+  --today-land-light: #ffffff;
+  --today-land-dark: #163f3b;
+  --today-text: #0f2b2a;
+  --today-muted: #3f5856;
+  --today-accent: #1f6f68;
+  --today-income: #0f6b34;
+  --today-expense: #a82626;
+  --today-avatar-foreground: #ffffff;
+  --today-hover: rgb(15 43 42 / 8%);
+  --today-chip: rgb(255 255 255 / 62%);
+  --today-chip-border: rgb(255 255 255 / 95%);
+  --today-chip-foreground: #0f2b2a;
+  --today-notice: rgb(255 255 255 / 82%);
+  --today-notice-foreground: #0f2b2a;
+  --today-notice-muted: #48615f;
+  --today-notice-icon: #1f6f68;
+  --today-notice-icon-bg: rgb(31 111 104 / 14%);
+  --today-notice-go: #0f2b2a;
+  --today-notice-go-foreground: #ffffff;
+  --today-card: rgb(255 255 255 / 90%);
+  --today-card-border: rgb(255 255 255 / 95%);
+  --today-card-divider: rgb(15 43 42 / 8%);
 }
 
 /* Preto e branco, claro. */
@@ -179,6 +235,8 @@
   --dock-foreground: #a1a1aa;
   --dock-active: #ffffff;
   --dock-border: transparent;
+  --dock-pill: rgb(255 255 255 / 16%);
+  --dock-pill-foreground: #ffffff;
   --needs: #27272a;
   --wants: #52525b;
   --savings: #68686f; /* 4,86:1 sobre o fundo claro: a poupança também é texto */
@@ -187,6 +245,31 @@
   --chart-3: #52525b;
   --chart-4: #71717a;
   --chart-5: #a1a1aa;
+  /* A Hoje, por cima da capa: o céu atrás da coluna, a luz e a sombra da paisagem e o vidro de cada parte. */
+  --today-sky-1: #e1e1e5;
+  --today-sky-2: #efeff1;
+  --today-land-light: #ffffff;
+  --today-land-dark: #1f1f22;
+  --today-text: #18181b;
+  --today-muted: #52525b;
+  --today-accent: #18181b;
+  --today-income: #0f6b34;
+  --today-expense: #a82626;
+  --today-avatar-foreground: #fafafa;
+  --today-hover: rgb(24 24 27 / 8%);
+  --today-chip: rgb(255 255 255 / 85%);
+  --today-chip-border: #e4e4e7;
+  --today-chip-foreground: #18181b;
+  --today-notice: rgb(255 255 255 / 85%);
+  --today-notice-foreground: #18181b;
+  --today-notice-muted: #52525b;
+  --today-notice-icon: #18181b;
+  --today-notice-icon-bg: #f0f0f2;
+  --today-notice-go: #18181b;
+  --today-notice-go-foreground: #fafafa;
+  --today-card: rgb(255 255 255 / 90%);
+  --today-card-border: #e4e4e7;
+  --today-card-divider: #ececef;
 }
 
 /* Cobre, escuro. */
@@ -220,6 +303,8 @@
   --dock-foreground: #8d9aab;
   --dock-active: #e3925c;
   --dock-border: #243140;
+  --dock-pill: rgb(227 146 92 / 18%);
+  --dock-pill-foreground: #e3925c;
   --needs: #6f9fe0;
   --wants: #b08be0;
   --savings: #6cc3b8;
@@ -228,6 +313,31 @@
   --chart-3: #b08be0;
   --chart-4: #6cc3b8;
   --chart-5: #8d9aab;
+  /* A Hoje, por cima da capa: o céu atrás da coluna, a luz e a sombra da paisagem e o vidro de cada parte. */
+  --today-sky-1: #0a1018;
+  --today-sky-2: #131e2d;
+  --today-land-light: #69574f;
+  --today-land-dark: #090c12;
+  --today-text: #dfe5ec;
+  --today-muted: #b4bfcc;
+  --today-accent: #e3925c;
+  --today-income: #4ade80;
+  --today-expense: #f87171;
+  --today-avatar-foreground: #0d141c;
+  --today-hover: rgb(255 255 255 / 10%);
+  --today-chip: rgb(13 20 28 / 50%);
+  --today-chip-border: rgb(255 255 255 / 16%);
+  --today-chip-foreground: #dfe5ec;
+  --today-notice: rgb(13 20 28 / 60%);
+  --today-notice-foreground: #dfe5ec;
+  --today-notice-muted: #9aa7b6;
+  --today-notice-icon: #e3925c;
+  --today-notice-icon-bg: rgb(227 146 92 / 22%);
+  --today-notice-go: #dfe5ec;
+  --today-notice-go-foreground: #0d141c;
+  --today-card: rgb(26 36 49 / 86%);
+  --today-card-border: #2c3948;
+  --today-card-divider: #2c3948;
 }
 
 /* Lente, escuro. */
@@ -256,10 +366,12 @@
   --border: rgb(255 255 255 / 12%);
   --input: #7c9d98;
   --ring: #3fb3a5;
-  --dock: rgb(255 255 255 / 10%);
+  --dock: rgb(13 26 25 / 80%);
   --dock-foreground: #a9c4c0;
   --dock-active: #3fb3a5;
   --dock-border: transparent;
+  --dock-pill: rgb(63 179 165 / 16%);
+  --dock-pill-foreground: #5ec4b6;
   --needs: #7aa7e8;
   --wants: #b892e6;
   --savings: #3fb3a5;
@@ -268,6 +380,31 @@
   --chart-3: #b892e6;
   --chart-4: #8fd3c9;
   --chart-5: #a9c4c0;
+  /* A Hoje, por cima da capa: o céu atrás da coluna, a luz e a sombra da paisagem e o vidro de cada parte. */
+  --today-sky-1: #040b0a;
+  --today-sky-2: #091a18;
+  --today-land-light: #5a8a83;
+  --today-land-dark: #020706;
+  --today-text: #dcebe8;
+  --today-muted: #a9c4c0;
+  --today-accent: #3fb3a5;
+  --today-income: #4ade80;
+  --today-expense: #f87171;
+  --today-avatar-foreground: #0d1a19;
+  --today-hover: rgb(255 255 255 / 10%);
+  --today-chip: rgb(13 26 25 / 50%);
+  --today-chip-border: rgb(255 255 255 / 14%);
+  --today-chip-foreground: #dcebe8;
+  --today-notice: rgb(13 26 25 / 70%);
+  --today-notice-foreground: #dcebe8;
+  --today-notice-muted: #a9c4c0;
+  --today-notice-icon: #3fb3a5;
+  --today-notice-icon-bg: rgb(63 179 165 / 20%);
+  --today-notice-go: #dcebe8;
+  --today-notice-go-foreground: #0d1a19;
+  --today-card: rgb(13 26 25 / 80%);
+  --today-card-border: rgb(255 255 255 / 12%);
+  --today-card-divider: rgb(255 255 255 / 10%);
 }
 
 /* Preto e branco, escuro. */
@@ -298,6 +435,8 @@
   --dock-foreground: #a1a1aa;
   --dock-active: #fafafa;
   --dock-border: transparent;
+  --dock-pill: rgb(255 255 255 / 14%);
+  --dock-pill-foreground: #fafafa;
   --needs: #e4e4e7;
   --wants: #a1a1aa;
   --savings: #85858e; /* 4,85:1 sobre o cartão escuro: a poupança também é texto */
@@ -306,6 +445,31 @@
   --chart-3: #a1a1aa;
   --chart-4: #71717a;
   --chart-5: #52525b;
+  /* A Hoje, por cima da capa: o céu atrás da coluna, a luz e a sombra da paisagem e o vidro de cada parte. */
+  --today-sky-1: #060607;
+  --today-sky-2: #0f0f11;
+  --today-land-light: #78787f;
+  --today-land-dark: #050506;
+  --today-text: #fafafa;
+  --today-muted: #a1a1aa;
+  --today-accent: #fafafa;
+  --today-income: #4ade80;
+  --today-expense: #f87171;
+  --today-avatar-foreground: #18181b;
+  --today-hover: rgb(255 255 255 / 10%);
+  --today-chip: rgb(24 24 27 / 50%);
+  --today-chip-border: rgb(255 255 255 / 14%);
+  --today-chip-foreground: #fafafa;
+  --today-notice: rgb(39 39 42 / 80%);
+  --today-notice-foreground: #fafafa;
+  --today-notice-muted: #a1a1aa;
+  --today-notice-icon: #fafafa;
+  --today-notice-icon-bg: rgb(255 255 255 / 10%);
+  --today-notice-go: #fafafa;
+  --today-notice-go-foreground: #18181b;
+  --today-card: rgb(24 24 27 / 86%);
+  --today-card-border: #27272a;
+  --today-card-divider: #27272a;
 }
 
 /* Cores do dinheiro, iguais nas três paletas: entrada, saída e atenção (texto e barra). */
@@ -519,6 +683,89 @@
     background-image: radial-gradient(circle, var(--border) 1px, transparent 1.5px);
     background-size: 22px 22px;
     mask-image: radial-gradient(ellipse at center, transparent 25%, black 75%);
+  }
+}
+
+/*
+ * As abas de Finanças rolam para o lado sem barra de rolagem à mostra. O esmaecido só aparece do lado em que ainda há
+ * abas (o FinanceTabs liga data-more-left e data-more-right); sem eles, as pontas do degradê ficam em 0 e nada some.
+ */
+@layer components {
+  .finance-tabs {
+    --tabs-fade-left: 0px;
+    --tabs-fade-right: 0px;
+    scrollbar-width: none;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black var(--tabs-fade-left),
+      black calc(100% - var(--tabs-fade-right)),
+      transparent
+    );
+  }
+  .finance-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .finance-tabs[data-more-left] {
+    --tabs-fade-left: 2rem;
+  }
+  .finance-tabs[data-more-right] {
+    --tabs-fade-right: 2rem;
+  }
+}
+
+/*
+ * A Hoje por cima da capa. Cada parte troca as variáveis que os componentes já usam pelas da capa (--today-*, nos
+ * blocos das paletas): a barra do topo, a coluna da esquerda, o aviso e o card. O atalho não troca o --ring: o anel
+ * de foco dele fica do lado de fora, por cima do céu, e usa o da coluna. O atalho não muda de fundo no hover; o
+ * retorno do toque vem do motion-press.
+ */
+@layer components {
+  .today-topbar {
+    color: var(--today-text);
+    --foreground: var(--today-text);
+    --brand: var(--today-accent);
+    --primary: var(--today-text);
+    --primary-foreground: var(--today-avatar-foreground);
+    --muted: var(--today-hover);
+    --ring: var(--today-text);
+  }
+  .today-column {
+    color: var(--today-text);
+    --foreground: var(--today-text);
+    --muted-foreground: var(--today-muted);
+    --income: var(--today-income);
+    --expense: var(--today-expense);
+    --muted: var(--today-hover);
+    --primary: var(--today-text);
+    --primary-foreground: var(--today-avatar-foreground);
+    --ring: var(--today-text);
+  }
+  .today-chip {
+    background-color: var(--today-chip);
+    border: 1px solid var(--today-chip-border);
+    color: var(--today-chip-foreground);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  .today-notice {
+    background-color: var(--today-notice);
+    color: var(--today-notice-foreground);
+    --foreground: var(--today-notice-foreground);
+    --muted-foreground: var(--today-notice-muted);
+    --ring: var(--today-notice-foreground);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  .today-notice-go {
+    background-color: var(--today-notice-go);
+    color: var(--today-notice-go-foreground);
+  }
+  .today-card {
+    --card: var(--today-card);
+    --border: var(--today-card-border);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
   }
 }
 

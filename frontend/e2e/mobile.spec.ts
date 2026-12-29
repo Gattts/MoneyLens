@@ -1,6 +1,16 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 
-import { createTransaction, focusCoveredByBars, login, navigate, unique } from './helpers'
+import {
+  createTransaction,
+  expenseCategory,
+  focusCoveredByBars,
+  iso,
+  login,
+  loginAsNewUser,
+  navigate,
+  touchArea,
+  unique,
+} from './helpers'
 
 test('no celular, a barra flutuante navega e dá para lançar um gasto', async ({ page }) => {
   await login(page)
@@ -21,11 +31,11 @@ test('no celular, o aviso rápido não cobre a pílula do mês: logo depois de s
   await expect.poll(() => new URL(page.url()).searchParams.get('mes')).not.toBe(before)
 })
 
-test('no celular, Metas fica no Mais', async ({ page }) => {
+test('no celular, a barra mostra Hoje, Finanças e Metas', async ({ page }) => {
   await login(page)
-  await expect(
-    page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Metas', exact: true }),
-  ).toBeHidden()
+  const dock = page.getByRole('navigation', { name: 'Principal' })
+  for (const name of ['Hoje', 'Finanças', 'Metas'])
+    await expect(dock.getByRole('link', { name, exact: true })).toBeVisible()
   await navigate(page, 'Metas')
   await expect(page.getByRole('heading', { name: 'Metas' })).toBeVisible()
 })
@@ -33,8 +43,8 @@ test('no celular, Metas fica no Mais', async ({ page }) => {
 test('no celular, cada item da barra tem pelo menos 44 × 44', async ({ page }) => {
   await login(page)
   const dock = page.getByRole('navigation', { name: 'Principal' })
-  const targets = [...(await dock.getByRole('link').all()), dock.getByRole('button', { name: 'Mais' })]
-  expect(targets.length).toBe(4) // Início, Lançamentos, Cartões e Mais
+  const targets = await dock.getByRole('link').all()
+  expect(targets.length).toBe(3) // Hoje, Finanças e Metas
   for (const target of targets) {
     const box = await target.boundingBox()
     expect(box!.width).toBeGreaterThanOrEqual(44)
@@ -42,13 +52,283 @@ test('no celular, cada item da barra tem pelo menos 44 × 44', async ({ page }) 
   }
 })
 
+// Spec 8.11: no celular, alvos de toque de pelo menos 44px, também nas abas de Finanças.
+test('no celular, cada aba de Finanças tem pelo menos 44 × 44', async ({ page }) => {
+  await login(page)
+  await navigate(page, 'Lançamentos')
+  const targets = await page.getByRole('navigation', { name: 'Finanças' }).getByRole('link').all()
+  expect(targets.length).toBeGreaterThan(5)
+  for (const target of targets) {
+    const box = await target.boundingBox()
+    expect(box!.width).toBeGreaterThanOrEqual(44)
+    expect(box!.height).toBeGreaterThanOrEqual(44)
+  }
+})
+
+test('no celular, o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Tetos responde', async ({
+  page,
+}) => {
+  await login(page)
+  await navigate(page, 'Lançamentos')
+  await createTransaction(page, unique('Aviso'), '12,34', '🍽️ Comida fora') // espera o "Lançamento salvo."
+  // Com o aviso por cima, o toque não chega na aba (e o aviso não some com o dedo em cima dele).
+  const tabs = page.getByRole('navigation', { name: 'Finanças' })
+  const bar = (await tabs.boundingBox())!
+  // O aviso entra descendo do alto: a conta vale para onde ele para.
+  const toast = page.locator('[data-sonner-toast]').first()
+  await expect.poll(async () => (await toast.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(bar.y + bar.height)
+  await tabs.getByRole('link', { name: 'Tetos', exact: true }).click({ timeout: 3000 })
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/tetos')
+})
+
+test('no celular, a barra de abas rola e a aba aberta fica à vista', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await login(page)
+  await page.goto('/categorias')
+  const tabs = page.getByRole('navigation', { name: 'Finanças' })
+  // As nove abas não cabem em 390px: a barra rola dentro dela mesma, e a aberta (a última) já chega à vista.
+  expect(await tabs.evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeGreaterThan(0)
+  await expect(tabs.getByRole('link', { name: 'Categorias', exact: true })).toBeInViewport({ ratio: 1 })
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+})
+
+// A seta do aviso tem 36px desenhados e a área de toque estendida a 44px (o ::after); o X tem 44px. Um toque a 21px
+// do meio, nos quatro lados, ainda cai no botão.
+test('no celular, a seta e o X do aviso têm alvo de toque de pelo menos 44 × 44', async ({ page }) => {
+  await loginAsNewUser(page)
+  const notice = page.getByRole('region', { name: 'Aviso', exact: true })
+  const targets = [
+    notice.getByRole('link', { name: 'Cadastrar salário' }),
+    notice.getByRole('button', { name: 'Esconder aviso até amanhã' }),
+  ]
+  for (const target of targets) {
+    await expect(target).toBeVisible()
+    const hits = await target.evaluate((node) => {
+      const box = node.getBoundingClientRect()
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
+      return [
+        [-21, 0],
+        [21, 0],
+        [0, -21],
+        [0, 21],
+      ].map(([dx, dy]) => {
+        const hit = document.elementFromPoint(x + dx, y + dy)
+        return hit !== null && node.contains(hit)
+      })
+    })
+    expect(hits).toEqual([true, true, true, true])
+  }
+})
+
+/** "AAAA-MM-DD" de `offset` dias depois de hoje, no fuso do aparelho. */
+function dayFrom(offset: number) {
+  const now = new Date()
+  return iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset))
+}
+
+/** "AAAA-MM" de `offset` meses depois de `month`. */
+function monthAfter(month: string, offset: number) {
+  const [year, number] = month.split('-').map(Number)
+  return iso(new Date(year, number - 1 + offset, 1)).slice(0, 7)
+}
+
+/** Os alvos com menos de 44 × 44 de toque, ou com parte do próprio desenho coberta por um vizinho. */
+async function smallTargets(targets: Array<[string, Locator]>) {
+  const small = []
+  for (const [label, target] of targets) {
+    const { height, width, lost } = await touchArea(target)
+    if (height < 44 || width < 44 || lost.length > 0) small.push({ label, height, width, lost: lost.slice(0, 3) })
+  }
+  return small
+}
+
+// Spec 8.11: no celular, alvos de toque de pelo menos 44px, também dentro do card Dinheiro. Para ter todos os tipos de
+// linha de "Para resolver" em qualquer dia do mês, a fixa atrasada e as faturas entram na resposta de verdade do
+// /api/leftover; a fatura vencida e as próximas são de um cartão de verdade, e a janela delas abre com dados reais.
+test('no celular, cada botão e link do card Dinheiro tem alvo de toque de pelo menos 44 × 44, sem cobrir o vizinho', async ({
+  page,
+}) => {
+  await loginAsNewUser(page) // sem saldo: o card mostra o Informar saldo
+  const name = unique('Toque')
+  const card = await (
+    await page.request.post('/api/cards', { data: { name, limit_cents: 300_000, closing_day: 10, due_day: 20 } })
+  ).json()
+  const open: string = card.current_invoice.month
+  const spent = await page.request.post('/api/transactions', {
+    data: {
+      description: 'Café',
+      kind: 'expense',
+      amount_cents: 750,
+      date: dayFrom(0),
+      category_id: await expenseCategory(page),
+      payment_method: 'pix',
+    },
+  })
+  expect(spent.ok()).toBe(true)
+  const invoice = (month: string, status: 'overdue' | 'closed', due: string) => ({
+    date: status === 'overdue' ? dayFrom(0) : due,
+    kind: 'invoice',
+    name,
+    amount_cents: -12_000,
+    balance_after_cents: null,
+    card_id: card.id,
+    invoice_month: month,
+    status,
+    due_date: due,
+  })
+  await page.route('**/api/leftover', async (route) => {
+    const response = await route.fetch()
+    const real = await response.json()
+    await route.fulfill({
+      response,
+      json: {
+        ...real,
+        pending_until_today: [
+          { rule_id: 990_001, description: 'Fixa atrasada', date: dayFrom(-1), amount_cents: -4_500 },
+          { rule_id: 990_002, description: 'Fixa de hoje', date: dayFrom(0), amount_cents: -4_500 },
+        ],
+        // Na lista: a fixa atrasada, a fatura vencida, a fixa de hoje e a fatura de daqui a 3 dias, logo acima do Ver
+        // mais; a de daqui a 5 dias fica escondida.
+        items: [
+          ...real.items,
+          invoice(open, 'overdue', dayFrom(-1)),
+          invoice(monthAfter(open, 1), 'closed', dayFrom(3)),
+          invoice(monthAfter(open, 2), 'closed', dayFrom(5)),
+        ],
+      },
+    })
+  })
+  await page.reload() // os dados criados pela API não estão no cache da tela
+
+  const money = page.getByRole('region', { name: 'Dinheiro', exact: true })
+  const upcoming = money
+    .getByRole('listitem')
+    .filter({ hasText: /vence \d/ })
+    .getByRole('button')
+  await expect(money.getByRole('button', { name: 'Marcar como paga' })).toBeVisible()
+  await expect(upcoming).toBeVisible()
+  expect
+    .soft(
+      await smallTargets([
+        ['Finanças →', money.getByRole('link', { name: 'Finanças', exact: true })],
+        ['Informar saldo', money.getByRole('button', { name: 'Informar saldo' })],
+        ['Confirmar da fixa atrasada', money.getByRole('button', { name: 'Confirmar Fixa atrasada' })],
+        ['Marcar como paga', money.getByRole('button', { name: 'Marcar como paga' })],
+        ['Confirmar da fixa de hoje', money.getByRole('button', { name: 'Confirmar Fixa de hoje' })],
+        ['fatura dos próximos dias', upcoming],
+        ['Ver mais', money.getByRole('button', { name: 'Ver mais 1' })],
+        ['Ver todos', money.getByRole('link', { name: 'Ver todos' })],
+      ]),
+    )
+    .toEqual([])
+
+  // A fixa atrasada pergunta o dia: o campo e os dois botões também.
+  await money.getByRole('button', { name: 'Confirmar Fixa atrasada' }).click()
+  expect(
+    await smallTargets([
+      ['dia da fixa atrasada', money.getByLabel('Dia em que o dinheiro saiu')],
+      ['Confirmar com o dia', money.getByRole('button', { name: 'Confirmar Fixa atrasada' })],
+      ['Cancelar', money.getByRole('button', { name: 'Cancelar' })],
+    ]),
+  ).toEqual([])
+})
+
+test('no celular, o Tentar de novo do card Dinheiro tem alvo de toque de pelo menos 44 × 44', async ({ page }) => {
+  await loginAsNewUser(page)
+  await page.route('**/api/leftover', (route) => route.fulfill({ status: 500, json: { detail: 'Falhou.' } }))
+  await page.reload()
+  const money = page.getByRole('region', { name: 'Dinheiro', exact: true })
+  // O erro do servidor ainda tenta mais duas vezes (1 s e 2 s) antes do aviso.
+  const retry = money.getByRole('button', { name: 'Não deu para carregar. Tentar de novo' })
+  await expect(retry).toBeVisible({ timeout: 15_000 })
+  expect(await smallTargets([['Tentar de novo', retry]])).toEqual([])
+})
+
+test('no celular, o foco do teclado nunca fica atrás da barra na Hoje', async ({ page }) => {
+  await loginAsNewUser(page)
+  expect(await focusCoveredByBars(page)).toEqual([])
+})
+
 test('no celular, o fim de uma página longa fica acima da barra', async ({ page }) => {
   await login(page)
   await navigate(page, 'Categorias')
+  // A lista chega depois da troca de rota: rolar antes dela deixaria o fim da página mais para baixo.
+  await page.waitForLoadState('networkidle')
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   const last = await page.locator('main').getByRole('button').last().boundingBox()
   const dock = await page.getByRole('navigation', { name: 'Principal' }).boundingBox()
   expect(last!.y + last!.height).toBeLessThanOrEqual(dock!.y)
+})
+
+type Box = { x: number; y: number; width: number; height: number }
+
+/** Quanto de `a`, cortado na largura da tela, fica embaixo de `b`, em px². */
+function coveredArea(a: Box, b: Box, screenWidth: number) {
+  const left = Math.max(a.x, 0)
+  const right = Math.min(a.x + a.width, screenWidth)
+  const width = Math.min(right, b.x + b.width) - Math.max(left, b.x)
+  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+  return Math.max(0, width) * Math.max(0, height)
+}
+
+// Spec 8.9: no celular, a raposa e o trenó também aparecem. Eles ficam no quarto de baixo da tela; com o card Dinheiro
+// cheio, a página passa da tela, e no fim dela nem o card nem a barra podem ficar por cima deles.
+test('no celular, com o card Dinheiro cheio, o fim da Hoje deixa ver a raposa e o trenó', async ({ page }) => {
+  await loginAsNewUser(page)
+  const now = new Date()
+  const today = iso(now)
+  const categories: Array<{ id: number; kind: string }> = await (await page.request.get('/api/categories')).json()
+  const category = (kind: string) => categories.find((item) => item.kind === kind)?.id
+  const post = async (path: string, data: object) => expect((await page.request.post(path, { data })).ok()).toBe(true)
+  await post('/api/account-balance', {
+    amount_cents: 328_450,
+    as_of: iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)),
+  })
+  for (const description of ['Academia', 'Internet']) {
+    await post('/api/recurring', {
+      description,
+      kind: 'expense',
+      amount_cents: 9_990,
+      category_id: category('expense'),
+      day_of_month: now.getDate(),
+      payment_method: 'pix',
+      start_month: today.slice(0, 7),
+    })
+  }
+  const entries = [
+    ['Mercado', 'expense', 18_754],
+    ['Padaria', 'expense', 2_350],
+    ['Reembolso do almoço', 'income', 4_500],
+  ] as const
+  for (const [description, kind, amount_cents] of entries) {
+    await post('/api/transactions', {
+      description,
+      kind,
+      amount_cents,
+      date: today,
+      category_id: category(kind),
+      payment_method: 'pix',
+    })
+  }
+
+  const covers = [
+    { appearance: { palette: 'lente', theme_mode: 'escuro' }, scene: 'lente-noite', part: 'fox' },
+    { appearance: { palette: 'pb', theme_mode: 'claro' }, scene: 'pb-dia', part: 'sled' },
+  ]
+  for (const { appearance, scene, part } of covers) {
+    expect((await page.request.put('/api/auth/me/aparencia', { data: appearance })).ok()).toBe(true)
+    await page.reload()
+    await expect(page.locator(`[data-cover='${scene}']`)).toBeAttached()
+    await expect(page.getByRole('heading', { name: 'Lançados hoje' })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    const animal = (await page.locator(`[data-part='${part}']`).boundingBox())!
+    const card = (await page.getByRole('region', { name: 'Dinheiro', exact: true }).boundingBox())!
+    const dock = (await page.getByRole('navigation', { name: 'Principal' }).boundingBox())!
+    const width = page.viewportSize()!.width
+    expect(coveredArea(animal, card, width) + coveredArea(animal, dock, width), part).toBe(0)
+  }
 })
 
 test('no celular, o foco do teclado nunca fica atrás das barras', async ({ page }) => {
@@ -63,8 +343,17 @@ test('no celular, a lente abre os atalhos dentro da tela', async ({ page }) => {
   const lens = page.getByRole('button', { name: 'Criar' })
   await lens.click()
   await expect(page.getByRole('menuitem')).toHaveCount(4)
-  // Espera os atalhos chegarem ao lugar (a transição de cada um termina em uns 320 ms).
-  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'))
+  // Espera os atalhos chegarem ao lugar (a transição de cada um termina em uns 320 ms). As animações da capa da Hoje
+  // não acabam nunca: ficam de fora da espera.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          animation.playState !== 'running' ||
+          (animation.effect as KeyframeEffect | null)?.target?.closest('[data-cover]'),
+      ),
+  )
   for (const target of [lens, ...(await page.getByRole('menuitem').all())]) {
     const box = (await target.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
@@ -77,6 +366,7 @@ test('no celular, a lente abre os atalhos dentro da tela', async ({ page }) => {
 
 for (const path of [
   '/',
+  '/financas',
   '/lancamentos',
   // Fora do mês atual, a pílula ganha o "Mês atual": é a barra do topo mais larga.
   '/lancamentos?mes=2020-09',

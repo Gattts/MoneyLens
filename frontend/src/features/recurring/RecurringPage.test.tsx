@@ -158,12 +158,12 @@ describe('RecurringPage', () => {
     expect(chipTexts()).toEqual(['Entradas ↑ R$ 5.000,00', 'Saídas R$ 0,00'])
   })
 
-  it('sem fixa ativa no mês, o título fica simples, com a descrição (que fala do Início)', async () => {
+  it('sem fixa ativa no mês, o título fica simples, com a descrição (que fala do Resumo)', async () => {
     vi.mocked(api.recurring.list).mockResolvedValue([ENDED])
     renderPage()
     expect(
       await screen.findByText(
-        'Receitas e despesas que se repetem todo mês. Elas aparecem como previstas no Início até você confirmar.',
+        'Receitas e despesas que se repetem todo mês. Elas aparecem como previstas no Resumo até você confirmar.',
       ),
     ).toBeInTheDocument()
     expect(chipTexts()).toEqual([])

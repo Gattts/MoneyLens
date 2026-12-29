@@ -4,7 +4,7 @@ import { login, navigate } from './helpers'
 
 const pad = (value: number) => String(value).padStart(2, '0')
 
-test('a previsão do mês aparece resumida no Início e completa na página Previsão, com o modelo base', async ({
+test('a previsão do mês aparece resumida no Resumo e completa na página Previsão, com o modelo base', async ({
   page,
 }) => {
   await login(page)
@@ -24,9 +24,10 @@ test('a previsão do mês aparece resumida no Início e completa na página Prev
   expect(created.ok()).toBe(true)
   await page.reload() // os dados criados pela API não estão no cache da tela
 
-  await navigate(page, 'Início')
+  await navigate(page, 'Resumo')
+  await expect(page.getByRole('heading', { name: 'Resumo' })).toBeVisible()
   await expect(page.getByText('Previsão do mês')).toBeVisible()
-  // O resumo do Início só aparece com 3 meses fechados; o banco do E2E pode ter menos, conforme a ordem dos testes.
+  // No Resumo, a previsão só aparece com 3 meses fechados; o banco do E2E pode ter menos, conforme a ordem dos testes.
   await expect(page.getByText(/Dados insuficientes para prever|Já comprometido/).first()).toBeVisible()
 
   await navigate(page, 'Previsão')

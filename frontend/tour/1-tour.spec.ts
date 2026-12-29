@@ -34,6 +34,8 @@ test('tour pelo MoneyLens com dados inventados', async ({ page }) => {
 
   await seedDemo(page.request, new Date())
   await page.reload()
+  // O app abre na Hoje; o painel do mês é o Resumo, em Finanças.
+  await navigate(page, 'Resumo')
 
   const chapters: Chapter[] = []
   const stop = async (pt: string, en: string, ms: number) => {
@@ -43,7 +45,7 @@ test('tour pelo MoneyLens com dados inventados', async ({ page }) => {
 
   await expect(page.getByText(/Já comprometido/)).toBeVisible() // o resumo da previsão, com os 4 meses semeados
   await stop(
-    'Início: receitas, gastos, orçamento 50/30/20 e a previsão do mês.',
+    'Resumo: receitas, gastos, orçamento 50/30/20 e a previsão do mês.',
     'Dashboard: income, spending, the 50/30/20 budget and the monthly forecast.',
     6000,
   )
@@ -139,7 +141,7 @@ test('tour pelo MoneyLens com dados inventados', async ({ page }) => {
   await stop('Os alertas ficam no sino.', 'Alerts live behind the bell.', 4000)
   await page.keyboard.press('Escape')
 
-  await navigate(page, 'Balanço anual')
+  await navigate(page, 'Anual')
   await stop('Balanço anual: o ano inteiro, mês a mês.', 'Yearly overview: the whole year, month by month.', 5000)
 
   fs.mkdirSync(OUTPUT, { recursive: true })

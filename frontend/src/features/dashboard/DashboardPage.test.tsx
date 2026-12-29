@@ -137,14 +137,14 @@ describe('DashboardPage, card de cartões', () => {
     vi.mocked(api.invoices.list).mockReset().mockResolvedValue({ imports: [], standby_count: 0, standby_cents: 0 })
   })
 
-  it('a página se chama Início e não tem seletor de mês próprio (ele mora na barra do topo)', async () => {
-    renderAt('/?mes=2026-08')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+  it('a página se chama Resumo e não tem seletor de mês próprio (ele mora na barra do topo)', async () => {
+    renderAt('/financas?mes=2026-08')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Resumo' })).toBeInTheDocument()
     expect(screen.getAllByRole('group', { name: 'Escolher mês' })).toHaveLength(1)
   })
 
   it('mostra a fatura que vence no mês filtrado', async () => {
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(await within(section).findByText('R$ 456,78')).toBeInTheDocument()
     expect(within(section).getByText('Paga em 10/08')).toBeInTheDocument()
@@ -152,7 +152,7 @@ describe('DashboardPage, card de cartões', () => {
   })
 
   it('pede ao backend a fatura que vence no mês', async () => {
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     await cardsSection()
     await vi.waitFor(() => expect(api.cards.invoice).toHaveBeenCalledWith(7, { paidIn: '2026-08' }))
   })
@@ -167,7 +167,7 @@ describe('DashboardPage, card de cartões', () => {
       due_source: 'typed',
     }
     vi.mocked(api.cards.invoice).mockResolvedValue(open)
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(
       await within(section).findByText(/^Fecha em 05\/08\/2026 \(previsto\) · vence em 12\/08\/2026 \(conferido\)/),
@@ -210,7 +210,7 @@ describe('DashboardPage, card de cartões', () => {
     vi.mocked(api.cards.invoice).mockRejectedValue(
       new ApiError(404, 'Nenhuma fatura deste cartão vence neste mês.', {}, 'not_found'),
     )
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(await within(section).findByText('Nenhuma fatura deste cartão vence neste mês.')).toBeInTheDocument()
     expect(within(section).queryByText(/Tentar de novo/)).not.toBeInTheDocument()
@@ -256,7 +256,7 @@ describe('DashboardPage, card de cartões', () => {
 
   it('com crédito sobrando no cartão, a barra do limite fica em 0%, e não negativa', async () => {
     vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, used_cents: -16_500, available_cents: 516_500 }])
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     const bar = await within(section).findByRole('progressbar', { name: 'Limite usado' })
     expect(bar).toHaveAttribute('aria-valuenow', '0')
@@ -296,7 +296,7 @@ describe('DashboardPage, card de cartões', () => {
   it('fatura aberta mostra o fechamento e o vencimento', async () => {
     const open: Invoice = { ...AUGUST_DUE, status: 'open', paid_cents: 0, remaining_cents: 45_678, paid_on: null }
     vi.mocked(api.cards.invoice).mockResolvedValue(open)
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(
       await within(section).findByText(
@@ -306,14 +306,14 @@ describe('DashboardPage, card de cartões', () => {
   })
 
   it('fatura paga mostra só o vencimento', async () => {
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(await within(section).findByText(/^Vence em 12\/08\/2026/)).toBeInTheDocument()
     expect(within(section).queryByText(/Fecha em/)).not.toBeInTheDocument()
   })
 
   it('em outro mês, não mostra a fatura aberta agora', async () => {
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(await within(section).findByText('R$ 456,78')).toBeInTheDocument()
     expect(within(section).queryByText(/Aberta agora/)).not.toBeInTheDocument()
@@ -324,7 +324,7 @@ describe('DashboardPage, card de cartões', () => {
     const open: Invoice = { ...AUGUST_DUE, status: 'open', can_edit_closing: true, can_edit_due: true }
     vi.mocked(api.cards.invoice).mockResolvedValue(open)
     const user = userEvent.setup()
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     await user.click(await within(section).findByRole('button', { name: /^Conferir datas/ }))
     const dialog = await screen.findByRole('dialog', { name: 'Conferir datas' })
@@ -351,27 +351,27 @@ describe('DashboardPage, card de cartões', () => {
 
   it('avisa quando outra fatura vence no mesmo mês', async () => {
     vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, also_due: ['2026-07'] })
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(await within(section).findByText('Também vence neste mês a fatura de julho de 2026.')).toBeInTheDocument()
   })
 
   it('sem data para conferir, sem o botão', async () => {
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(await within(section).findByText('R$ 456,78')).toBeInTheDocument()
     expect(within(section).queryByRole('button', { name: /Conferir datas/ })).not.toBeInTheDocument()
   })
 
   it('o limite usado continua sendo o de hoje', async () => {
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(await within(section).findByText(/disponível R\$ 3\.800,00/)).toBeInTheDocument()
   })
 
   it('com a fatura acima do limite, diz quanto passou, sem "disponível -R$"', async () => {
     vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, used_cents: 550_000, available_cents: -50_000 }])
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(await within(section).findByText(/passou R\$ 500,00 do limite/)).toBeInTheDocument()
     expect(section.textContent).not.toMatch(/disponível|-\s?R\$/)
@@ -381,7 +381,7 @@ describe('DashboardPage, card de cartões', () => {
     vi.mocked(api.cards.list).mockResolvedValue([
       { ...CARD, limit_cents: 0, used_cents: 12_000, available_cents: -12_000 },
     ])
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(await within(section).findByText(/R\$ 120,00 usados/)).toBeInTheDocument()
     expect(section.textContent).not.toMatch(/passou|disponível|-\s?R\$/)
@@ -392,7 +392,7 @@ describe('DashboardPage, card de cartões', () => {
       .mockResolvedValueOnce({ ...AUGUST_DUE, can_edit_due: true, also_due: ['2026-07'] })
       .mockReturnValue(new Promise<Invoice>(() => {}))
     const user = userEvent.setup()
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(await within(section).findByRole('button', { name: /^Conferir datas/ })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Próximo mês' }))
@@ -403,7 +403,7 @@ describe('DashboardPage, card de cartões', () => {
 
   it('um erro que não é 404 oferece tentar de novo, e não diz que nada vence', async () => {
     vi.mocked(api.cards.invoice).mockRejectedValue(new ApiError(500, 'Erro no servidor.', {}, 'server_error'))
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     expect(await within(section).findByText(/Tentar de novo/)).toBeInTheDocument()
     expect(within(section).queryByText('Nenhuma fatura deste cartão vence neste mês.')).not.toBeInTheDocument()
@@ -442,7 +442,7 @@ describe('DashboardPage, card de cartões', () => {
   it('a fechada que ainda vai vencer tem Conferir datas só com o vencimento', async () => {
     vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, can_edit_due: true })
     const user = userEvent.setup()
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await cardsSection()
     await user.click(await within(section).findByRole('button', { name: /^Conferir datas/ }))
     const dialog = await screen.findByRole('dialog', { name: 'Conferir datas' })
@@ -467,7 +467,7 @@ describe('DashboardPage, para onde foi o dinheiro', () => {
     vi.mocked(api.summary.month)
       .mockReset()
       .mockResolvedValue({ ...SUMMARY, by_category })
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const title = await screen.findByText('Para onde foi o dinheiro', { selector: '[data-slot="card-title"]' })
     const section = title.closest<HTMLElement>('[data-slot="card"]')!
     expect(await within(section).findByText('Categoria 11')).toBeInTheDocument()
@@ -494,8 +494,8 @@ describe('DashboardPage, quanto vai sobrar', () => {
     vi.setSystemTime(new Date('2026-12-22T12:00:00'))
     try {
       vi.mocked(api.summary.month).mockResolvedValue({ ...SUMMARY, month: '2026-11', balance_cents: 184_000 })
-      renderAt('/?mes=2026-11')
-      expect(screen.getByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+      renderAt('/financas?mes=2026-11')
+      expect(screen.getByRole('heading', { level: 1, name: 'Resumo' })).toBeInTheDocument()
       expect(await screen.findByText(/^Sobraram/)).toHaveTextContent('Sobraram ↑ R$ 1.840,00 em novembro.')
     } finally {
       vi.useRealTimers()
@@ -504,9 +504,9 @@ describe('DashboardPage, quanto vai sobrar', () => {
 
   it('se o resumo falha, o título fica simples, sem o esqueleto da frase pulsando ao lado do erro', async () => {
     vi.mocked(api.summary.month).mockRejectedValue(new Error('Sem conexão com o servidor.'))
-    renderAt('/?mes=2026-11')
+    renderAt('/financas?mes=2026-11')
     expect(await screen.findByText('Sem conexão com o servidor.')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Resumo' })).toBeInTheDocument()
     expect(document.querySelector('header .animate-pulse')).toBeNull()
   })
 
@@ -595,7 +595,7 @@ describe('DashboardPage, aviso de standby', () => {
   })
 
   it('fala de importações, não só de faturas', async () => {
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     expect(await screen.findByText('Importações com itens em standby')).toBeInTheDocument()
     expect(plain(screen.getByText(/item\(ns\) em standby/).textContent)).toBe('2 item(ns) em standby (R$ 50,00)')
   })
@@ -643,7 +643,7 @@ describe('DashboardPage, previsão do mês', () => {
   })
 
   it('em outro mês o card some e a previsão nem é buscada', async () => {
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     await screen.findByText('Cartões', { selector: '[data-slot="card-title"]' })
     expect(screen.queryByText('Previsão do mês')).not.toBeInTheDocument()
     expect(api.forecast.month).not.toHaveBeenCalled()
@@ -666,7 +666,7 @@ describe('DashboardPage, mês de pagamento', () => {
     vi.mocked(api.summary.month)
       .mockReset()
       .mockResolvedValue({ ...SUMMARY, deferred })
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await sectionOf('Para pagar depois')
     expect(within(section).getByText('PicPay')).toBeInTheDocument()
     expect(plain(within(section).getByText(/entra em/).textContent)).toBe('R$ 319,05 · entra em dez/2026')
@@ -674,7 +674,7 @@ describe('DashboardPage, mês de pagamento', () => {
 
   it('sem compras para depois, o card some', async () => {
     vi.mocked(api.summary.month).mockReset().mockResolvedValue(SUMMARY)
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     await sectionOf('Para onde foi o dinheiro')
     expect(screen.queryByText('Para pagar depois')).not.toBeInTheDocument()
   })
@@ -709,7 +709,7 @@ describe('DashboardPage, mês de pagamento', () => {
     vi.mocked(api.summary.month)
       .mockReset()
       .mockResolvedValue({ ...SUMMARY, pending })
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const section = await sectionOf('Fixas a confirmar')
     expect(within(section).getAllByText(/entra em/)).toHaveLength(1)
     expect(within(section).getByText(/entra em set\/2026/)).toBeInTheDocument()
@@ -720,7 +720,7 @@ describe('DashboardPage, mês de pagamento', () => {
     vi.mocked(api.summary.month)
       .mockReset()
       .mockResolvedValue({ ...SUMMARY, needs: pendingFlow })
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     expect(await screen.findByText(/ainda previsto \(faturas a pagar e fixas a confirmar\)/)).toBeInTheDocument()
     expect(screen.getByText(/compras no cartão entram no mês em que a fatura vence/)).toBeInTheDocument()
   })
@@ -756,7 +756,7 @@ describe('DashboardPage, fixas a confirmar', () => {
   it('a fixa vencida pede o dia em que o dinheiro saiu, com o dia da agenda marcado', async () => {
     const user = userEvent.setup()
     pendingIn('2026-08', RENT)
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     await user.click(await screen.findByRole('button', { name: 'Confirmar Aluguel' }))
     expect(api.recurring.confirm).not.toHaveBeenCalled()
     expect(screen.getByLabelText('Dia em que o dinheiro saiu')).toHaveValue('2026-08-10')
@@ -766,7 +766,7 @@ describe('DashboardPage, fixas a confirmar', () => {
 
   it('o aporte na Poupança a confirmar sai na cor do grupo, sem seta', async () => {
     pendingIn('2026-08', { ...RENT, rule_id: 3, description: 'Aporte', amount_cents: 30_000, bucket: 'savings' })
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     const line = (await screen.findByRole('button', { name: 'Confirmar Aporte' })).closest('li')!
     expect(within(line).getByText('R$ 300,00').closest('.text-savings')).not.toBeNull()
     expect(line.textContent).not.toMatch(/[↑↓]/)
@@ -775,7 +775,7 @@ describe('DashboardPage, fixas a confirmar', () => {
   it('a receita vencida pergunta o dia em que o dinheiro entrou', async () => {
     const user = userEvent.setup()
     pendingIn('2026-08', { ...RENT, rule_id: 2, description: 'Salário', kind: 'income', bucket: null })
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     await user.click(await screen.findByRole('button', { name: 'Confirmar Salário' }))
     expect(screen.getByLabelText('Dia em que o dinheiro entrou')).toHaveValue('2026-08-10')
   })
@@ -784,7 +784,7 @@ describe('DashboardPage, fixas a confirmar', () => {
     const user = userEvent.setup()
     const previous = addMonths(currentMonth(), -1)
     pendingIn(previous, { ...RENT, date: `${previous}-10`, payment_month: previous })
-    renderAt('/')
+    renderAt('/financas')
     expect(await screen.findByText(new RegExp(`de ${formatMonthLabel(previous)}`))).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Confirmar Aluguel' }))
     await user.click(screen.getByRole('button', { name: 'Confirmar Aluguel' }))
@@ -802,7 +802,7 @@ describe('DashboardPage, fixas a confirmar', () => {
       payment_month: '2026-09',
     }
     pendingIn('2026-08', netflix)
-    renderAt('/?mes=2026-08')
+    renderAt('/financas?mes=2026-08')
     await user.click(await screen.findByRole('button', { name: 'Confirmar Netflix' }))
     expect(api.recurring.confirm).toHaveBeenCalledWith(9, { month: '2026-08' })
     expect(screen.queryByLabelText('Dia em que o dinheiro saiu')).not.toBeInTheDocument()

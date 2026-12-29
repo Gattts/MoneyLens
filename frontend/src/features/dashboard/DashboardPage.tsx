@@ -469,7 +469,7 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader
-        title="Início"
+        title="Resumo"
         month={month}
         sentence={
           summary.isError ? undefined : stat ? (

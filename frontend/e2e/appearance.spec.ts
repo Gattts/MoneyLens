@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { login, navigate } from './helpers'
+import { login, loginAsNewUser, navigate } from './helpers'
 
 test('a aparência gravada no aparelho vale antes do app carregar', async ({ page }) => {
   await page.addInitScript(() =>
@@ -62,7 +62,7 @@ test('com duas abas, a escolha feita numa vale na outra sem recarregar, e o olho
   await login(page)
   const other = await context.newPage()
   await other.goto('/')
-  await expect(other.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await expect(other.getByRole('heading', { level: 1 })).toBeVisible()
 
   await navigate(page, 'Configurações')
   const saved = page.waitForResponse(isSave)
@@ -88,4 +88,35 @@ test('com duas abas, a escolha feita numa vale na outra sem recarregar, e o olho
   await page.getByRole('radiogroup', { name: 'Modo' }).getByText('Automático').click()
   await backMode
   await expect(other.locator('html')).toHaveAttribute('data-palette', 'cobre')
+})
+
+test('a capa da Hoje troca com a paleta e o modo', async ({ page }) => {
+  const isSave = (response: { url(): string }) => response.url().endsWith('/api/auth/me/aparencia')
+  // Uma pessoa nova: a aparência dela começa no padrão e não mexe na dos outros testes.
+  await loginAsNewUser(page)
+  const cover = page.locator('[data-cover]')
+  await expect(cover).toHaveAttribute('data-cover', 'cobre-dia')
+
+  // No computador, o claro/escuro fica na barra do topo; no celular, no menu da conta.
+  const toggled = page.waitForResponse(isSave)
+  const toggle = page.getByRole('banner').getByRole('button', { name: 'Usar tema escuro' })
+  if (await toggle.isVisible()) await toggle.click()
+  else {
+    await page.getByRole('button', { name: 'Menu da conta' }).click()
+    await page.getByRole('menuitem', { name: 'Usar tema escuro' }).click()
+  }
+  await toggled
+  await expect(cover).toHaveAttribute('data-cover', 'cobre-noite')
+
+  // O modo já está em Escuro: falta a paleta.
+  await navigate(page, 'Configurações')
+  const saved = page.waitForResponse(isSave)
+  await page.getByRole('radiogroup', { name: 'Paleta' }).getByText('Lente').click()
+  await saved
+  await navigate(page, 'Hoje')
+  await expect(cover).toHaveAttribute('data-cover', 'lente-noite')
+
+  // Fora da Hoje, a capa nem existe na tela.
+  await navigate(page, 'Lançamentos')
+  await expect(page.locator('[data-cover]')).toHaveCount(0)
 })
