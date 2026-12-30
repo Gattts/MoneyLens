@@ -38,6 +38,8 @@ export interface TransactionFormProps {
   goals: Goal[]
   initial?: Transaction
   defaultDate?: string
+  /** Um lançamento novo que começa de um rascunho (o "Corrigir" do "Entendi assim"). */
+  draft?: TransactionFormValues
   onSubmit: (payload: TransactionCreate) => Promise<unknown>
   onCancel: () => void
 }
@@ -48,13 +50,14 @@ export function TransactionForm({
   goals,
   initial,
   defaultDate,
+  draft,
   onSubmit,
   onCancel,
 }: TransactionFormProps) {
   const creating = !initial
   const { register, setValue, handleSubmit, setError, control, formState } = useForm<TransactionFormValues>({
     resolver: zodResolver(transactionSchema),
-    defaultValues: initialValues(initial, defaultDate),
+    defaultValues: draft ?? initialValues(initial, defaultDate),
   })
   const { errors, isSubmitting } = formState
   const [kind, bucket, paymentMethod, amount, installments] = useWatch({

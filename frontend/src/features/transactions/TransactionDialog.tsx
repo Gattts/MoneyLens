@@ -7,6 +7,7 @@ import { currentMonth, todayIso } from '@/lib/dates'
 import { useCards, useCategories, useGoals, useRefreshData } from '@/lib/queries'
 import type { Transaction, TransactionCreate } from '@/lib/types'
 
+import type { TransactionFormValues } from './schema'
 import { TransactionForm } from './TransactionForm'
 
 interface TransactionDialogProps {
@@ -15,9 +16,13 @@ interface TransactionDialogProps {
   transaction?: Transaction
   /** Mês aberto na tela: um lançamento novo começa com a data de hoje ou com o 1º dia desse mês. */
   month: string
+  /** Um lançamento novo que começa de um rascunho (o "Corrigir" do "Entendi assim"). */
+  draft?: TransactionFormValues
+  /** Chamada depois de criar (e não de editar), com o aviso já dado. */
+  onSaved?: () => void
 }
 
-export function TransactionDialog({ open, onOpenChange, transaction, month }: TransactionDialogProps) {
+export function TransactionDialog({ open, onOpenChange, transaction, month, draft, onSaved }: TransactionDialogProps) {
   const categories = useCategories(open)
   const cards = useCards(open)
   const goals = useGoals(open)
@@ -40,6 +45,7 @@ export function TransactionDialog({ open, onOpenChange, transaction, month }: Tr
     }
     void refresh()
     onOpenChange(false)
+    if (!transaction) onSaved?.()
   }
 
   const error = categories.error ?? cards.error ?? goals.error
@@ -51,12 +57,13 @@ export function TransactionDialog({ open, onOpenChange, transaction, month }: Tr
         <LoadingBlock rows={5} />
       ) : (
         <TransactionForm
-          key={transaction?.id ?? 'novo'}
+          key={transaction?.id ?? (draft ? 'rascunho' : 'novo')}
           categories={categories.data}
           cards={cards.data}
           goals={goals.data}
           initial={transaction}
           defaultDate={defaultDate}
+          draft={transaction ? undefined : draft}
           onSubmit={save}
           onCancel={() => onOpenChange(false)}
         />
