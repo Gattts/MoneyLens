@@ -80,12 +80,12 @@ function show(
   vi.mocked(api.cards.list).mockResolvedValue(cards)
   const handlers = { onSaved: vi.fn(), onCorrect: vi.fn(), onDismiss: vi.fn() }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  const view = render(
     <QueryClientProvider client={client}>
       <UnderstoodCard reading={{ ...base, ...reading }} today={TODAY} variant="today" hint={hint} {...handlers} />
     </QueryClientProvider>,
   )
-  return { user: userEvent.setup(), client, ...handlers }
+  return { user: userEvent.setup(), client, unmount: view.unmount, ...handlers }
 }
 
 describe('UnderstoodCard', () => {
@@ -116,6 +116,26 @@ describe('UnderstoodCard', () => {
     } finally {
       vi.restoreAllMocks()
     }
+  })
+
+  it('a recusa com o card já fora da tela avisa num toast, com a descrição e o motivo', async () => {
+    let refuse: (reason: unknown) => void = () => {}
+    vi.mocked(api.transactions.create).mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+    vi.mocked(toast.error).mockReset()
+    const { user, unmount } = show()
+    await user.click(await screen.findByRole('button', { name: 'Salvar' }))
+    unmount()
+    await act(async () => refuse(new ApiError(422, 'Categoria arquivada.')))
+    expect(toast.error).toHaveBeenCalledWith('O lançamento "Almoço" não foi salvo. Categoria arquivada.')
+  })
+
+  it('a recusa com o card na tela fica no card, sem toast', async () => {
+    vi.mocked(api.transactions.create).mockRejectedValue(new ApiError(422, 'Categoria arquivada.'))
+    vi.mocked(toast.error).mockReset()
+    const { user } = show()
+    await user.click(await screen.findByRole('button', { name: 'Salvar' }))
+    expect(await screen.findByText('Categoria arquivada.')).toBeInTheDocument()
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('mostra o valor, a descrição e os pedaços, mesmo com os valores escondidos', async () => {

@@ -591,6 +591,18 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     expect(fieldOrNull()).toHaveValue('uber 18')
   })
 
+  it('fechar a gaveta enquanto o card grava: a recusa que chega depois avisa, com a descrição e o motivo', async () => {
+    const { user, region, lens } = await readLunch()
+    let refuse: (reason: unknown) => void = () => {}
+    vi.mocked(api.transactions.create).mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+    vi.mocked(toast.error).mockReset()
+    await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+    await user.click(lens)
+    expect(fieldOrNull()).not.toBeInTheDocument()
+    await act(async () => refuse(new Error('sem rede')))
+    expect(toast.error).toHaveBeenCalledWith('O lançamento "Almoço" não foi salvo. Erro inesperado. Tente de novo.')
+  })
+
   it('com o card da gaveta gravando, o Esc não fecha o card nem a gaveta', async () => {
     const { user, region, field } = await readLunch()
     let answer: (value: Awaited<ReturnType<typeof api.transactions.create>>) => void = () => {}

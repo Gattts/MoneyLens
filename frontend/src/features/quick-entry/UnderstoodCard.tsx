@@ -122,6 +122,14 @@ export function UnderstoodCard({
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const sending = useRef(false)
+  /** O card está na tela; desmontado no meio da gravação, a recusa vai para um aviso. */
+  const onScreen = useRef(false)
+  useEffect(() => {
+    onScreen.current = true
+    return () => {
+      onScreen.current = false
+    }
+  }, [])
   const dateChip = useRef<HTMLButtonElement>(null)
   const parcelsChip = useRef<HTMLButtonElement>(null)
   const announce = useAfterMount(ANNOUNCE_DELAY_MS)
@@ -189,6 +197,10 @@ export function UnderstoodCard({
       sending.current = false
       setSaving(false)
       setError(refusal(caught))
+      // O card saiu da tela no meio da gravação (a gaveta fechou, veio uma frase nova): sem ele, a recusa vira aviso,
+      // como a resposta boa, para o lançamento não se perder calado.
+      if (!onScreen.current)
+        toast.error(`O lançamento "${draft.description?.trim()}" não foi salvo. ${refusal(caught)}`)
     } finally {
       onSaving?.(false)
     }
