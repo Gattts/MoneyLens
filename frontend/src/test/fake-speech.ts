@@ -89,6 +89,7 @@ export function speechState(changes: Partial<Speech> = {}): Speech {
     release: vi.fn(),
     acceptNotice: vi.fn(),
     dismissNotice: vi.fn(),
+    clearMessages: vi.fn(),
     ...changes,
   }
 }

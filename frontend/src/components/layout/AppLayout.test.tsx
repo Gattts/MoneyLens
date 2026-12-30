@@ -632,4 +632,49 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     expect(screen.getByText(VOICE_FALLBACK_HINT)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Falar' })).toBeInTheDocument()
   })
+
+  /** Abre a gaveta, escreve a frase e fecha pelo X da lente: a frase fica guardada para a próxima vez. */
+  async function keepPhrase(phrase: string) {
+    renderLayout(false, '/lancamentos')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Criar' }))
+    await user.type(screen.getByRole('textbox', { name: 'Lançar com uma frase' }), phrase)
+    await user.click(screen.getByRole('button', { name: 'Criar' }))
+    expect(fieldOrNull()).not.toBeInTheDocument()
+    localStorage.setItem(VOICE_NOTICE_KEY, '1')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    const lens = screen.getByRole('button', { name: 'Criar' })
+    fireEvent.pointerDown(lens)
+    act(() => {
+      vi.advanceTimersByTime(450)
+    })
+    return lens
+  }
+
+  it('com a frase guardada no campo, o segurar recusado duas vezes mostra a dica e o microfone', async () => {
+    Recognition.failStarts = 2
+    const lens = await keepPhrase('uber 18 no pix')
+    fireEvent.pointerUp(lens)
+    expect(screen.getByText(VOICE_FALLBACK_HINT)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Falar' })).toBeInTheDocument()
+    expect(fieldOrNull()).toHaveValue('uber 18 no pix')
+    // Escrever tira a dica, e o botão volta a ser "Enviar".
+    fireEvent.change(fieldOrNull()!, { target: { value: 'uber 18 no pix hoje' } })
+    expect(screen.queryByText(VOICE_FALLBACK_HINT)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled()
+  })
+
+  it('com a frase guardada, o "Não ouvi nada" do segurar mostra o microfone, e o Enter manda a frase e tira o erro', async () => {
+    const lens = await keepPhrase('uber 18 no pix')
+    fireEvent.pointerUp(lens)
+    const recognition = Recognition.instances.at(-1)!
+    act(() => recognition.emitStart())
+    act(() => recognition.emitError('no-speech'))
+    act(() => recognition.emitEnd())
+    expect(screen.getByRole('alert')).toHaveTextContent('Não ouvi nada. Tente de novo.')
+    expect(screen.getByRole('button', { name: 'Falar' })).toBeInTheDocument()
+    fireEvent.submit(fieldOrNull()!.closest('form')!)
+    expect(screen.queryByText('Não ouvi nada. Tente de novo.')).not.toBeInTheDocument()
+    expect(api.transactions.parse).toHaveBeenCalledWith({ text: 'uber 18 no pix', today: expect.any(String) })
+  })
 })

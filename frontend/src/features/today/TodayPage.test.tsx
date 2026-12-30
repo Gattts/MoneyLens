@@ -517,6 +517,28 @@ describe('TodayPage', () => {
       expect(await screen.findByRole('region', { name: 'Entendi assim' })).toBeInTheDocument()
       expect(screen.getByRole('textbox', { name: 'Lançar com uma frase' })).toHaveValue('gastei 32 no almoço')
     })
+
+    it('depois do erro da voz, escrever e mandar uma frase tira o erro', async () => {
+      vi.mocked(api.categories.list).mockResolvedValue([MEAL])
+      vi.mocked(api.transactions.parse).mockResolvedValue(LUNCH)
+      const { user } = show()
+      await user.click(screen.getByRole('button', { name: 'Falar' }))
+      await user.click(
+        within(screen.getByRole('dialog', { name: 'Antes de falar' })).getByRole('button', { name: 'Continuar' }),
+      )
+      const recognition = Fake.instances.at(-1)!
+      act(() => recognition.emitStart())
+      act(() => recognition.emitError('no-speech'))
+      act(() => recognition.emitEnd())
+      expect(screen.getByRole('alert')).toHaveTextContent('Não ouvi nada. Tente de novo.')
+      // A pessoa desiste da voz e escreve: o erro já não fala do que está na tela.
+      const field = screen.getByRole('textbox', { name: 'Lançar com uma frase' })
+      await user.type(field, 'gastei 32 no almoço')
+      expect(screen.queryByText('Não ouvi nada. Tente de novo.')).not.toBeInTheDocument()
+      await user.type(field, '{Enter}')
+      expect(await screen.findByRole('region', { name: 'Entendi assim' })).toBeInTheDocument()
+      expect(screen.queryByText('Não ouvi nada. Tente de novo.')).not.toBeInTheDocument()
+    })
   })
 
   it('a seta das datas abre o Conferir datas da fatura aberta', async () => {

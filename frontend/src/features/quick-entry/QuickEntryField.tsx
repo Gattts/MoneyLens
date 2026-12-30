@@ -58,13 +58,16 @@ export function QuickEntryField({ entry, variant, inputRef, speech }: QuickEntry
   const reading = entry.status === 'reading'
   const voice = speech?.supported ? speech : null
   const listening = voice?.listening === true
-  const talk = voice !== null && (listening || !entry.text.trim())
+  // Com o erro ou a dica da voz na tela, o microfone aparece mesmo com uma frase guardada (8.5: "a barra mostra o
+  // microfone com 'Toque no microfone para falar'"); escrever tira os dois, e o botão volta a ser "Enviar".
+  const talk = voice !== null && (listening || !entry.text.trim() || Boolean(voice.error || voice.hint))
 
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     // Na tela de toque, o teclado fecha ao enviar: aberto, ele esconderia o "Entendi assim" (spec 4).
     const focused = document.activeElement
     if (isCoarsePointer() && focused instanceof HTMLElement && event.currentTarget.contains(focused)) focused.blur()
+    voice?.clearMessages()
     entry.submit()
   }
 
@@ -98,7 +101,10 @@ export function QuickEntryField({ entry, variant, inputRef, speech }: QuickEntry
           maxLength={MAX_PHRASE}
           readOnly={listening}
           value={listening ? voice.partial : entry.text}
-          onChange={(event) => entry.setText(event.target.value)}
+          onChange={(event) => {
+            entry.setText(event.target.value)
+            voice?.clearMessages()
+          }}
           className={cn('h-full min-w-0 flex-1 bg-transparent text-base outline-none', PLACEHOLDER[variant])}
         />
         {listening && (
@@ -169,7 +175,12 @@ export function QuickEntryMessages({
           {voice.error}
         </p>
       )}
-      {voice?.hint && <p className="text-sm">{voice.hint}</p>}
+      {/* Num alerta, como o erro: um aviso que nasce com o texto nem sempre é lido (8.8). */}
+      {voice?.hint && (
+        <p role="alert" className="text-sm">
+          {voice.hint}
+        </p>
+      )}
       {failed && (
         <div role="alert" className="flex flex-wrap items-center gap-x-2 text-sm">
           <span>Não consegui ler a frase agora.</span>

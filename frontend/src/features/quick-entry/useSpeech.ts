@@ -32,6 +32,8 @@ export interface Speech {
   acceptNotice: () => void
   /** "Agora não". */
   dismissNotice: () => void
+  /** A pessoa escreveu ou mandou uma frase: o erro e a dica da voz saem. */
+  clearMessages: () => void
 }
 
 /** De onde veio o pedido de ouvir: um toque, o segurar da lente ou a nova tentativa ao soltar. */
@@ -212,5 +214,9 @@ export function useSpeech(onFinal: (text: string) => void): Speech {
     release,
     acceptNotice,
     dismissNotice: () => setNoticeOpen(false),
+    clearMessages: () => {
+      setError(null)
+      setHint(null)
+    },
   }
 }

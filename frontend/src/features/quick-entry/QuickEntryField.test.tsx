@@ -176,7 +176,7 @@ describe('QuickEntryField com voz', () => {
     expect(speech.start).not.toHaveBeenCalled()
   })
 
-  it('o erro da voz num alerta, e a dica do microfone abaixo do campo', () => {
+  it('o erro da voz e a dica do microfone, cada um num alerta: o leitor de tela anuncia os dois', () => {
     const { rerender } = render(
       <QuickEntryField
         entry={entryOf()}
@@ -192,8 +192,40 @@ describe('QuickEntryField com voz', () => {
         speech={speechState({ hint: 'Toque no microfone para falar' })}
       />,
     )
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByText('Toque no microfone para falar')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Toque no microfone para falar')
+  })
+
+  it('com o erro da voz e uma frase no campo, o botão é Falar; escrever tira o erro, e o botão volta a ser Enviar', async () => {
+    const entry = entryOf({ text: 'uber 18' })
+    const speech = speechState({ error: 'Não ouvi nada. Tente de novo.' })
+    const { rerender } = render(<QuickEntryField entry={entry} variant="today" speech={speech} />)
+    expect(talk()).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull()
+    await userEvent.setup().type(field(), 'x')
+    expect(entry.setText).toHaveBeenCalledWith('uber 18x')
+    expect(speech.clearMessages).toHaveBeenCalled()
+    rerender(<QuickEntryField entry={entry} variant="today" speech={speechState()} />)
+    expect(send()).toBeEnabled()
+  })
+
+  it('com a dica do microfone e uma frase no campo, o botão também é Falar', () => {
+    render(
+      <QuickEntryField
+        entry={entryOf({ text: 'uber 18' })}
+        variant="today"
+        speech={speechState({ hint: 'Toque no microfone para falar' })}
+      />,
+    )
+    expect(talk()).toBeInTheDocument()
+  })
+
+  it('mandar a frase pelo Enter, com o erro da voz na tela, tira o erro e a dica', async () => {
+    const entry = entryOf({ text: 'uber 18' })
+    const speech = speechState({ error: 'Não ouvi nada. Tente de novo.' })
+    render(<QuickEntryField entry={entry} variant="today" speech={speech} />)
+    await userEvent.setup().type(field(), '{Enter}')
+    expect(entry.submit).toHaveBeenCalledTimes(1)
+    expect(speech.clearMessages).toHaveBeenCalled()
   })
 
   it('com texto escrito, volta a ser "Enviar"', () => {
@@ -255,9 +287,9 @@ describe('QuickEntryField na barra de baixo', () => {
     const alerts = screen.getAllByRole('alert')
     expect(alerts.map((alert) => alert.textContent)).toEqual([
       NO_SOUND,
+      HINT,
       'Não consegui ler a frase agora.Tentar de novo',
     ])
-    expect(screen.getByText(HINT)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(entry.retry).toHaveBeenCalledTimes(1)
   })
