@@ -111,6 +111,10 @@ def test_with_several_numbers_the_marked_one_wins_then_the_first(text, descripti
         ("almoço 30 05/01/2027", day(1, 5, 2027), "Almoço"),
         ("almoço 30 01/01/1999", TODAY, "Almoço 01/01/1999"),  # fora dos limites do app: fica no texto
         ("almoço 30 31/04", TODAY, "Almoço 31/04"),  # dia que não existe: fica no texto
+        ("almoço 30 sexta feira", day(12, 25), "Almoço"),
+        ("almoço 30 dia 15/12", day(12, 15), "Almoço"),
+        ("almoço 30 dia 31/04", TODAY, "Almoço dia 31/04"),
+        ("almoço 30 dia 40", TODAY, "Almoço dia 40"),  # dia que nenhum mês tem: fica no texto
     ],
 )
 def test_dates(text, date, description):
@@ -138,6 +142,11 @@ def test_installments(text, installments, method, description):
         None,
         description,
     )
+
+
+def test_de_after_the_installments_without_a_number_keeps_the_total():
+    reading = read("tv 900 em 3x de presente")
+    assert (reading.amount_cents, reading.installments) == (90000, 3)
 
 
 def test_credit_with_a_single_active_card_takes_it():
@@ -190,6 +199,10 @@ def test_dictation_punctuation_stays_out():  # Review Focus 1
 
 def test_connectors_between_kept_words_stay():
     assert read("conta de luz 120 no débito").description == "Conta de luz"
+
+
+def test_a_connector_left_before_the_value_goes_away():
+    assert read("almoço de 32 reais").description == "Almoço"
 
 
 def test_description_is_cut_at_120():
