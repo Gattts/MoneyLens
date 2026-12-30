@@ -40,7 +40,7 @@ describe('FAN_SHORTCUTS', () => {
     expect(FAN_SHORTCUTS.map(({ id, label }) => [id, label])).toEqual([
       ['lancamento', 'Lançamento'],
       ['fixa', 'Fixa'],
-      ['fatura', 'Fatura'],
+      ['fatura', 'Importar'],
       ['meta', 'Meta'],
     ])
   })

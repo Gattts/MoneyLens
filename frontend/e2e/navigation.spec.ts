@@ -187,7 +187,7 @@ test('a lente leva cada atalho ao lugar certo', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   await lens.click()
-  await page.getByRole('menuitem', { name: 'Fatura' }).click()
+  await page.getByRole('menuitem', { name: 'Importar' }).click()
   await expect.poll(path).toBe('/faturas')
 })
 

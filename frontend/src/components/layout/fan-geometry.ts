@@ -49,7 +49,7 @@ export interface FanShortcut {
 export const FAN_SHORTCUTS: readonly FanShortcut[] = [
   { id: 'lancamento', label: 'Lançamento', icon: PencilLineIcon },
   { id: 'fixa', label: 'Fixa', icon: RepeatIcon, to: '/fixas?nova=1' },
-  { id: 'fatura', label: 'Fatura', icon: FileTextIcon, to: '/faturas' },
+  { id: 'fatura', label: 'Importar', icon: FileTextIcon, to: '/faturas' },
   { id: 'meta', label: 'Meta', icon: TargetIcon, to: '/metas?nova=1' },
 ]
 

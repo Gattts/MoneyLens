@@ -35,7 +35,7 @@ describe('LensFan', () => {
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
       'Lançamento',
       'Fixa',
-      'Fatura',
+      'Importar',
       'Meta',
     ])
   })
@@ -99,7 +99,7 @@ describe('LensFan', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Fixa' }))
     expect(screen.getByRole('status', { name: 'Endereço' })).toHaveTextContent('/fixas?nova=1')
     await userEvent.click(lens)
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Fatura' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Importar' }))
     expect(screen.getByRole('status', { name: 'Endereço' })).toHaveTextContent(/^\/faturas$/)
   })
 
@@ -140,7 +140,7 @@ describe('LensFan', () => {
     await userEvent.click(lens)
     await userEvent.keyboard('{End}')
     await userEvent.tab({ shift: true })
-    expect(screen.getByRole('menuitem', { name: 'Fatura' })).toHaveFocus()
+    expect(screen.getByRole('menuitem', { name: 'Importar' })).toHaveFocus()
     expect(lens).toHaveAttribute('aria-expanded', 'true')
   })
 
@@ -262,7 +262,7 @@ describe('LensFan: Pagar fatura', () => {
     const lens = renderPayFan(onPayInvoice)
     const user = userEvent.setup()
     await user.click(lens)
-    expect(labels()).toEqual(['Lançamento', 'Fixa', 'Fatura', 'Meta', 'Pagar fatura'])
+    expect(labels()).toEqual(['Lançamento', 'Fixa', 'Importar', 'Meta', 'Pagar fatura'])
     const pay = screen.getByRole('menuitem', { name: 'Pagar fatura' })
     expect(pay.style.getPropertyValue('--fan-x')).toMatch(/^-?\d/)
     await user.click(pay)
@@ -289,12 +289,12 @@ describe('LensFan: Pagar fatura', () => {
   it('no computador, sem Pagar fatura (conta sem cartão), ficam 4', async () => {
     desktop()
     await userEvent.setup().click(renderPayFan())
-    expect(labels()).toEqual(['Lançamento', 'Fixa', 'Fatura', 'Meta'])
+    expect(labels()).toEqual(['Lançamento', 'Fixa', 'Importar', 'Meta'])
   })
 
   it('no celular, ficam 4 mesmo com Pagar fatura', async () => {
     await userEvent.setup().click(renderPayFan(vi.fn()))
-    expect(labels()).toEqual(['Lançamento', 'Fixa', 'Fatura', 'Meta'])
+    expect(labels()).toEqual(['Lançamento', 'Fixa', 'Importar', 'Meta'])
   })
 })
 

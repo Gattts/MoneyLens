@@ -316,7 +316,7 @@ describe('AppLayout: Pagar fatura na lente', () => {
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
       'Lançamento',
       'Fixa',
-      'Fatura',
+      'Importar',
       'Meta',
     ])
   })
