@@ -91,6 +91,49 @@ describe('QuickEntryField', () => {
     await userEvent.setup().click(within(alert).getByRole('button', { name: 'Tentar de novo' }))
     expect(entry.retry).toHaveBeenCalledTimes(1)
   })
+
+  it('sem card aberto, o Esc no campo não fecha nada', async () => {
+    const user = userEvent.setup()
+    const entry = entryOf({ text: 'almoço 32' })
+    render(<QuickEntryField entry={entry} variant="today" />)
+    await user.click(field())
+    await user.keyboard('{Escape}')
+    expect(entry.dismiss).not.toHaveBeenCalled()
+  })
+})
+
+/** Uma tela de toque: só a pergunta do ponteiro muda. */
+function touchScreen() {
+  const real = window.matchMedia
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) =>
+    query === '(pointer: coarse)' ? ({ ...real(query), matches: true } as MediaQueryList) : real(query),
+  )
+}
+
+describe('QuickEntryField ao enviar', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each(['today', 'dock'] as const)(
+    'em tela de toque, enviar tira o foco do campo, e o teclado fecha (%s)',
+    async (variant) => {
+      touchScreen()
+      const user = userEvent.setup()
+      const entry = entryOf({ text: 'almoço 32' })
+      render(<QuickEntryField entry={entry} variant={variant} />)
+      await user.click(field())
+      await user.keyboard('{Enter}')
+      expect(entry.submit).toHaveBeenCalledTimes(1)
+      expect(field()).not.toHaveFocus()
+    },
+  )
+
+  it('no computador, o foco continua no campo depois do Enter', async () => {
+    const user = userEvent.setup()
+    render(<QuickEntryField entry={entryOf({ text: 'almoço 32' })} variant="today" />)
+    await user.click(field())
+    await user.keyboard('{Enter}')
+    expect(field()).toHaveFocus()
+  })
 })
 
 describe('QuickEntryField com voz', () => {

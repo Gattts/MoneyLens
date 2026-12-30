@@ -1,8 +1,9 @@
 import { ArrowUpIcon, CheckIcon, MicIcon, SparklesIcon } from 'lucide-react'
-import type { FormEvent, Ref } from 'react'
+import type { FormEvent, KeyboardEvent, Ref } from 'react'
 
 import { Spinner } from '@/components/ui/spinner'
 import { TODAY_FOCUS } from '@/features/today/focus'
+import { isCoarsePointer } from '@/lib/pointer'
 import { cn } from '@/lib/utils'
 
 import { MAX_PHRASE, type QuickEntry } from './useQuickEntry'
@@ -61,7 +62,17 @@ export function QuickEntryField({ entry, variant, inputRef, speech }: QuickEntry
 
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    // Na tela de toque, o teclado fecha ao enviar: aberto, ele esconderia o "Entendi assim" (spec 4).
+    const focused = document.activeElement
+    if (isCoarsePointer() && focused instanceof HTMLElement && event.currentTarget.contains(focused)) focused.blur()
     entry.submit()
+  }
+
+  /** Na Hoje, o Esc no campo fecha o card, como o X (8.3). Na gaveta, o Esc é dela, e ela fecha o card primeiro. */
+  function dismissOnEscape(event: KeyboardEvent<HTMLFormElement>) {
+    if (variant !== 'today' || event.key !== 'Escape' || event.defaultPrevented || !entry.reading) return
+    event.preventDefault()
+    entry.dismiss()
   }
 
   return (
@@ -69,6 +80,7 @@ export function QuickEntryField({ entry, variant, inputRef, speech }: QuickEntry
       <form
         noValidate
         onSubmit={send}
+        onKeyDown={dismissOnEscape}
         data-quick-entry={variant === 'today' ? '' : undefined}
         className={cn('flex min-w-0 items-center gap-2 pr-0.5 pl-4', SHELL[variant])}
       >

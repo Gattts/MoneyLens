@@ -254,6 +254,22 @@ describe('UnderstoodCard', () => {
     expect(onSaved).toHaveBeenCalledTimes(1)
   })
 
+  it('enquanto grava, "Corrigir" fica desligado: a janela não abre com o lançamento já indo', async () => {
+    let finish: (created: Transaction[]) => void = () => {}
+    vi.mocked(api.transactions.create).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const { user, onCorrect } = show()
+    await user.click(await screen.findByRole('button', { name: 'Salvar' }))
+    const correct = screen.getByRole('button', { name: 'Corrigir' })
+    expect(correct).toBeDisabled()
+    await user.click(correct)
+    expect(onCorrect).not.toHaveBeenCalled()
+    await act(async () => finish([entry()]))
+  })
+
   it('com parcelas, o aviso diz quantas', async () => {
     vi.mocked(api.transactions.create).mockResolvedValue([entry({ id: 1 }), entry({ id: 2 }), entry({ id: 3 })])
     const { user, onSaved } = show({ installments: 3 })
@@ -271,6 +287,7 @@ describe('UnderstoodCard', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Escolha uma categoria de despesa.')
     expect(screen.getByRole('region', { name: 'Entendi assim' })).toBeInTheDocument()
     expect(onSaved).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Corrigir' })).toBeEnabled()
 
     // Sem erro de campo, a mensagem do servidor; e dá para tentar de novo.
     vi.mocked(api.transactions.create).mockRejectedValueOnce(new ApiError(500, 'O servidor não respondeu.'))

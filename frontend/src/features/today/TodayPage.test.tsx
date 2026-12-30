@@ -315,6 +315,17 @@ describe('TodayPage', () => {
     expect(api.transactions.create).not.toHaveBeenCalled()
   })
 
+  it('o Esc no campo, logo depois do Enter, fecha o card sem gravar e deixa a frase', async () => {
+    const { user } = show()
+    const { field } = await readLunch(user)
+    expect(field).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument()
+    expect(field).toHaveValue('gastei 32 no almoço')
+    expect(field).toHaveFocus()
+    expect(api.transactions.create).not.toHaveBeenCalled()
+  })
+
   it('"Corrigir" abre Novo lançamento com o rascunho, e salvar ali limpa o campo', async () => {
     const { user } = show()
     const { field, region } = await readLunch(user)

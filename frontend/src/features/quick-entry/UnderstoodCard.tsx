@@ -349,6 +349,8 @@ export function UnderstoodCard({ reading, today, variant, onSaved, onCorrect, on
               type="button"
               variant="outline"
               className={cn('h-auto px-4', TOUCH)}
+              // Enquanto grava, a janela não abre: salvar ali duplicaria o lançamento que já está indo.
+              disabled={saving}
               onClick={() => onCorrect(toFormValues(draft, categoryList))}
             >
               Corrigir
