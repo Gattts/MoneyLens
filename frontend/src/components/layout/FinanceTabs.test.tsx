@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { FinanceTabs } from './FinanceTabs'
+import { FINANCE_TABS } from './nav-items'
 
 function showAt(path: string) {
   render(
@@ -12,6 +13,20 @@ function showAt(path: string) {
     </MemoryRouter>,
   )
   return screen.getByRole('navigation', { name: 'Finanças' })
+}
+
+/** A parte que rola dentro da cápsula das abas. */
+const scroller = (nav: HTMLElement) => nav.querySelector<HTMLElement>('.finance-tabs')!
+
+/** O jsdom não mede nada: a parte que rola tem 300px visíveis de 900, e cada aba 100px, uma depois da outra. */
+function fakeLayout() {
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300)
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(900)
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
+  vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+    const tabs = [...(this.parentElement?.children ?? [])].filter((node) => node.tagName === 'A')
+    return tabs.indexOf(this) * 100
+  })
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -33,9 +48,26 @@ describe('FinanceTabs', () => {
     ])
     const open = within(nav).getByRole('link', { name: 'Lançamentos' })
     expect(open).toHaveAttribute('aria-current', 'page')
-    expect(open).toHaveClass('bg-card', 'border', 'shadow-sm')
+    expect(open.querySelector('[data-open]')).not.toBeNull()
     expect(links.filter((link) => link.hasAttribute('aria-current'))).toEqual([open])
-    expect(within(nav).getByRole('link', { name: 'Resumo' })).not.toHaveClass('bg-card')
+    expect(within(nav).getByRole('link', { name: 'Resumo' }).querySelector('[data-open]')).toBeNull()
+  })
+
+  it('toda aba tem ícone, nome para o leitor de tela e a dica com o nome', () => {
+    const nav = showAt('/tetos')
+    for (const tab of FINANCE_TABS) {
+      const link = within(nav).getByRole('link', { name: tab.label })
+      expect(link).toHaveAttribute('title', tab.label)
+      expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    }
+  })
+
+  it('só a aba aberta mostra o nome, com a pílula atrás', () => {
+    const nav = showAt('/tetos')
+    expect(within(nav).getByRole('link', { name: 'Tetos' }).querySelector('[data-open]')).not.toBeNull()
+    for (const label of ['Resumo', 'Lançamentos', 'Importar'])
+      expect(within(nav).getByRole('link', { name: label }).querySelector('[data-open]')).toBeNull()
+    expect(nav.querySelector('[data-pill]')).not.toBeNull()
   })
 
   it('/faturas/7 acende Importar', () => {
@@ -51,36 +83,25 @@ describe('FinanceTabs', () => {
   })
 
   it('ao chegar, a aba aberta já aparece centralizada, e o esmaecido acompanha a rolagem', () => {
-    // O jsdom não mede nada: a barra tem 300px visíveis de 900, e cada aba 100px, uma depois da outra.
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300)
-    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(900)
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
-    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
-      return [...(this.parentElement?.children ?? [])].indexOf(this) * 100
-    })
-    const nav = showAt('/tetos')
-    expect(nav.scrollLeft).toBe(400)
-    expect(nav).toHaveAttribute('data-more-left')
-    expect(nav).toHaveAttribute('data-more-right')
-    nav.scrollLeft = 600
-    fireEvent.scroll(nav)
-    expect(nav).toHaveAttribute('data-more-left')
-    expect(nav).not.toHaveAttribute('data-more-right')
+    fakeLayout()
+    const view = scroller(showAt('/tetos'))
+    expect(view.scrollLeft).toBe(400)
+    expect(view).toHaveAttribute('data-more-left')
+    expect(view).toHaveAttribute('data-more-right')
+    view.scrollLeft = 600
+    fireEvent.scroll(view)
+    expect(view).toHaveAttribute('data-more-left')
+    expect(view).not.toHaveAttribute('data-more-right')
   })
 
   // A barra fica fora do bloco da página (AppLayout): trocar de aba não a monta de novo, só muda a aba aberta.
   it('ao trocar de aba, a barra rola até a aba nova', async () => {
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300)
-    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(900)
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
-    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
-      return [...(this.parentElement?.children ?? [])].indexOf(this) * 100
-    })
+    fakeLayout()
     const nav = showAt('/tetos')
-    expect(nav.scrollLeft).toBe(400)
+    expect(scroller(nav).scrollLeft).toBe(400)
     await userEvent.click(within(nav).getByRole('link', { name: 'Resumo' }))
     expect(within(nav).getByRole('link', { name: 'Resumo' })).toHaveAttribute('aria-current', 'page')
-    expect(nav.scrollLeft).toBe(0)
-    expect(nav).not.toHaveAttribute('data-more-left')
+    expect(scroller(nav).scrollLeft).toBe(0)
+    expect(scroller(nav)).not.toHaveAttribute('data-more-left')
   })
 })

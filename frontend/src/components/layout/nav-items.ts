@@ -1,4 +1,18 @@
-import { HouseIcon, type LucideIcon, TargetIcon, WalletIcon } from 'lucide-react'
+import {
+  CalendarRangeIcon,
+  CreditCardIcon,
+  FileTextIcon,
+  GaugeIcon,
+  HouseIcon,
+  LayoutDashboardIcon,
+  type LucideIcon,
+  ReceiptTextIcon,
+  RepeatIcon,
+  TagsIcon,
+  TargetIcon,
+  TrendingUpIcon,
+  WalletIcon,
+} from 'lucide-react'
 
 import { isMonthText } from '@/lib/validation'
 
@@ -15,17 +29,20 @@ export const DOCK_ITEMS: NavItem[] = [
   { to: '/metas', label: 'Metas', icon: TargetIcon },
 ]
 
-/** As abas de Finanças, no alto do conteúdo de cada página delas. Configurações e Usuários moram no menu da conta. */
-export const FINANCE_TABS: { to: string; label: string }[] = [
-  { to: '/financas', label: 'Resumo' },
-  { to: '/lancamentos', label: 'Lançamentos' },
-  { to: '/cartoes', label: 'Cartões' },
-  { to: '/fixas', label: 'Fixas' },
-  { to: '/previsao', label: 'Previsão' },
-  { to: '/tetos', label: 'Tetos' },
-  { to: '/anual', label: 'Anual' },
-  { to: '/faturas', label: 'Importar' },
-  { to: '/categorias', label: 'Categorias' },
+/**
+ * As abas de Finanças, no alto do conteúdo de cada página delas. Configurações e Usuários moram no menu da conta. Fixas
+ * e Importar usam os ícones dos atalhos Fixa e Fatura da lente.
+ */
+export const FINANCE_TABS: NavItem[] = [
+  { to: '/financas', label: 'Resumo', icon: LayoutDashboardIcon },
+  { to: '/lancamentos', label: 'Lançamentos', icon: ReceiptTextIcon },
+  { to: '/cartoes', label: 'Cartões', icon: CreditCardIcon },
+  { to: '/fixas', label: 'Fixas', icon: RepeatIcon },
+  { to: '/previsao', label: 'Previsão', icon: TrendingUpIcon },
+  { to: '/tetos', label: 'Tetos', icon: GaugeIcon },
+  { to: '/anual', label: 'Anual', icon: CalendarRangeIcon },
+  { to: '/faturas', label: 'Importar', icon: FileTextIcon },
+  { to: '/categorias', label: 'Categorias', icon: TagsIcon },
 ]
 
 /** As páginas que mostram a pílula do mês; o mês escolhido acompanha a navegação entre elas. A Hoje não tem mês. */

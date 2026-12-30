@@ -53,16 +53,18 @@ test('no celular, cada item da barra tem pelo menos 44 × 44', async ({ page }) 
 })
 
 // Spec 8.11: no celular, alvos de toque de pelo menos 44px, também nas abas de Finanças.
-test('no celular, cada aba de Finanças tem pelo menos 44 × 44', async ({ page }) => {
+test('no celular, cada aba de Finanças tem pelo menos 44 × 44 e a página não rola para o lado', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await login(page)
   await navigate(page, 'Lançamentos')
   const targets = await page.getByRole('navigation', { name: 'Finanças' }).getByRole('link').all()
-  expect(targets.length).toBeGreaterThan(5)
+  expect(targets).toHaveLength(9)
   for (const target of targets) {
-    const box = await target.boundingBox()
-    expect(box!.width).toBeGreaterThanOrEqual(44)
-    expect(box!.height).toBeGreaterThanOrEqual(44)
+    const area = await touchArea(target)
+    expect(area.width).toBeGreaterThanOrEqual(44)
+    expect(area.height).toBeGreaterThanOrEqual(44)
   }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
 test('no celular, o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Tetos responde', async ({
@@ -86,8 +88,9 @@ test('no celular, a barra de abas rola e a aba aberta fica à vista', async ({ p
   await login(page)
   await page.goto('/categorias')
   const tabs = page.getByRole('navigation', { name: 'Finanças' })
-  // As nove abas não cabem em 390px: a barra rola dentro dela mesma, e a aberta (a última) já chega à vista.
-  expect(await tabs.evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeGreaterThan(0)
+  // As nove abas não cabem em 390px: a linha rola dentro da cápsula, e a aberta (a última) já chega à vista.
+  const scroller = tabs.locator('.finance-tabs')
+  expect(await scroller.evaluate((view) => view.scrollWidth - view.clientWidth)).toBeGreaterThan(0)
   await expect(tabs.getByRole('link', { name: 'Categorias', exact: true })).toBeInViewport({ ratio: 1 })
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(0)
