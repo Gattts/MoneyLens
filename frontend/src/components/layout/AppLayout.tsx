@@ -4,9 +4,12 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import { LoadingBlock } from '@/components/query-state'
 import { AlertsProvider } from '@/features/limits/AlertsPanel'
 import { useAlertToast } from '@/features/limits/useAlertToast'
+import { hasActiveCard } from '@/features/cards/pay-invoice'
+import { PayInvoiceFlow } from '@/features/cards/PayInvoiceFlow'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 import { useMonthParam } from '@/hooks/usePeriodParams'
-import { currentMonth } from '@/lib/dates'
+import { currentMonth, todayIso } from '@/lib/dates'
+import { useCards } from '@/lib/queries'
 
 import { Dock } from './Dock'
 import { FinanceTabs } from './FinanceTabs'
@@ -24,6 +27,9 @@ export function AppLayout() {
 
 function Shell() {
   const [newTransaction, setNewTransaction] = useState(false)
+  const [paying, setPaying] = useState(false)
+  // O "Pagar fatura" do leque só para quem tem um cartão ativo.
+  const cards = useCards()
   // A URL muda na hora, mas a página antiga fica na tela até o código da nova chegar: `data-route` diz qual está
   // de fato aparecendo (os testes de ponta a ponta esperam por ela antes de clicar).
   const { pathname, search, hash } = useLocation()
@@ -55,9 +61,13 @@ function Shell() {
         </Suspense>
       </main>
       <Dock>
-        <LensFan onNewTransaction={() => setNewTransaction(true)} />
+        <LensFan
+          onNewTransaction={() => setNewTransaction(true)}
+          onPayInvoice={hasActiveCard(cards.data) ? () => setPaying(true) : undefined}
+        />
       </Dock>
       <TransactionDialog open={newTransaction} onOpenChange={setNewTransaction} month={month} />
+      {paying && <PayInvoiceFlow today={todayIso()} onClose={() => setPaying(false)} />}
     </div>
   )
 }

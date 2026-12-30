@@ -3,10 +3,12 @@ import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { toast } from 'sonner'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthContext } from '@/features/auth/auth-context'
+import { leftover } from '@/features/dashboard/test-data'
 import { alert, alerts } from '@/features/limits/test-data'
+import { card } from '@/features/today/test-data'
 import { api } from '@/lib/api'
 import { todayIso } from '@/lib/dates'
 
@@ -25,7 +27,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       alerts: { list: vi.fn(), read: vi.fn() },
       notices: { list: vi.fn(), read: vi.fn(), close: vi.fn() },
       categories: { ...original.api.categories, list: vi.fn() },
-      cards: { ...original.api.cards, list: vi.fn() },
+      cards: { ...original.api.cards, list: vi.fn(), invoice: vi.fn() },
+      leftover: { get: vi.fn() },
       goals: { ...original.api.goals, list: vi.fn() },
     },
   }
@@ -266,5 +269,51 @@ describe('AppLayout', () => {
     const next = (await screen.findByText('Página Hoje')).closest('[data-page]')
     expect(next).not.toBeNull()
     expect(next).not.toBe(block)
+  })
+})
+
+/** Uma tela de computador: só a pergunta da largura muda. */
+function desktop() {
+  const real = window.matchMedia
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) =>
+    query === '(min-width: 48rem)' ? ({ ...real(query), matches: true } as MediaQueryList) : real(query),
+  )
+}
+
+/** O React Query avisa a tela por um setTimeout(0): espera os cartões chegarem ao Shell. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+describe('AppLayout: Pagar fatura na lente', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.mocked(api.cards.list).mockResolvedValue([])
+  })
+
+  it('no computador, com um cartão ativo, o 5º atalho abre o Pagar fatura ali mesmo', async () => {
+    desktop()
+    vi.mocked(api.cards.list).mockResolvedValue([card()])
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [] }))
+    renderLayout(false, '/lancamentos')
+    await settle()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Criar' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Pagar fatura' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Qual fatura?' })
+    expect(await within(dialog).findByText('Nenhuma fatura para pagar até 24/12.')).toBeInTheDocument()
+    expect(screen.getByRole('main', { hidden: true })).toHaveAttribute('data-route', '/lancamentos')
+  })
+
+  it('sem cartão ativo, a lente fica com 4 atalhos', async () => {
+    desktop()
+    vi.mocked(api.cards.list).mockResolvedValue([card({ archived: true })])
+    renderLayout(false, '/lancamentos')
+    await settle()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Criar' }))
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Lançamento',
+      'Fixa',
+      'Fatura',
+      'Meta',
+    ])
   })
 })

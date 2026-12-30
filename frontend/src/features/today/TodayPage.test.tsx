@@ -343,6 +343,35 @@ describe('TodayPage', () => {
     expect(within(empty).getByLabelText('Descrição')).toHaveValue('')
   })
 
+  it('sem cartão ativo, os Atalhos não têm Pagar fatura', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([card({ archived: true })])
+    show()
+    await screen.findByText(/^Vai (sobrar|faltar)/)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    const shortcuts = screen.getByRole('group', { name: 'Atalhos' })
+    expect(
+      within(shortcuts)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Novo lançamento'])
+  })
+
+  it('com um cartão ativo, Pagar fatura vem depois de Novo lançamento e abre a fatura a pagar', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([card({ id: 2, name: 'PicPay' })])
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [PICPAY] }))
+    const { user } = show()
+    const shortcuts = screen.getByRole('group', { name: 'Atalhos' })
+    const pay = await within(shortcuts).findByRole('button', { name: 'Pagar fatura' })
+    expect(
+      within(shortcuts)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Novo lançamento', 'Pagar fatura'])
+    expect(pay).toHaveClass('today-chip')
+    await user.click(pay)
+    expect(await screen.findByRole('dialog', { name: 'Fatura PicPay' })).toBeInTheDocument()
+  })
+
   describe('com voz no navegador', () => {
     const Fake = installFakeSpeech()
 

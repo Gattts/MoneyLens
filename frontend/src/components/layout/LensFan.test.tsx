@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { LensFan } from './LensFan'
 
@@ -228,5 +228,71 @@ describe('LensFan: fechar sem foco nem atalho', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Ir para Cartões' }))
     expect(lens).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+})
+
+/** Uma tela de computador: só a pergunta da largura muda. */
+function desktop() {
+  const real = window.matchMedia
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) =>
+    query === '(min-width: 48rem)' ? ({ ...real(query), matches: true } as MediaQueryList) : real(query),
+  )
+}
+
+function renderPayFan(onPayInvoice?: () => void) {
+  render(
+    <MemoryRouter initialEntries={['/lancamentos']}>
+      <LensFan onNewTransaction={vi.fn()} onPayInvoice={onPayInvoice} />
+    </MemoryRouter>,
+  )
+  return screen.getByRole('button', { name: 'Criar' })
+}
+
+const labels = () => screen.getAllByRole('menuitem').map((item) => item.textContent)
+
+describe('LensFan: Pagar fatura', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('no computador, o leque ganha o 5º atalho, e o toque nele fecha o leque e abre o Pagar fatura', async () => {
+    desktop()
+    const onPayInvoice = vi.fn()
+    const lens = renderPayFan(onPayInvoice)
+    const user = userEvent.setup()
+    await user.click(lens)
+    expect(labels()).toEqual(['Lançamento', 'Fixa', 'Fatura', 'Meta', 'Pagar fatura'])
+    const pay = screen.getByRole('menuitem', { name: 'Pagar fatura' })
+    expect(pay.style.getPropertyValue('--fan-x')).toMatch(/^-?\d/)
+    await user.click(pay)
+    expect(onPayInvoice).toHaveBeenCalledTimes(1)
+    expect(lens).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('as setas e o Tab contam os 5 atalhos', async () => {
+    desktop()
+    const lens = renderPayFan(vi.fn())
+    const user = userEvent.setup()
+    await user.click(lens)
+    await user.keyboard('{End}')
+    expect(screen.getByRole('menuitem', { name: 'Pagar fatura' })).toHaveFocus()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('menuitem', { name: 'Lançamento' })).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('menuitem', { name: 'Pagar fatura' })).toHaveFocus()
+    await user.keyboard('{Tab}')
+    expect(lens).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('no computador, sem Pagar fatura (conta sem cartão), ficam 4', async () => {
+    desktop()
+    await userEvent.setup().click(renderPayFan())
+    expect(labels()).toEqual(['Lançamento', 'Fixa', 'Fatura', 'Meta'])
+  })
+
+  it('no celular, ficam 4 mesmo com Pagar fatura', async () => {
+    await userEvent.setup().click(renderPayFan(vi.fn()))
+    expect(labels()).toEqual(['Lançamento', 'Fixa', 'Fatura', 'Meta'])
   })
 })

@@ -20,6 +20,15 @@ describe('fanPoints', () => {
     for (const point of points) expect(point.y).toBeLessThan(0)
   })
 
+  it('computador com o 5º atalho: o círculo cresce, o primeiro fica no mesmo ângulo e o último não desce da lente', () => {
+    const points = fanPoints(5, 'computador')
+    for (const { x, y } of points) expect(Math.hypot(x, y)).toBeCloseTo(FAN_LAYOUTS.computadorCinco.radius, 5)
+    expect(points[0].x).toBeCloseTo(-88.9, 0)
+    expect(points[0].y).toBeCloseTo(-74.6, 0)
+    expect(points[4].x).toBeCloseTo(116, 0)
+    expect(points[4].y).toBeCloseTo(0, 5)
+  })
+
   it('todos os atalhos ficam no círculo do raio do layout', () => {
     for (const layout of ['computador', 'celular'] as const)
       for (const { x, y } of fanPoints(4, layout)) expect(Math.hypot(x, y)).toBeCloseTo(FAN_LAYOUTS[layout].radius, 5)

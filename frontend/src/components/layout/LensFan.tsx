@@ -4,25 +4,31 @@ import { useLocation, useNavigate } from 'react-router'
 
 import { cn } from '@/lib/utils'
 
-import { FAN_SHORTCUTS, type FanShortcut, fanPoints, fanShiftX } from './fan-geometry'
+import { FAN_SHORTCUTS, type FanShortcut, PAY_SHORTCUT, fanPoints, fanShiftX } from './fan-geometry'
 
-const DESKTOP = fanPoints(FAN_SHORTCUTS.length, 'computador')
-const MOBILE = fanPoints(FAN_SHORTCUTS.length, 'celular')
 const STAGGER_MS = 40
 /** Duração da volta dos atalhos para dentro da lente (a transição de cada um, mais os atrasos). */
-const CLOSE_MS = 200 + STAGGER_MS * (FAN_SHORTCUTS.length - 1)
+const closeMs = (count: number) => 200 + STAGGER_MS * (count - 1)
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const isDesktop = () => typeof window !== 'undefined' && window.matchMedia?.('(min-width: 48rem)').matches
 
-type FanState = { phase: 'open' | 'closing'; key: string } | null
+/** O leque aberto (ou voltando para a lente), a página em que abriu e os atalhos que mostrou. */
+type FanState = { phase: 'open' | 'closing'; key: string; shortcuts: readonly FanShortcut[] } | null
 
 /**
  * A lente da barra flutuante. Tocar (ou segurar, no celular) abre o leque de atalhos em volta dela; Esc, tocar fora,
- * escolher um atalho ou mudar de página fecha. Fechando, os atalhos voltam para dentro da lente antes de sumir.
+ * escolher um atalho ou mudar de página fecha. Fechando, os atalhos voltam para dentro da lente antes de sumir. Com
+ * `onPayInvoice` (quem tem cartão), o leque do computador ganha o 5º atalho, "Pagar fatura".
  */
-export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) {
+export function LensFan({
+  onNewTransaction,
+  onPayInvoice,
+}: {
+  onNewTransaction: () => void
+  onPayInvoice?: () => void
+}) {
   const location = useLocation()
   const navigate = useNavigate()
   const [stored, setFan] = useState<FanState>(null)
@@ -41,14 +47,23 @@ export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) 
   const wrapper = useRef<HTMLDivElement>(null)
   const lens = useRef<HTMLButtonElement>(null)
   const items = useRef<(HTMLButtonElement | null)[]>([])
+  const shortcuts = fan?.shortcuts ?? FAN_SHORTCUTS
+  const desktopPoints = fanPoints(shortcuts.length, 'computador')
+  const mobilePoints = fanPoints(shortcuts.length, 'celular')
 
   const openFan = () => {
+    // A lista fica guardada ao abrir: o leque não muda de tamanho aberto (os cartões podem chegar depois).
+    const list = isDesktop() && onPayInvoice ? [...FAN_SHORTCUTS, PAY_SHORTCUT] : FAN_SHORTCUTS
     const rect = lens.current?.getBoundingClientRect()
-    setShift(rect && !isDesktop() ? fanShiftX(rect.left + rect.width / 2, window.innerWidth, MOBILE) : 0)
-    setFan({ phase: 'open', key: location.key })
+    setShift(
+      rect && !isDesktop()
+        ? fanShiftX(rect.left + rect.width / 2, window.innerWidth, fanPoints(list.length, 'celular'))
+        : 0,
+    )
+    setFan({ phase: 'open', key: location.key, shortcuts: list })
   }
   const close = (focusLens: boolean) => {
-    setFan(prefersReducedMotion() ? null : { phase: 'closing', key: location.key })
+    setFan((current) => (current && !prefersReducedMotion() ? { ...current, phase: 'closing' } : null))
     if (focusLens) lens.current?.focus()
   }
 
@@ -58,18 +73,20 @@ export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) 
 
   useEffect(() => {
     if (stored?.phase !== 'closing') return
-    const timer = window.setTimeout(() => setFan(null), CLOSE_MS)
+    const timer = window.setTimeout(() => setFan(null), closeMs(stored.shortcuts.length))
     return () => window.clearTimeout(timer)
   }, [stored])
 
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: PointerEvent) => {
-      if (!wrapper.current?.contains(event.target as Node)) setFan({ phase: 'closing', key: location.key })
+      if (!wrapper.current?.contains(event.target as Node)) {
+        setFan((current) => current && { ...current, phase: 'closing' })
+      }
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [open, location.key])
+  }, [open])
 
   const choose = (shortcut: FanShortcut) => {
     if (shortcut.to) {
@@ -77,7 +94,8 @@ export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) 
       navigate(shortcut.to)
     } else {
       close(false)
-      onNewTransaction()
+      if (shortcut.id === 'pagar') onPayInvoice?.()
+      else onNewTransaction()
     }
   }
 
@@ -90,7 +108,7 @@ export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) 
     }
     const current = items.current.findIndex((item) => item === document.activeElement)
     if (current === -1) return
-    const last = FAN_SHORTCUTS.length - 1
+    const last = shortcuts.length - 1
     // O Tab no último atalho sai do leque, muitas vezes para fora da página: um foco sem destino, que o onBlur ignora
     // de propósito (Safari). Fecha aqui, sem segurar o foco.
     if (event.key === 'Tab' && !event.shiftKey && current === last) {
@@ -107,7 +125,7 @@ export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) 
     }
     if (!(event.key in target)) return
     event.preventDefault()
-    items.current[(target[event.key] + FAN_SHORTCUTS.length) % FAN_SHORTCUTS.length]?.focus()
+    items.current[(target[event.key] + shortcuts.length) % shortcuts.length]?.focus()
   }
 
   // O Tab que sai do leque (ou o foco que vai para uma janela) também fecha, sem puxar o foco de volta. Foco que sai
@@ -154,14 +172,14 @@ export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) 
           style={shift ? { translate: `${shift}px 0` } : undefined}
           className="pointer-events-none absolute top-1/2 left-1/2 z-10"
         >
-          {FAN_SHORTCUTS.map((shortcut, index) => {
+          {shortcuts.map((shortcut, index) => {
             const Icon = shortcut.icon
-            const order = open ? index : FAN_SHORTCUTS.length - 1 - index
+            const order = open ? index : shortcuts.length - 1 - index
             const style = {
-              '--fan-x': `${DESKTOP[index].x}px`,
-              '--fan-y': `${DESKTOP[index].y}px`,
-              '--fan-x-m': `${MOBILE[index].x}px`,
-              '--fan-y-m': `${MOBILE[index].y}px`,
+              '--fan-x': `${desktopPoints[index].x}px`,
+              '--fan-y': `${desktopPoints[index].y}px`,
+              '--fan-x-m': `${mobilePoints[index].x}px`,
+              '--fan-y-m': `${mobilePoints[index].y}px`,
               transitionDelay: `${order * STAGGER_MS}ms`,
             } as CSSProperties
             return (
@@ -180,7 +198,7 @@ export function LensFan({ onNewTransaction }: { onNewTransaction: () => void }) 
                 <span className="flex size-11 items-center justify-center rounded-full border bg-popover text-brand shadow-md group-hover:bg-muted group-focus-visible:ring-2 group-focus-visible:ring-ring">
                   <Icon aria-hidden className="size-5" />
                 </span>
-                <span className="rounded-full bg-popover px-1.5 text-[0.7rem] leading-4 font-semibold text-popover-foreground shadow-xs">
+                <span className="rounded-full bg-popover px-1.5 text-[0.7rem] leading-4 font-semibold whitespace-nowrap text-popover-foreground shadow-xs">
                   {shortcut.label}
                 </span>
               </button>

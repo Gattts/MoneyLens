@@ -1,9 +1,11 @@
-import { PlusIcon } from 'lucide-react'
+import { PlusIcon, WalletCardsIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Amount } from '@/components/money-display'
 import { SentenceSkeleton } from '@/components/page'
 import { useAuth } from '@/features/auth/auth-context'
+import { hasActiveCard } from '@/features/cards/pay-invoice'
+import { PayInvoiceFlow } from '@/features/cards/PayInvoiceFlow'
 import { BalanceDialog } from '@/features/dashboard/BalanceDialog'
 import { InvoiceDatesForm } from '@/features/dashboard/InvoiceDatesForm'
 import { endSentence } from '@/features/dashboard/leftover-labels'
@@ -44,6 +46,7 @@ export function TodayPage() {
   const [balanceOpen, setBalanceOpen] = useState(false)
   const [checking, setChecking] = useState<Card | null>(null)
   const [creating, setCreating] = useState(false)
+  const [paying, setPaying] = useState(false)
   /** O rascunho do "Corrigir": a janela "Novo lançamento" começa dele. */
   const [draft, setDraft] = useState<TransactionFormValues>()
   const newEntry = useRef<HTMLButtonElement>(null)
@@ -148,6 +151,16 @@ export function TodayPage() {
               <PlusIcon aria-hidden="true" className="size-4" />
               Novo lançamento
             </button>
+            {hasActiveCard(cards.data) && (
+              <button
+                type="button"
+                className={`today-chip inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium motion-press ${TODAY_FOCUS}`}
+                onClick={() => setPaying(true)}
+              >
+                <WalletCardsIcon aria-hidden="true" className="size-4" />
+                Pagar fatura
+              </button>
+            )}
           </div>
         </section>
         <div className="min-w-0 max-w-[25rem] lg:col-start-3 lg:max-w-none">
@@ -166,6 +179,7 @@ export function TodayPage() {
         onSaved={draft ? entry.clear : undefined}
       />
       <VoiceNotice speech={speech} />
+      {paying && <PayInvoiceFlow today={today} onClose={() => setPaying(false)} />}
     </>
   )
 }

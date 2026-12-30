@@ -32,7 +32,8 @@ test('a página nova entra com animação', async ({ page }) => {
 
 test('com menos movimento, nada se mexe', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await login(page)
+  // Uma pessoa nova, sem cartão: o leque tem os 4 atalhos.
+  await loginAsNewUser(page)
   const first = page.locator('main > [data-page] > :first-child')
   await expect(first).toHaveCSS('animation-duration', '0.001s')
   await expect(first).toHaveCSS('animation-delay', '0s')

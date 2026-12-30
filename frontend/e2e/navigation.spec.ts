@@ -1,6 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test'
 
-import { createTransaction, focusCoveredByBars, login, navigate, unique } from './helpers'
+import { createTransaction, focusCoveredByBars, login, loginAsNewUser, navigate, unique } from './helpers'
 
 /** A pílula fica na posição e na largura do item aceso (a fonte que chega depois faz a linha medir de novo). */
 async function pillOnTopOf(pill: Locator, item: Locator) {
@@ -151,7 +151,8 @@ test('o endereço antigo /?mes= abre a Hoje', async ({ page }) => {
 })
 
 test('a lente leva cada atalho ao lugar certo', async ({ page }) => {
-  await login(page)
+  // Uma pessoa nova, sem cartão: o leque tem os 4 atalhos (com cartão, o computador ganha o Pagar fatura).
+  await loginAsNewUser(page)
   const lens = page.getByRole('button', { name: 'Criar' })
   const path = () => new URL(page.url()).pathname
 
