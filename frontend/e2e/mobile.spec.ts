@@ -367,6 +367,92 @@ test('no celular, a lente abre os atalhos dentro da tela', async ({ page }) => {
   }
 })
 
+test('no celular, tocar na lente põe o campo na barra, e a frase mostra o card acima dela', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginAsNewUser(page)
+  await navigate(page, 'Lançamentos')
+  const lens = page.getByRole('button', { name: 'Criar' })
+  await lens.click()
+  const field = page.getByRole('textbox', { name: 'Lançar com uma frase' })
+  await expect(field).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(0)
+  // O campo inteiro (a pílula com o brilho e o botão) e a lente, dentro da tela e com alvo de toque.
+  const pill = page.locator('[data-lens-drawer] form')
+  for (const target of [pill, lens]) {
+    const box = (await target.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.height).toBeGreaterThanOrEqual(44)
+  }
+  await field.click()
+  await field.fill('café 8 reais em dinheiro')
+  await field.press('Enter')
+  const card = page.getByRole('region', { name: 'Entendi assim' })
+  await expect(card).toBeVisible()
+  await expect(page.getByRole('menuitem')).toHaveCount(0)
+  // A linha da barra (o campo e a lente): o card fica todo acima dela.
+  const bar = (await page.locator('[data-lens-drawer] > div').boundingBox())!
+  const cardBox = (await card.boundingBox())!
+  expect(cardBox.y).toBeGreaterThanOrEqual(0)
+  expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(bar.y)
+  await expect(card.getByRole('button', { name: 'Salvar' })).toBeVisible()
+  for (const button of await card.getByRole('button').all()) {
+    const name = (await button.getAttribute('aria-label')) ?? (await button.textContent())
+    const box = (await button.boundingBox())!
+    expect(box.width, `${name}: largura`).toBeGreaterThanOrEqual(44)
+    expect(box.height, `${name}: altura`).toBeGreaterThanOrEqual(44)
+  }
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+})
+
+test('no celular, segurar a lente ouve e mostra o card', async ({ page }) => {
+  // A voz do navegador, de mentira: começa 50 ms depois do start(), manda a frase parcial em 300 ms e a final, com o
+  // fim da escuta, em 900 ms. O aviso da primeira vez já foi aceito.
+  await page.addInitScript(() => {
+    localStorage.setItem('moneylens:voz-aviso', '1')
+    const result = (transcript: string, isFinal: boolean) => ({
+      resultIndex: 0,
+      results: [Object.assign([{ transcript }], { isFinal })],
+    })
+    class FakeRecognition {
+      lang = ''
+      interimResults = false
+      continuous = true
+      maxAlternatives = 0
+      onstart: (() => void) | null = null
+      onresult: ((event: ReturnType<typeof result>) => void) | null = null
+      onerror: ((event: { error: string }) => void) | null = null
+      onend: (() => void) | null = null
+      start() {
+        setTimeout(() => this.onstart?.(), 50)
+        setTimeout(() => this.onresult?.(result('gastei 32', false)), 300)
+        setTimeout(() => {
+          this.onresult?.(result('gastei 32 no almoço', true))
+          this.onend?.()
+        }, 900)
+      }
+      stop() {}
+      abort() {}
+    }
+    Object.defineProperty(window, 'SpeechRecognition', { value: FakeRecognition, configurable: true })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginAsNewUser(page)
+  await navigate(page, 'Lançamentos')
+  const box = (await page.getByRole('button', { name: 'Criar' }).boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(600)
+  await page.mouse.up()
+  await expect(page.getByText('ouvindo', { exact: true }).first()).toBeVisible()
+  const card = page.getByRole('region', { name: 'Entendi assim' })
+  await expect(card).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Valor: R$ 32,00' })).toBeVisible()
+  await expect(page.getByRole('menuitem')).toHaveCount(0)
+})
+
 for (const path of [
   '/',
   '/financas',

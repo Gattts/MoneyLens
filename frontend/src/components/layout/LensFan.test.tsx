@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createRef, useState } from 'react'
 import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LensFan } from './LensFan'
 
@@ -294,5 +295,226 @@ describe('LensFan: Pagar fatura', () => {
   it('no celular, ficam 4 mesmo com Pagar fatura', async () => {
     await userEvent.setup().click(renderPayFan(vi.fn()))
     expect(labels()).toEqual(['Lançamento', 'Fixa', 'Fatura', 'Meta'])
+  })
+})
+
+function drawerCalls() {
+  return {
+    onOpen: vi.fn<(options: { listen: boolean }) => void>(),
+    onClose: vi.fn<() => void>(),
+    onRelease: vi.fn<() => void>(),
+    onNewTransaction: vi.fn<() => void>(),
+  }
+}
+type DrawerCalls = ReturnType<typeof drawerCalls>
+
+/** A lente com a gaveta de verdade em volta: abrir e fechar mudam o `open` que ela recebe, como no Shell. */
+function DrawerFan({ voice, calls }: { voice: boolean; calls: DrawerCalls }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <LensFan
+      onNewTransaction={calls.onNewTransaction}
+      drawer={{
+        open,
+        voice,
+        onOpen: (options) => {
+          calls.onOpen(options)
+          setOpen(true)
+        },
+        onClose: () => {
+          calls.onClose()
+          setOpen(false)
+        },
+        onRelease: calls.onRelease,
+      }}
+    />
+  )
+}
+
+function renderDrawerFan({ voice = true } = {}) {
+  const calls = drawerCalls()
+  render(
+    <MemoryRouter initialEntries={['/lancamentos']}>
+      <button type="button">Fora</button>
+      <DrawerFan voice={voice} calls={calls} />
+      <Where />
+    </MemoryRouter>,
+  )
+  return { ...calls, lens: screen.getByRole('button', { name: 'Criar' }) }
+}
+
+/** Um toque de dedo: o pointerdown, o pointerup e o clique que vem deles (o clique de um ponteiro tem `detail` 1). */
+function tap(lens: HTMLElement) {
+  fireEvent.pointerDown(lens)
+  fireEvent.pointerUp(lens)
+  fireEvent.click(lens, { detail: 1 })
+}
+
+/** Põe o dedo na lente e espera o tempo dado, sem soltar. */
+function press(lens: HTMLElement, ms: number) {
+  fireEvent.pointerDown(lens)
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
+}
+
+const rotated = (lens: HTMLElement) => lens.querySelector('svg')?.classList.contains('rotate-45')
+
+describe('LensFan: a gaveta do celular', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('o toque abre o leque e a gaveta', () => {
+    const { lens, onOpen } = renderDrawerFan()
+    tap(lens)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(4)
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith({ listen: false })
+    expect(lens).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('com a gaveta aberta, a lente mostra o X, e o toque fecha o leque e a gaveta', () => {
+    const { lens, onClose, onOpen } = renderDrawerFan()
+    tap(lens)
+    expect(rotated(lens)).toBe(true)
+    tap(lens)
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect(lens).toHaveAttribute('aria-expanded', 'false')
+    expect(rotated(lens)).toBe(false)
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('segurar 450 ms abre a gaveta ouvindo, sem o leque; soltar avisa, e o clique depois é ignorado', () => {
+    const { lens, onOpen, onRelease, onClose } = renderDrawerFan()
+    press(lens, 449)
+    expect(onOpen).not.toHaveBeenCalled()
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith({ listen: true })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    // Só a gaveta está aberta: a lente já é o X.
+    expect(lens).toHaveAttribute('aria-expanded', 'true')
+    expect(rotated(lens)).toBe(true)
+    // O Android manda o menu de contexto ao segurar: nem o leque nem o menu do navegador abrem.
+    expect(fireEvent.contextMenu(lens)).toBe(false)
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    fireEvent.pointerUp(lens)
+    expect(onRelease).toHaveBeenCalledTimes(1)
+    fireEvent.click(lens, { detail: 1 })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(lens).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('menos de 450 ms é um toque', () => {
+    const { lens, onOpen } = renderDrawerFan()
+    press(lens, 300)
+    fireEvent.pointerUp(lens)
+    fireEvent.click(lens, { detail: 1 })
+    expect(screen.getAllByRole('menuitem')).toHaveLength(4)
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith({ listen: false })
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('com voz, o menu de contexto antes dos 450 ms também não abre o leque, e o segurar continua', () => {
+    const { lens, onOpen } = renderDrawerFan()
+    press(lens, 200)
+    expect(fireEvent.contextMenu(lens)).toBe(false)
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith({ listen: true })
+  })
+
+  it('soltar fora da lente, ou o navegador cancelar o toque, também conta como soltar, uma vez só', () => {
+    const { lens, onRelease } = renderDrawerFan()
+    press(lens, 450)
+    fireEvent.pointerCancel(lens)
+    fireEvent.pointerLeave(lens)
+    expect(onRelease).toHaveBeenCalledTimes(1)
+  })
+
+  it('depois de segurar e soltar fora, o Enter na lente não é ignorado (só o clique do dedo é)', () => {
+    const { lens, onClose } = renderDrawerFan()
+    press(lens, 450)
+    fireEvent.pointerLeave(lens)
+    // O Enter e o espaço chegam como um clique com `detail` 0.
+    fireEvent.click(lens)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('com a gaveta aberta, segurar a lente é um toque: não ouve de novo', () => {
+    const { lens, onOpen } = renderDrawerFan()
+    tap(lens)
+    press(lens, 1000)
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('sem voz no navegador, segurar é um toque: o menu de contexto abre o leque e a gaveta, como antes', () => {
+    const { lens, onOpen } = renderDrawerFan({ voice: false })
+    press(lens, 1000)
+    expect(onOpen).not.toHaveBeenCalled()
+    expect(fireEvent.contextMenu(lens)).toBe(false)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(4)
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith({ listen: false })
+  })
+
+  it('o Esc com o leque e a gaveta abertos fecha os dois, e o foco vai para a lente', () => {
+    const { lens, onClose } = renderDrawerFan()
+    tap(lens)
+    const first = screen.getByRole('menuitem', { name: 'Lançamento' })
+    expect(first).toHaveFocus()
+    fireEvent.keyDown(first, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(lens).toHaveFocus()
+    expect(lens).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('escolher um atalho fecha a gaveta, tanto o que abre a janela quanto o que muda de página', () => {
+    const { lens, onClose, onNewTransaction } = renderDrawerFan()
+    tap(lens)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Lançamento' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onNewTransaction).toHaveBeenCalledTimes(1)
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    tap(lens)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Meta' }))
+    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('status', { name: 'Endereço' })).toHaveTextContent('/metas?nova=1')
+  })
+
+  it('no computador, o toque só abre o leque, e segurar não ouve: a gaveta é do celular', () => {
+    desktop()
+    const { lens, onOpen } = renderDrawerFan()
+    press(lens, 1000)
+    fireEvent.pointerUp(lens)
+    fireEvent.click(lens, { detail: 1 })
+    expect(screen.getAllByRole('menuitem')).toHaveLength(4)
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('a lente usa a ref que vem de fora (o Shell põe o foco nela depois de salvar)', () => {
+    const lensRef = createRef<HTMLButtonElement>()
+    render(
+      <MemoryRouter>
+        <LensFan onNewTransaction={vi.fn()} lensRef={lensRef} />
+      </MemoryRouter>,
+    )
+    expect(lensRef.current).toBe(screen.getByRole('button', { name: 'Criar' }))
   })
 })

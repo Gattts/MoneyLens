@@ -1,16 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { toast } from 'sonner'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthContext } from '@/features/auth/auth-context'
 import { leftover } from '@/features/dashboard/test-data'
 import { alert, alerts } from '@/features/limits/test-data'
+import { VOICE_FALLBACK_HINT, VOICE_NOTICE_KEY } from '@/features/quick-entry/speech'
 import { card } from '@/features/today/test-data'
 import { api } from '@/lib/api'
 import { todayIso } from '@/lib/dates'
+import type { Category, TransactionDraft } from '@/lib/types'
+import { installFakeSpeech } from '@/test/fake-speech'
 
 import { AppLayout } from './AppLayout'
 
@@ -30,6 +33,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       cards: { ...original.api.cards, list: vi.fn(), invoice: vi.fn() },
       leftover: { get: vi.fn() },
       goals: { ...original.api.goals, list: vi.fn() },
+      transactions: { ...original.api.transactions, parse: vi.fn(), create: vi.fn() },
     },
   }
 })
@@ -315,5 +319,242 @@ describe('AppLayout: Pagar fatura na lente', () => {
       'Fatura',
       'Meta',
     ])
+  })
+})
+
+const MEAL = {
+  id: 10,
+  name: 'Comida fora',
+  icon: '🍽️',
+  description: '',
+  kind: 'expense',
+  default_bucket: 'wants',
+  archived: false,
+} as Category
+const LUNCH: TransactionDraft = {
+  description: 'Almoço',
+  kind: 'expense',
+  amount_cents: 3200,
+  installments: 1,
+  date: todayIso(),
+  payment_method: 'pix',
+  card_id: null,
+  category_id: 10,
+}
+
+const PHRASE = 'gastei 32 no almoço'
+const fieldOrNull = () => screen.queryByRole('textbox', { name: 'Lançar com uma frase' })
+const dockNav = () => screen.queryByRole('navigation', { name: 'Principal' })
+
+describe('AppLayout: a gaveta da lente no celular', () => {
+  const Recognition = installFakeSpeech()
+
+  beforeEach(() => {
+    vi.mocked(api.categories.list).mockResolvedValue([MEAL])
+    vi.mocked(api.transactions.parse).mockReset().mockResolvedValue(LUNCH)
+    vi.mocked(api.transactions.create).mockReset().mockResolvedValue([])
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.mocked(api.categories.list).mockResolvedValue([])
+    localStorage.clear()
+  })
+
+  /** Em Lançamentos (sem o campo da Hoje), toca na lente. */
+  async function openDrawer() {
+    renderLayout(false, '/lancamentos')
+    const user = userEvent.setup()
+    const lens = screen.getByRole('button', { name: 'Criar' })
+    await user.click(lens)
+    return { user, lens, field: screen.getByRole('textbox', { name: 'Lançar com uma frase' }) }
+  }
+
+  /** Abre a gaveta, escreve a frase do almoço, dá Enter e espera o "Entendi assim". */
+  async function readLunch() {
+    const opened = await openDrawer()
+    await opened.user.type(opened.field, `${PHRASE}{Enter}`)
+    const region = await screen.findByRole('region', { name: 'Entendi assim' })
+    return { ...opened, region }
+  }
+
+  /** Segura a lente pelos 450 ms do segurar (com o aviso da voz já aceito). */
+  function hold() {
+    localStorage.setItem(VOICE_NOTICE_KEY, '1')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    renderLayout(false, '/lancamentos')
+    const lens = screen.getByRole('button', { name: 'Criar' })
+    fireEvent.pointerDown(lens)
+    act(() => {
+      vi.advanceTimersByTime(450)
+    })
+    return lens
+  }
+
+  it('o toque põe o campo no lugar dos itens da barra, e abre os atalhos', async () => {
+    const { lens } = await openDrawer()
+    expect(dockNav()).not.toBeInTheDocument()
+    expect(fieldOrNull()).toBeInTheDocument()
+    expect(screen.getAllByRole('menuitem')).toHaveLength(4)
+    expect(lens).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('a frase mostra o Entendi assim na gaveta e fecha o leque', async () => {
+    const { region } = await readLunch()
+    expect(region.closest('[data-lens-drawer]')).not.toBeNull()
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0)
+    expect(api.transactions.parse).toHaveBeenCalledWith({ text: PHRASE, today: todayIso() })
+  })
+
+  it('depois de salvar, a gaveta fecha, os itens voltam e o foco fica na lente', async () => {
+    const { user, region, lens } = await readLunch()
+    await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(dockNav()).toBeInTheDocument())
+    expect(api.transactions.create).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument()
+    expect(fieldOrNull()).not.toBeInTheDocument()
+    await waitFor(() => expect(lens).toHaveFocus())
+    expect(lens).toHaveAttribute('aria-expanded', 'false')
+    // O campo foi limpo: reabrir a gaveta não traz a frase salva.
+    await user.click(lens)
+    expect(fieldOrNull()).toHaveValue('')
+  })
+
+  it('"Corrigir" fecha a gaveta e abre Novo lançamento com a descrição; cancelar e reabrir mostra a frase', async () => {
+    const { user, region, lens } = await readLunch()
+    await user.click(await within(region).findByRole('button', { name: 'Corrigir' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Novo lançamento' })
+    expect(within(dialog).getByLabelText('Descrição')).toHaveValue('Almoço')
+    expect(screen.queryByRole('textbox', { name: 'Lançar com uma frase', hidden: true })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo lançamento' })).not.toBeInTheDocument())
+    await user.click(lens)
+    expect(fieldOrNull()).toHaveValue(PHRASE)
+    expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument()
+    // O atalho Lançamento abre a janela vazia, sem o rascunho do "Corrigir".
+    await user.click(screen.getByRole('menuitem', { name: 'Lançamento' }))
+    const empty = await screen.findByRole('dialog', { name: 'Novo lançamento' })
+    expect(within(empty).getByLabelText('Descrição')).toHaveValue('')
+  })
+
+  it('o X do card fecha só o card: a frase fica no campo, que ganha o foco', async () => {
+    const { user, region, field } = await readLunch()
+    await user.click(within(region).getByRole('button', { name: 'Fechar' }))
+    expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument()
+    expect(field).toHaveValue(PHRASE)
+    expect(field).toHaveFocus()
+  })
+
+  it('o Esc fecha a gaveta e devolve o foco à lente', async () => {
+    const { user, field, lens } = await openDrawer()
+    await user.click(field)
+    await user.keyboard('{Escape}')
+    expect(dockNav()).toBeInTheDocument()
+    expect(fieldOrNull()).not.toBeInTheDocument()
+    await waitFor(() => expect(lens).toHaveFocus())
+  })
+
+  it('com o card aberto, o Esc fecha de dentro para fora: primeiro o card, depois a gaveta', async () => {
+    const { user, field } = await readLunch()
+    expect(field).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument()
+    expect(fieldOrNull()).toHaveValue(PHRASE)
+    await user.keyboard('{Escape}')
+    expect(fieldOrNull()).not.toBeInTheDocument()
+    expect(dockNav()).toBeInTheDocument()
+  })
+
+  it('um toque fora fecha a gaveta; no card e no campo, não', async () => {
+    const { region, field } = await readLunch()
+    fireEvent.pointerDown(region)
+    fireEvent.pointerDown(field)
+    expect(fieldOrNull()).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Entendi assim' })).toBeInTheDocument()
+    fireEvent.pointerDown(document.body)
+    expect(fieldOrNull()).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument()
+    expect(dockNav()).toBeInTheDocument()
+  })
+
+  it('mudar de página fecha a gaveta, mesmo sem toque (como o voltar do navegador)', async () => {
+    await openDrawer()
+    // O clique sem pointerdown: só a troca de página conta.
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Finanças' })).getByRole('link', { name: 'Cartões' }))
+    await waitFor(() => expect(dockNav()).toBeInTheDocument())
+    expect(fieldOrNull()).not.toBeInTheDocument()
+  })
+
+  it('o toque no fundo de uma janela aberta por cima (o aviso da voz) não fecha a gaveta', async () => {
+    const { user } = await openDrawer()
+    await user.click(screen.getByRole('button', { name: 'Falar' }))
+    expect(await screen.findByRole('dialog', { name: 'Antes de falar' })).toBeInTheDocument()
+    const overlay = document.querySelector('[data-slot="dialog-overlay"]')
+    expect(overlay).not.toBeNull()
+    fireEvent.pointerDown(overlay!)
+    expect(screen.getByRole('textbox', { name: 'Lançar com uma frase', hidden: true })).toBeInTheDocument()
+  })
+
+  it('mudar de página com o aviso da voz aberto fecha o aviso junto com a gaveta', async () => {
+    const { user } = await openDrawer()
+    await user.click(screen.getByRole('button', { name: 'Falar' }))
+    await screen.findByRole('dialog', { name: 'Antes de falar' })
+    const tabs = screen.getByRole('navigation', { name: 'Finanças', hidden: true })
+    fireEvent.click(within(tabs).getByRole('link', { name: 'Cartões', hidden: true }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Antes de falar' })).not.toBeInTheDocument())
+    expect(fieldOrNull()).not.toBeInTheDocument()
+  })
+
+  it('a leitura que falhou aparece em cima da barra, com o Tentar de novo', async () => {
+    vi.mocked(api.transactions.parse).mockRejectedValueOnce(new Error('fora do ar'))
+    const { user, field } = await openDrawer()
+    await user.type(field, `${PHRASE}{Enter}`)
+    const failure = await screen.findByRole('alert')
+    expect(failure).toHaveTextContent('Não consegui ler a frase agora.')
+    // Fora da pílula do campo, que é a barra de baixo.
+    expect(field.closest('form')?.parentElement?.contains(failure)).toBe(false)
+    await user.click(within(failure).getByRole('button', { name: 'Tentar de novo' }))
+    expect(await screen.findByRole('region', { name: 'Entendi assim' })).toBeInTheDocument()
+  })
+
+  it('segurar a lente ouve: o navegador começa, aparece "ouvindo", e a frase final mostra o card', async () => {
+    const lens = hold()
+    const [recognition] = Recognition.instances
+    expect(recognition.start).toHaveBeenCalledTimes(1)
+    expect(dockNav()).not.toBeInTheDocument()
+    act(() => recognition.emitStart())
+    expect(screen.getByText('ouvindo', { selector: '[role="status"]' })).toBeInTheDocument()
+    // Soltar a lente não para de ouvir.
+    fireEvent.pointerUp(lens)
+    fireEvent.click(lens, { detail: 1 })
+    expect(fieldOrNull()).toBeInTheDocument()
+    act(() => recognition.emitResult(PHRASE, true))
+    expect(await screen.findByRole('region', { name: 'Entendi assim' })).toBeInTheDocument()
+    expect(api.transactions.parse).toHaveBeenCalledWith({ text: PHRASE, today: todayIso() })
+  })
+
+  it('o Esc com a gaveta aberta pelo segurar fecha a gaveta e para de ouvir, sem mandar ler', () => {
+    const lens = hold()
+    const [recognition] = Recognition.instances
+    act(() => {
+      recognition.emitStart()
+      recognition.emitResult('gastei 32', false)
+    })
+    fireEvent.pointerUp(lens)
+    fireEvent.keyDown(lens, { key: 'Escape' })
+    expect(fieldOrNull()).not.toBeInTheDocument()
+    expect(dockNav()).toBeInTheDocument()
+    expect(recognition.abort).toHaveBeenCalled()
+    act(() => recognition.emitEnd())
+    expect(api.transactions.parse).not.toHaveBeenCalled()
+  })
+
+  it('o segurar recusado duas vezes mostra o microfone com a dica', async () => {
+    Recognition.failStarts = 2
+    const lens = hold()
+    expect(screen.queryByText(VOICE_FALLBACK_HINT)).not.toBeInTheDocument()
+    fireEvent.pointerUp(lens)
+    expect(Recognition.instances).toHaveLength(2)
+    expect(screen.getByText(VOICE_FALLBACK_HINT)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Falar' })).toBeInTheDocument()
   })
 })

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api'
 import { installFakeSpeech, speechState } from '@/test/fake-speech'
 
-import { QuickEntryField } from './QuickEntryField'
+import { QuickEntryField, QuickEntryMessages } from './QuickEntryField'
 import { VOICE_NOTICE_KEY } from './speech'
 import { type QuickEntry, useQuickEntry } from './useQuickEntry'
 import { useSpeech } from './useSpeech'
@@ -184,5 +184,56 @@ describe('a voz até a leitura', () => {
     expect(api.transactions.parse).toHaveBeenCalledTimes(1)
     expect(api.transactions.parse).toHaveBeenCalledWith({ text: 'a'.repeat(200), today: expect.any(String) })
     expect(field()).toHaveValue('a'.repeat(200))
+  })
+})
+
+const NO_SOUND = 'Não ouvi nada. Tente de novo.'
+const HINT = 'Toque no microfone para falar'
+
+describe('QuickEntryField na barra de baixo', () => {
+  it('os avisos não ficam dentro da barra: o campo mostra só a pílula', () => {
+    render(
+      <QuickEntryField
+        entry={entryOf({ status: 'failed' })}
+        variant="dock"
+        speech={speechState({ error: NO_SOUND, hint: HINT })}
+      />,
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+  })
+
+  it('o QuickEntryMessages mostra o erro da voz, a dica e a falha da leitura, com o Tentar de novo', async () => {
+    const entry = entryOf({ status: 'failed' })
+    render(<QuickEntryMessages entry={entry} speech={speechState({ error: NO_SOUND, hint: HINT })} />)
+    const alerts = screen.getAllByRole('alert')
+    expect(alerts.map((alert) => alert.textContent)).toEqual([
+      NO_SOUND,
+      'Não consegui ler a frase agora.Tentar de novo',
+    ])
+    expect(screen.getByText(HINT)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(entry.retry).toHaveBeenCalledTimes(1)
+  })
+
+  it('sem nada a dizer, o QuickEntryMessages não põe nada na tela (nem a caixa)', () => {
+    const { container } = render(
+      <QuickEntryMessages entry={entryOf()} speech={speechState()} className="rounded-2xl border" />,
+    )
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('sem voz no navegador, o erro e a dica da voz não aparecem', () => {
+    const { container } = render(
+      <QuickEntryMessages entry={entryOf()} speech={speechState({ supported: false, error: NO_SOUND, hint: HINT })} />,
+    )
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('o exemplo usa a cor do texto da barra, em itálico, e o foco no campo aparece em volta da pílula', () => {
+    render(<QuickEntryField entry={entryOf()} variant="dock" />)
+    expect(field()).toHaveClass('placeholder:text-dock-foreground', 'placeholder:italic')
+    expect(field()).not.toHaveClass('placeholder:text-dock-foreground/70')
+    expect(field().closest('form')).toHaveClass('has-[input:focus-visible]:ring-2')
   })
 })

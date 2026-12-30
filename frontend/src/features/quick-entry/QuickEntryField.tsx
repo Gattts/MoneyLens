@@ -17,15 +17,16 @@ const FIELD_FOCUS =
 
 const SHELL = {
   today: `today-chip h-12 rounded-full ${FIELD_FOCUS}`,
-  dock: 'h-11 rounded-full text-dock-foreground',
+  // Na barra, o anel dos itens dela (o `focus-visible:ring` da Dock), em volta da pílula inteira.
+  dock: 'h-11 rounded-full text-dock-foreground has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-dock-active',
 }
 /**
- * O exemplo na cor do texto do chip (com menos, o Cobre claro fica abaixo de 4,5:1 sobre a capa) e em itálico, para
- * não parecer uma frase já escrita.
+ * O exemplo na cor do texto do chip ou da barra (com menos, o Cobre claro fica abaixo de 4,5:1 sobre a capa, e o
+ * contraste do texto da barra sobre ela já é conferido) e em itálico, para não parecer uma frase já escrita.
  */
 const PLACEHOLDER = {
   today: 'placeholder:text-(--today-chip-foreground) placeholder:italic',
-  dock: 'placeholder:text-dock-foreground/70 placeholder:italic',
+  dock: 'placeholder:text-dock-foreground placeholder:italic',
 }
 /**
  * Na Hoje, o círculo tem a cor do texto do chip (no Cobre claro, a cor do texto da coluna é branca como o chip) e a
@@ -38,7 +39,10 @@ const SEND = {
 
 export interface QuickEntryFieldProps {
   entry: QuickEntry
-  /** Na Hoje, a pílula dos atalhos; na gaveta do celular, dentro da pílula da barra de baixo. */
+  /**
+   * Na Hoje, a pílula dos atalhos, com os avisos embaixo; na gaveta do celular, dentro da pílula da barra de baixo, e os
+   * avisos vão para cima da barra, pelo `QuickEntryMessages`.
+   */
   variant: 'today' | 'dock'
   inputRef?: Ref<HTMLInputElement>
   /** A voz do navegador. Sem ela, ou sem voz no navegador, o botão é sempre "Enviar". */
@@ -122,13 +126,36 @@ export function QuickEntryField({ entry, variant, inputRef, speech }: QuickEntry
           </span>
         )}
       </form>
+      {variant === 'today' && <QuickEntryMessages entry={entry} speech={speech} />}
+    </div>
+  )
+}
+
+/**
+ * O que o campo tem a dizer: o erro da voz, a dica do microfone e a leitura que falhou, com o "Tentar de novo". Sem
+ * nada a dizer, não põe nada na tela, nem a caixa do `className`.
+ */
+export function QuickEntryMessages({
+  entry,
+  speech,
+  className,
+}: {
+  entry: QuickEntry
+  speech?: Speech
+  className?: string
+}) {
+  const voice = speech?.supported ? speech : null
+  const failed = entry.status === 'failed'
+  if (!voice?.error && !voice?.hint && !failed) return null
+  return (
+    <div className={cn('flex flex-col gap-2', className)}>
       {voice?.error && (
         <p role="alert" className="text-sm">
           {voice.error}
         </p>
       )}
       {voice?.hint && <p className="text-sm">{voice.hint}</p>}
-      {entry.status === 'failed' && (
+      {failed && (
         <div role="alert" className="flex flex-wrap items-center gap-x-2 text-sm">
           <span>Não consegui ler a frase agora.</span>
           <button
