@@ -268,6 +268,10 @@ def test_year_0000_is_not_a_year(text):
         ("macbook pro 12000", "Macbook pro"),  # sem palavra depois, não é ligação
         ("comprei um macbook pro 12000", "Macbook pro"),
         ("notebook 3000 pro", "Notebook pro"),  # sozinho no trecho, depois do valor: fica
+        ("pro labore 3000", "Pro labore"),  # no começo da frase, fica
+        ("recebi 3000 de pro labore", "Pro labore"),  # depois de outra ligação, fica
+        ("ao vivo 50", "Ao vivo"),
+        ("paguei pro encanador 50", "Encanador"),  # logo depois do verbo, sai
     ],
 )
 def test_pro_pros_pras_and_ao_connect_only_with_a_word_after(text, description):

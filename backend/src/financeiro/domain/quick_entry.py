@@ -35,7 +35,7 @@ EXPENSE_VERBS = frozenset({"gastei", "gasto", "paguei", "pago", "comprei"})
 CONNECTORS = frozenset(
     {"no", "na", "em", "de", "do", "da", "com", "pra", "para", "por", "pelo", "pela", "o", "a", "um", "uma"}
 )
-# Ligam só quando vem outra palavra depois: sai o "pro" de "pro encanador", fica o de "Macbook pro".
+# Ligam só no começo de um trecho depois de um pedaço lido, com outra palavra depois (veja o `_trim`).
 LEADING_CONNECTORS = frozenset({"pro", "pros", "pras", "ao"})
 CARD_WORD = "cartao"
 CURRENCY_WORDS = frozenset({"reais", "real", "conto", "contos"})
@@ -530,10 +530,12 @@ def _description(phrase: _Phrase) -> str | None:
 
 def _trim(phrase: _Phrase, stretch: list[int]) -> list[int]:
     start, end = 0, len(stretch)
-    while start < end and (
-        phrase.folded[stretch[start]] in CONNECTORS
-        or (phrase.folded[stretch[start]] in LEADING_CONNECTORS and start + 1 < end)
-    ):
+    # "pro", "pros", "pras" e "ao" só saem como a primeira palavra de um trecho que vem depois de um pedaço
+    # lido e tem outra palavra depois: sai o de "50 pro encanador"; ficam os de "pro labore 3000", "de pro
+    # labore" e "Macbook pro".
+    if end > 1 and stretch[0] > 0 and phrase.folded[stretch[0]] in LEADING_CONNECTORS:
+        start = 1
+    while start < end and phrase.folded[stretch[start]] in CONNECTORS:
         start += 1
     while end > start and phrase.folded[stretch[end - 1]] in CONNECTORS:
         end -= 1
