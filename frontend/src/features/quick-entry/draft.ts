@@ -61,7 +61,10 @@ export function canSave(draft: TransactionDraft): boolean {
   )
 }
 
-/** As regras da janela (`kindChange`): a categoria sai, e na receita o crédito vira Pix e as parcelas voltam a 1. */
+/**
+ * A troca de tipo (8.3). Como na janela (`kindChange`), a categoria sai e, na receita, o crédito vira Pix. As parcelas
+ * voltando a 1 na receita são do card, e não da janela: no card, as parcelas só valem na despesa.
+ */
 export function withKind(draft: TransactionDraft, kind: Kind): TransactionDraft {
   if (kind === draft.kind) return draft
   const { payment_method } = kindChange(kind, draft.payment_method)
