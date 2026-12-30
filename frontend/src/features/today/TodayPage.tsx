@@ -10,6 +10,8 @@ import { endSentence } from '@/features/dashboard/leftover-labels'
 import { QuickEntryField } from '@/features/quick-entry/QuickEntryField'
 import { UnderstoodCard } from '@/features/quick-entry/UnderstoodCard'
 import { useQuickEntry } from '@/features/quick-entry/useQuickEntry'
+import { useSpeech } from '@/features/quick-entry/useSpeech'
+import { VoiceNotice } from '@/features/quick-entry/VoiceNotice'
 import type { TransactionFormValues } from '@/features/transactions/schema'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 import { monthOf, todayIso } from '@/lib/dates'
@@ -47,6 +49,8 @@ export function TodayPage() {
   const newEntry = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const entry = useQuickEntry()
+  // A frase falada vai para a leitura como a escrita.
+  const speech = useSpeech((text) => entry.submit(text))
   // Depois do último aviso e do card, o foco vai para o campo; na tela de toque, para "Novo lançamento", porque o
   // foco num campo abriria o teclado sem pedido.
   const after = isCoarsePointer() ? newEntry : field
@@ -109,7 +113,7 @@ export function TodayPage() {
             onAction={(action) => (action.kind === 'balance' ? setBalanceOpen(true) : setChecking(action.card))}
             afterLast={after}
           />
-          <QuickEntryField entry={entry} variant="today" inputRef={field} />
+          <QuickEntryField entry={entry} variant="today" inputRef={field} speech={speech} />
           {entry.reading && (
             <UnderstoodCard
               key={entry.readingId}
@@ -161,6 +165,7 @@ export function TodayPage() {
         draft={draft}
         onSaved={draft ? entry.clear : undefined}
       />
+      <VoiceNotice speech={speech} />
     </>
   )
 }

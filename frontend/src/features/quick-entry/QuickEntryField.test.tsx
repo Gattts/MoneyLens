@@ -1,10 +1,20 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createRef } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { api } from '@/lib/api'
+import { installFakeSpeech, speechState } from '@/test/fake-speech'
 
 import { QuickEntryField } from './QuickEntryField'
-import type { QuickEntry } from './useQuickEntry'
+import { VOICE_NOTICE_KEY } from './speech'
+import { type QuickEntry, useQuickEntry } from './useQuickEntry'
+import { useSpeech } from './useSpeech'
+
+vi.mock('@/lib/api', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/api')>()
+  return { ...original, api: { ...original.api, transactions: { ...original.api.transactions, parse: vi.fn() } } }
+})
 
 function entryOf(changes: Partial<QuickEntry> = {}): QuickEntry {
   return {
@@ -23,6 +33,7 @@ function entryOf(changes: Partial<QuickEntry> = {}): QuickEntry {
 
 const field = () => screen.getByRole('textbox', { name: 'Lançar com uma frase' })
 const send = () => screen.getByRole('button', { name: 'Enviar' })
+const talk = () => screen.getByRole('button', { name: 'Falar' })
 
 describe('QuickEntryField', () => {
   it('o campo tem o nome, o exemplo, a tecla de enviar e o limite de 200 letras', () => {
@@ -79,5 +90,99 @@ describe('QuickEntryField', () => {
     expect(alert).toHaveTextContent('Não consegui ler a frase agora.')
     await userEvent.setup().click(within(alert).getByRole('button', { name: 'Tentar de novo' }))
     expect(entry.retry).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('QuickEntryField com voz', () => {
+  it('sem voz no navegador, não há "Falar"', () => {
+    const { rerender } = render(<QuickEntryField entry={entryOf()} variant="today" />)
+    expect(screen.queryByRole('button', { name: 'Falar' })).toBeNull()
+    expect(send()).toBeDisabled()
+    rerender(<QuickEntryField entry={entryOf()} variant="today" speech={speechState({ supported: false })} />)
+    expect(screen.queryByRole('button', { name: 'Falar' })).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(send()).toBeDisabled()
+  })
+
+  it('com o campo vazio, o microfone "Falar" começa a ouvir', async () => {
+    const speech = speechState()
+    render(<QuickEntryField entry={entryOf()} variant="today" speech={speech} />)
+    expect(talk()).toHaveAttribute('aria-pressed', 'false')
+    expect(talk().querySelector('.lucide-mic')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    await userEvent.setup().click(talk())
+    expect(speech.start).toHaveBeenCalledTimes(1)
+    expect(speech.start).toHaveBeenCalledWith()
+  })
+
+  it('ouvindo: o ✓, o "ouvindo" e a frase parcial no campo, só para ler', async () => {
+    const speech = speechState({ listening: true, partial: 'gastei 32 no' })
+    render(<QuickEntryField entry={entryOf()} variant="today" speech={speech} />)
+    expect(talk()).toHaveAttribute('aria-pressed', 'true')
+    expect(talk().querySelector('.lucide-check')).not.toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('ouvindo')
+    expect(field()).toHaveValue('gastei 32 no')
+    expect(field()).toHaveAttribute('readonly')
+    expect(field()).toHaveAttribute('placeholder', '')
+    await userEvent.setup().click(talk())
+    expect(speech.stop).toHaveBeenCalledTimes(1)
+    expect(speech.start).not.toHaveBeenCalled()
+  })
+
+  it('o erro da voz num alerta, e a dica do microfone abaixo do campo', () => {
+    const { rerender } = render(
+      <QuickEntryField
+        entry={entryOf()}
+        variant="today"
+        speech={speechState({ error: 'Não ouvi nada. Tente de novo.' })}
+      />,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Não ouvi nada. Tente de novo.')
+    rerender(
+      <QuickEntryField
+        entry={entryOf()}
+        variant="today"
+        speech={speechState({ hint: 'Toque no microfone para falar' })}
+      />,
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Toque no microfone para falar')).toBeInTheDocument()
+  })
+
+  it('com texto escrito, volta a ser "Enviar"', () => {
+    render(<QuickEntryField entry={entryOf({ text: 'almoço 32' })} variant="today" speech={speechState()} />)
+    expect(screen.queryByRole('button', { name: 'Falar' })).toBeNull()
+    expect(send()).toBeEnabled()
+  })
+})
+
+function Talking() {
+  const entry = useQuickEntry()
+  const speech = useSpeech((text) => entry.submit(text))
+  return <QuickEntryField entry={entry} variant="today" speech={speech} />
+}
+
+describe('a voz até a leitura', () => {
+  const Fake = installFakeSpeech()
+  beforeEach(() => {
+    localStorage.setItem(VOICE_NOTICE_KEY, '1')
+    vi.mocked(api.transactions.parse).mockReset()
+    vi.mocked(api.transactions.parse).mockReturnValue(new Promise(() => {}))
+  })
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  it('uma frase final de 250 letras chega à leitura com 200', async () => {
+    render(<Talking />)
+    await userEvent.setup().click(talk())
+    const recognition = Fake.instances.at(-1)!
+    act(() => recognition.emitStart())
+    act(() => recognition.emitResult('a'.repeat(250), true))
+    act(() => recognition.emitEnd())
+    expect(api.transactions.parse).toHaveBeenCalledTimes(1)
+    expect(api.transactions.parse).toHaveBeenCalledWith({ text: 'a'.repeat(200), today: expect.any(String) })
+    expect(field()).toHaveValue('a'.repeat(200))
   })
 })

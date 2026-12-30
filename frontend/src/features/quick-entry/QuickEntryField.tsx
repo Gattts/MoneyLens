@@ -1,4 +1,4 @@
-import { ArrowUpIcon, SparklesIcon } from 'lucide-react'
+import { ArrowUpIcon, CheckIcon, MicIcon, SparklesIcon } from 'lucide-react'
 import type { FormEvent, Ref } from 'react'
 
 import { Spinner } from '@/components/ui/spinner'
@@ -6,6 +6,7 @@ import { TODAY_FOCUS } from '@/features/today/focus'
 import { cn } from '@/lib/utils'
 
 import { MAX_PHRASE, type QuickEntry } from './useQuickEntry'
+import type { Speech } from './useSpeech'
 
 /**
  * O contorno de foco da Hoje (o `TODAY_FOCUS`) no formulário inteiro, quando o foco está no campo: o contorno
@@ -28,7 +29,7 @@ const PLACEHOLDER = {
 }
 /**
  * Na Hoje, o círculo tem a cor do texto do chip (no Cobre claro, a cor do texto da coluna é branca como o chip) e a
- * seta, a do fundo da página.
+ * seta (ou o microfone), a do fundo da página.
  */
 const SEND = {
   today: `bg-(--today-chip-foreground) text-background ${TODAY_FOCUS}`,
@@ -40,11 +41,19 @@ export interface QuickEntryFieldProps {
   /** Na Hoje, a pílula dos atalhos; na gaveta do celular, dentro da pílula da barra de baixo. */
   variant: 'today' | 'dock'
   inputRef?: Ref<HTMLInputElement>
+  /** A voz do navegador. Sem ela, ou sem voz no navegador, o botão é sempre "Enviar". */
+  speech?: Speech
 }
 
-/** O campo de lançar com uma frase: o Enter ou a seta mandam ler, e o "Entendi assim" mostra o que deu. */
-export function QuickEntryField({ entry, variant, inputRef }: QuickEntryFieldProps) {
+/**
+ * O campo de lançar com uma frase: o Enter ou a seta mandam ler, e o "Entendi assim" mostra o que deu. Com voz no
+ * navegador e o campo vazio, o botão é o microfone; enquanto ouve, o ✓ fecha a frase.
+ */
+export function QuickEntryField({ entry, variant, inputRef, speech }: QuickEntryFieldProps) {
   const reading = entry.status === 'reading'
+  const voice = speech?.supported ? speech : null
+  const listening = voice?.listening === true
+  const talk = voice !== null && (listening || !entry.text.trim())
 
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -64,27 +73,61 @@ export function QuickEntryField({ entry, variant, inputRef }: QuickEntryFieldPro
           ref={inputRef}
           type="text"
           aria-label="Lançar com uma frase"
-          placeholder="gastei 32 no almoço"
+          placeholder={listening ? '' : 'gastei 32 no almoço'}
           autoComplete="off"
           enterKeyHint="send"
           maxLength={MAX_PHRASE}
-          value={entry.text}
+          readOnly={listening}
+          value={listening ? voice.partial : entry.text}
           onChange={(event) => entry.setText(event.target.value)}
           className={cn('h-full min-w-0 flex-1 bg-transparent text-base outline-none', PLACEHOLDER[variant])}
         />
-        <button
-          type="submit"
-          aria-label="Enviar"
-          aria-busy={reading || undefined}
-          disabled={!entry.text.trim()}
-          className={cn(
-            'inline-flex size-11 shrink-0 items-center justify-center rounded-full motion-press disabled:opacity-50',
-            SEND[variant],
-          )}
-        >
-          {reading ? <Spinner aria-hidden className="size-5" /> : <ArrowUpIcon aria-hidden className="size-5" />}
-        </button>
+        {listening && (
+          <span aria-hidden className="flex shrink-0 items-center gap-1.5 text-sm font-semibold">
+            <span className="size-2 rounded-full bg-current motion-safe:animate-pulse" />
+            ouvindo
+          </span>
+        )}
+        {talk ? (
+          <button
+            type="button"
+            aria-label="Falar"
+            aria-pressed={listening}
+            onClick={() => (listening ? voice.stop() : voice.start())}
+            className={cn(
+              'inline-flex size-11 shrink-0 items-center justify-center rounded-full motion-press',
+              SEND[variant],
+            )}
+          >
+            {listening ? <CheckIcon aria-hidden className="size-5" /> : <MicIcon aria-hidden className="size-5" />}
+          </button>
+        ) : (
+          <button
+            type="submit"
+            aria-label="Enviar"
+            aria-busy={reading || undefined}
+            disabled={!entry.text.trim()}
+            className={cn(
+              'inline-flex size-11 shrink-0 items-center justify-center rounded-full motion-press disabled:opacity-50',
+              SEND[variant],
+            )}
+          >
+            {reading ? <Spinner aria-hidden className="size-5" /> : <ArrowUpIcon aria-hidden className="size-5" />}
+          </button>
+        )}
+        {/* Sempre presente, para o leitor de tela anunciar quando a escuta começa. */}
+        {voice && (
+          <span role="status" className="sr-only">
+            {listening ? 'ouvindo' : ''}
+          </span>
+        )}
       </form>
+      {voice?.error && (
+        <p role="alert" className="text-sm">
+          {voice.error}
+        </p>
+      )}
+      {voice?.hint && <p className="text-sm">{voice.hint}</p>}
       {entry.status === 'failed' && (
         <div role="alert" className="flex flex-wrap items-center gap-x-2 text-sm">
           <span>Não consegui ler a frase agora.</span>

@@ -10,6 +10,7 @@ import { api } from '@/lib/api'
 import { setValuesHidden } from '@/lib/hidden-values'
 import type { Category, Leftover, TransactionDraft } from '@/lib/types'
 
+import { installFakeSpeech } from '@/test/fake-speech'
 import { spokenText } from '@/test/spoken-text'
 
 import { card, entry, invoice } from './test-data'
@@ -340,6 +341,29 @@ describe('TodayPage', () => {
     )
     const empty = await screen.findByRole('dialog', { name: 'Novo lançamento' })
     expect(within(empty).getByLabelText('Descrição')).toHaveValue('')
+  })
+
+  describe('com voz no navegador', () => {
+    const Fake = installFakeSpeech()
+
+    it('o microfone pede o aviso da primeira vez, e a frase falada vai para o Entendi assim', async () => {
+      vi.mocked(api.categories.list).mockResolvedValue([MEAL])
+      vi.mocked(api.transactions.parse).mockResolvedValue(LUNCH)
+      const { user } = show()
+      await user.click(screen.getByRole('button', { name: 'Falar' }))
+      const notice = screen.getByRole('dialog', { name: 'Antes de falar' })
+      expect(Fake.instances).toHaveLength(0)
+      await user.click(within(notice).getByRole('button', { name: 'Continuar' }))
+      const recognition = Fake.instances.at(-1)!
+      expect(recognition.start).toHaveBeenCalledTimes(1)
+      act(() => recognition.emitStart())
+      expect(screen.getByRole('button', { name: 'Falar' })).toHaveAttribute('aria-pressed', 'true')
+      act(() => recognition.emitResult('gastei 32 no almoço', true))
+      act(() => recognition.emitEnd())
+      expect(api.transactions.parse).toHaveBeenCalledWith({ text: 'gastei 32 no almoço', today: '2026-11-30' })
+      expect(await screen.findByRole('region', { name: 'Entendi assim' })).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Lançar com uma frase' })).toHaveValue('gastei 32 no almoço')
+    })
   })
 
   it('a seta das datas abre o Conferir datas da fatura aberta', async () => {
