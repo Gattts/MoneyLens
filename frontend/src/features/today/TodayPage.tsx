@@ -7,9 +7,14 @@ import { useAuth } from '@/features/auth/auth-context'
 import { BalanceDialog } from '@/features/dashboard/BalanceDialog'
 import { InvoiceDatesForm } from '@/features/dashboard/InvoiceDatesForm'
 import { endSentence } from '@/features/dashboard/leftover-labels'
+import { QuickEntryField } from '@/features/quick-entry/QuickEntryField'
+import { UnderstoodCard } from '@/features/quick-entry/UnderstoodCard'
+import { useQuickEntry } from '@/features/quick-entry/useQuickEntry'
+import type { TransactionFormValues } from '@/features/transactions/schema'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 import { monthOf, todayIso } from '@/lib/dates'
 import { directionOf } from '@/lib/money'
+import { isCoarsePointer } from '@/lib/pointer'
 import { useCards, useInvoiceImports, useLeftover, useRefreshData } from '@/lib/queries'
 import type { Card } from '@/lib/types'
 
@@ -22,8 +27,9 @@ import { TodayNotice } from './TodayNotice'
 import { useNow } from './useNow'
 
 /**
- * A Hoje: só o dia. À esquerda, a data, a saudação, a frase de quanto vai sobrar, um aviso de pendência e os atalhos;
- * à direita (ou embaixo, abaixo de 1024px), o card Dinheiro. O meio fica livre para a capa.
+ * A Hoje: só o dia. À esquerda, a data, a saudação, a frase de quanto vai sobrar, um aviso de pendência, o campo de
+ * lançar com uma frase e os atalhos; à direita (ou embaixo, abaixo de 1024px), o card Dinheiro. O meio fica livre
+ * para a capa.
  */
 export function TodayPage() {
   const { user } = useAuth()
@@ -36,7 +42,14 @@ export function TodayPage() {
   const [balanceOpen, setBalanceOpen] = useState(false)
   const [checking, setChecking] = useState<Card | null>(null)
   const [creating, setCreating] = useState(false)
+  /** O rascunho do "Corrigir": a janela "Novo lançamento" começa dele. */
+  const [draft, setDraft] = useState<TransactionFormValues>()
   const newEntry = useRef<HTMLButtonElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const entry = useQuickEntry()
+  // Depois do último aviso e do card, o foco vai para o campo; na tela de toque, para "Novo lançamento", porque o
+  // foco num campo abriria o teclado sem pedido.
+  const after = isCoarsePointer() ? newEntry : field
 
   // Virada do dia com a tela aberta: as somas e as listas passam para o dia novo, buscando de novo.
   const shownDay = useRef(today)
@@ -94,14 +107,39 @@ export function TodayPage() {
             username={user.username}
             today={today}
             onAction={(action) => (action.kind === 'balance' ? setBalanceOpen(true) : setChecking(action.card))}
-            afterLast={newEntry}
+            afterLast={after}
           />
+          <QuickEntryField entry={entry} variant="today" inputRef={field} />
+          {entry.reading && (
+            <UnderstoodCard
+              key={entry.readingId}
+              reading={entry.reading}
+              today={today}
+              variant="today"
+              onSaved={() => {
+                entry.clear()
+                after.current?.focus()
+              }}
+              onCorrect={(values) => {
+                entry.dismiss()
+                setDraft(values)
+                setCreating(true)
+              }}
+              onDismiss={() => {
+                entry.dismiss()
+                after.current?.focus()
+              }}
+            />
+          )}
           <div role="group" aria-label="Atalhos" className="flex flex-wrap gap-2">
             <button
               ref={newEntry}
               type="button"
               className={`today-chip inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium motion-press ${TODAY_FOCUS}`}
-              onClick={() => setCreating(true)}
+              onClick={() => {
+                setDraft(undefined)
+                setCreating(true)
+              }}
             >
               <PlusIcon aria-hidden="true" className="size-4" />
               Novo lançamento
@@ -116,7 +154,13 @@ export function TodayPage() {
       {checking && (
         <InvoiceDatesForm card={checking} invoice={checking.current_invoice} onDone={() => setChecking(null)} />
       )}
-      <TransactionDialog open={creating} onOpenChange={setCreating} month={monthOf(today)} />
+      <TransactionDialog
+        open={creating}
+        onOpenChange={setCreating}
+        month={monthOf(today)}
+        draft={draft}
+        onSaved={draft ? entry.clear : undefined}
+      />
     </>
   )
 }

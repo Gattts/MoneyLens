@@ -62,7 +62,8 @@ const METHODS = PAYMENT_METHODS.filter((method) => method !== 'credit_card')
 const ANNOUNCE_DELAY_MS = 100
 
 const TOUCH = 'min-h-11 md:min-h-9'
-const CHIP = `inline-flex ${TOUCH} items-center gap-1.5 rounded-full border px-3 text-sm motion-press hover:bg-muted data-[state=open]:bg-muted ${TODAY_FOCUS}`
+/** Com o contorno dos botões do card Dinheiro (o `outline` do Button). */
+const CHIP = `inline-flex ${TOUCH} items-center gap-1.5 rounded-full border border-border bg-background px-3 text-sm motion-press hover:bg-muted data-[state=open]:bg-muted dark:border-input dark:bg-input/30 dark:hover:bg-input/50 ${TODAY_FOCUS}`
 const LINE = `-mx-2 inline-flex ${TOUCH} max-w-full items-center gap-1.5 rounded-lg px-2 text-left break-words motion-press hover:bg-muted data-[state=open]:bg-muted ${TODAY_FOCUS}`
 const SURFACE = {
   today: 'today-card bg-card text-card-foreground shadow-sm',

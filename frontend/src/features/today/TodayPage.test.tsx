@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,7 +8,7 @@ import { AuthContext } from '@/features/auth/auth-context'
 import { leftover, PICPAY, RENT, withoutBalance } from '@/features/dashboard/test-data'
 import { api } from '@/lib/api'
 import { setValuesHidden } from '@/lib/hidden-values'
-import type { Leftover } from '@/lib/types'
+import type { Category, Leftover, TransactionDraft } from '@/lib/types'
 
 import { spokenText } from '@/test/spoken-text'
 
@@ -23,7 +23,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     api: {
       ...original.api,
       leftover: { get: vi.fn() },
-      transactions: { ...original.api.transactions, list: vi.fn() },
+      transactions: { ...original.api.transactions, list: vi.fn(), parse: vi.fn(), create: vi.fn() },
       cards: { ...original.api.cards, list: vi.fn(), invoice: vi.fn() },
       invoices: { ...original.api.invoices, list: vi.fn() },
       categories: { ...original.api.categories, list: vi.fn() },
@@ -63,6 +63,44 @@ function show() {
 
 const sentence = async () => plain((await screen.findByText(/^Vai (sobrar|faltar)/)).textContent)
 
+const MEAL = {
+  id: 10,
+  name: 'Comida fora',
+  icon: '🍽️',
+  description: '',
+  kind: 'expense',
+  default_bucket: 'wants',
+  archived: false,
+} as Category
+const LUNCH: TransactionDraft = {
+  description: 'Almoço',
+  kind: 'expense',
+  amount_cents: 3200,
+  installments: 1,
+  date: '2026-11-30',
+  payment_method: 'pix',
+  card_id: null,
+  category_id: 10,
+}
+
+/** Uma tela de toque: só a pergunta do ponteiro muda. */
+function touchScreen() {
+  const real = window.matchMedia
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) =>
+    query === '(pointer: coarse)' ? ({ ...real(query), matches: true } as MediaQueryList) : real(query),
+  )
+}
+
+/** Escreve a frase do almoço no campo, dá Enter e espera o "Entendi assim". */
+async function readLunch(user: ReturnType<typeof userEvent.setup>) {
+  vi.mocked(api.categories.list).mockResolvedValue([MEAL])
+  vi.mocked(api.transactions.parse).mockResolvedValue(LUNCH)
+  const field = screen.getByRole('textbox', { name: 'Lançar com uma frase' })
+  await user.type(field, 'gastei 32 no almoço{Enter}')
+  const region = await screen.findByRole('region', { name: 'Entendi assim' })
+  return { field, region }
+}
+
 describe('TodayPage', () => {
   beforeEach(() => {
     // O React Query avisa a tela por um setTimeout(0): o relógio falso anda junto com o de verdade.
@@ -78,8 +116,13 @@ describe('TodayPage', () => {
     vi.mocked(api.invoices.list).mockReset().mockResolvedValue({ imports: [], standby_count: 0, standby_cents: 0 })
     vi.mocked(api.categories.list).mockReset().mockResolvedValue([])
     vi.mocked(api.goals.list).mockReset().mockResolvedValue([])
+    vi.mocked(api.transactions.parse).mockReset()
+    vi.mocked(api.transactions.create).mockReset().mockResolvedValue([entry()])
   })
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
 
   it('abre com a data, a saudação e a frase', async () => {
     show()
@@ -208,15 +251,95 @@ describe('TodayPage', () => {
     }
   })
 
-  it('depois do X, o foco vai para a próxima seta e, no fim, para Novo lançamento', async () => {
+  it('depois do X, o foco vai para a próxima seta e, no fim, para o campo de frase', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(STALE)
     const { user } = show()
     await screen.findByText('Seu saldo é de 20/11')
     await user.click(screen.getByRole('button', { name: 'Esconder aviso até amanhã' }))
     expect(screen.getByRole('link', { name: 'Cadastrar salário' })).toHaveFocus()
     await user.click(screen.getByRole('button', { name: 'Esconder aviso até amanhã' }))
-    expect(screen.getByRole('button', { name: 'Novo lançamento' })).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'Lançar com uma frase' })).toHaveFocus()
     expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('na tela de toque, o fim dos avisos põe o foco em Novo lançamento, e não no campo', async () => {
+    touchScreen()
+    vi.mocked(api.leftover.get).mockResolvedValue(STALE)
+    const { user } = show()
+    await screen.findByText('Seu saldo é de 20/11')
+    await user.click(screen.getByRole('button', { name: 'Esconder aviso até amanhã' }))
+    await user.click(screen.getByRole('button', { name: 'Esconder aviso até amanhã' }))
+    expect(screen.getByRole('button', { name: 'Novo lançamento' })).toHaveFocus()
+  })
+
+  it('o campo de frase fica entre o aviso e os atalhos', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(STALE)
+    show()
+    const notice = await screen.findByRole('region', { name: 'Aviso' })
+    const field = screen.getByRole('textbox', { name: 'Lançar com uma frase' })
+    const shortcuts = screen.getByRole('group', { name: 'Atalhos' })
+    expect(notice.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(field.compareDocumentPosition(shortcuts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('a frase mostra o Entendi assim, e salvar limpa o campo e devolve o foco a ele', async () => {
+    const { user } = show()
+    const { field, region } = await readLunch(user)
+    expect(api.transactions.parse).toHaveBeenCalledWith({ text: 'gastei 32 no almoço', today: '2026-11-30' })
+    expect(field.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(region).toHaveClass('today-card')
+    await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument())
+    expect(api.transactions.create).toHaveBeenCalledTimes(1)
+    expect(field).toHaveValue('')
+    expect(field).toHaveFocus()
+  })
+
+  it('na tela de toque, depois de salvar, o foco vai para Novo lançamento e nunca para um campo', async () => {
+    touchScreen()
+    const { user } = show()
+    const { region } = await readLunch(user)
+    await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Novo lançamento' })).toHaveFocus())
+    expect(document.activeElement?.tagName).not.toBe('INPUT')
+  })
+
+  it('o X do card fecha sem gravar, deixa a frase e devolve o foco ao campo', async () => {
+    const { user } = show()
+    const { field, region } = await readLunch(user)
+    await user.click(within(region).getByRole('button', { name: 'Fechar' }))
+    expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument()
+    expect(field).toHaveValue('gastei 32 no almoço')
+    expect(field).toHaveFocus()
+    expect(api.transactions.create).not.toHaveBeenCalled()
+  })
+
+  it('"Corrigir" abre Novo lançamento com o rascunho, e salvar ali limpa o campo', async () => {
+    const { user } = show()
+    const { field, region } = await readLunch(user)
+    await user.click(await within(region).findByRole('button', { name: 'Corrigir' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Novo lançamento' })
+    expect(within(dialog).getByLabelText('Descrição')).toHaveValue('Almoço')
+    expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(field).toHaveValue(''))
+    expect(api.transactions.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('"Corrigir" e cancelar deixam a frase, e o atalho depois abre a janela vazia', async () => {
+    const { user } = show()
+    const { field, region } = await readLunch(user)
+    await user.click(await within(region).findByRole('button', { name: 'Corrigir' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Novo lançamento' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo lançamento' })).not.toBeInTheDocument())
+    expect(field).toHaveValue('gastei 32 no almoço')
+
+    await user.click(
+      within(screen.getByRole('group', { name: 'Atalhos' })).getByRole('button', { name: 'Novo lançamento' }),
+    )
+    const empty = await screen.findByRole('dialog', { name: 'Novo lançamento' })
+    expect(within(empty).getByLabelText('Descrição')).toHaveValue('')
   })
 
   it('a seta das datas abre o Conferir datas da fatura aberta', async () => {
