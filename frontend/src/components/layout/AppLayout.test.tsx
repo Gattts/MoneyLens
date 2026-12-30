@@ -494,6 +494,34 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     expect(fieldOrNull()).toHaveValue(PHRASE)
   })
 
+  it.each(['Continuar editando', 'Descartar'])(
+    'na janela do "Corrigir", o toque em "%s" da confirmação não fecha a gaveta por baixo',
+    async (choice) => {
+      const { user, region } = await readLunch()
+      await user.click(await within(region).findByRole('button', { name: /^Dia: Hoje/ }))
+      await user.click(screen.getByRole('button', { name: 'Ontem' }))
+      await user.click(within(region).getByRole('button', { name: 'Corrigir' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Novo lançamento' })
+      await user.type(within(dialog).getByLabelText('Descrição'), ' no centro')
+      await user.click(within(dialog).getByRole('button', { name: /close|fechar/i }))
+      const confirm = await screen.findByRole('alertdialog', { name: 'Descartar o que foi digitado?' })
+      await user.click(within(confirm).getByRole('button', { name: choice }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+      if (choice === 'Descartar') {
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo lançamento' })).not.toBeInTheDocument())
+      } else {
+        expect(screen.getByRole('dialog', { name: 'Novo lançamento' })).toBeInTheDocument()
+        await user.click(
+          within(screen.getByRole('dialog', { name: 'Novo lançamento' })).getByRole('button', { name: 'Cancelar' }),
+        )
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo lançamento' })).not.toBeInTheDocument())
+      }
+      const back = screen.getByRole('region', { name: 'Entendi assim' })
+      expect(back.closest('[data-lens-drawer]')).not.toBeNull()
+      expect(within(back).getByRole('button', { name: /^Dia: Ontem/ })).toBeInTheDocument()
+    },
+  )
+
   it('"Corrigir" e salvar na janela fecham a gaveta e limpam a frase; o atalho depois abre a janela vazia', async () => {
     const { user, region, lens } = await readLunch()
     await user.click(await within(region).findByRole('button', { name: 'Corrigir' }))

@@ -7,9 +7,16 @@ import { type Speech, useSpeech } from '@/features/quick-entry/useSpeech'
 
 /**
  * Onde um toque não fecha a gaveta: ela mesma (a barra, o campo, a lente e o card), os controles dos pedaços, as
- * janelas e o fundo delas (o toque ali fecha só a janela).
+ * janelas e o fundo delas (o toque ali fecha só a janela), e as confirmações, como a de descartar o que foi digitado.
  */
-const INSIDE = '[data-lens-drawer], [data-radix-popper-content-wrapper], [role="dialog"], [data-slot="dialog-overlay"]'
+const INSIDE = [
+  '[data-lens-drawer]',
+  '[data-radix-popper-content-wrapper]',
+  '[role="dialog"]',
+  '[data-slot="dialog-overlay"]',
+  '[role="alertdialog"]',
+  '[data-slot="alert-dialog-overlay"]',
+].join(', ')
 
 export interface LensDrawer {
   open: boolean
