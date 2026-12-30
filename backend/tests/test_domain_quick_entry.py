@@ -1,10 +1,12 @@
+import dataclasses
 import datetime as dt
 
 import pytest
 
 from financeiro.domain import quick_entry
-from financeiro.domain.enums import Kind, PaymentMethod
-from financeiro.domain.quick_entry import CardRef, Reading, read_phrase
+from financeiro.domain.enums import Kind, MatchType, PaymentMethod
+from financeiro.domain.quick_entry import CardRef, Past, Reading, complete, read_phrase
+from financeiro.domain.rules import RuleView
 from financeiro.schemas import common
 
 TODAY = dt.date(2026, 12, 29)  # uma terça
@@ -194,3 +196,98 @@ def test_description_is_cut_at_120():
     description = read("a" * 130 + " 10").description
     assert description is not None
     assert len(description) == 120
+
+
+# O complemento pelo histórico e pelas regras (spec 8.2: categoria e forma de pagamento padrão).
+ACTIVE = {1, 2}
+RULES = [RuleView(1, "ALMOCO", MatchType.CONTAINS, 20, E)]
+
+
+def past(
+    *,
+    key: str = "ALMOCO",
+    kind: Kind = E,
+    category: int = 10,
+    active: bool = True,
+    method: PaymentMethod = CREDIT,
+    card: int | None = 1,
+) -> Past:
+    return Past(key, kind, category, active, method, card)
+
+
+def reading(**changes) -> Reading:
+    return dataclasses.replace(Reading("Almoço", E, 3200, 1, TODAY, None, None), **changes)
+
+
+def test_history_category_comes_before_the_rule():
+    assert complete(reading(), [past(category=10)], [], RULES, ACTIVE).category_id == 10
+
+
+def test_archived_category_in_history_is_skipped():
+    history = [past(category=10, active=False), past(category=11)]
+    assert complete(reading(), history, [], [], ACTIVE).category_id == 11
+
+
+def test_rule_when_history_has_nothing():
+    assert complete(reading(), [past(key="OUTRO")], [], RULES, ACTIVE).category_id == 20
+
+
+def test_history_of_the_other_kind_does_not_count():
+    assert complete(reading(), [past(kind=R)], [], [], ACTIVE).category_id is None
+
+
+def test_no_description_no_category():
+    assert complete(reading(description=None), [past()], [], RULES, ACTIVE).category_id is None
+
+
+def test_payment_of_the_last_same_description():
+    draft = complete(reading(), [past(method=PIX, card=None), past()], [], [], ACTIVE)
+    assert (draft.payment_method, draft.card_id) == (PIX, None)
+
+
+def test_last_same_description_with_an_archived_card_falls_to_the_most_used_pair():
+    recent = [past(key="X", method=PIX, card=None)] * 2 + [past(key="Y")]
+    draft = complete(reading(), [past(card=9)], recent, [], ACTIVE)
+    assert (draft.payment_method, draft.card_id) == (PIX, None)
+
+
+def test_most_used_pair_counts_method_and_card_together():
+    recent = [past(card=1), past(card=2), past(card=2), past(method=PIX, card=None)]
+    draft = complete(reading(description=None), [], recent, [], ACTIVE)
+    assert (draft.payment_method, draft.card_id) == (CREDIT, 2)
+
+
+def test_most_used_pair_skips_archived_cards():
+    recent = [past(card=9)] * 3 + [past(method=DEBIT, card=None)]
+    assert complete(reading(description=None), [], recent, [], ACTIVE).payment_method == DEBIT
+
+
+def test_a_tie_goes_to_the_most_recent_pair():
+    recent = [past(method=PIX, card=None), past(method=DEBIT, card=None)]
+    assert complete(reading(description=None), [], recent, [], ACTIVE).payment_method == PIX
+
+
+def test_income_never_defaults_to_credit():
+    draft = complete(reading(kind=R), [past(kind=R)], [past(kind=R)] * 3, [], ACTIVE)
+    assert (draft.payment_method, draft.card_id) == (PIX, None)
+
+
+def test_without_anything_it_is_pix():
+    draft = complete(reading(), [], [], [], ACTIVE)
+    assert (draft.payment_method, draft.card_id, draft.category_id) == (PIX, None, None)
+
+
+def test_the_phrase_payment_wins_over_history():
+    assert complete(reading(payment_method=DEBIT), [past()], [past()], [], ACTIVE).payment_method == DEBIT
+
+
+def test_credit_without_card_stays_without_card():
+    draft = complete(reading(payment_method=CREDIT), [past()], [past()], [], ACTIVE)
+    assert (draft.payment_method, draft.card_id) == (CREDIT, None)
+
+
+def test_draft_keeps_what_the_phrase_said():
+    phrase = Reading("Tênis", E, 30000, 3, dt.date(2026, 12, 20), CREDIT, 2)
+    assert complete(phrase, [], [], [], ACTIVE) == quick_entry.Draft(
+        "Tênis", E, 30000, 3, dt.date(2026, 12, 20), CREDIT, 2, None
+    )

@@ -358,6 +358,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/transactions/parse': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Parse Transaction
+     * @description Lê a frase e devolve o lançamento que ela descreve, completado pelo histórico, sem gravar nada.
+     */
+    post: operations['parse_transaction_api_transactions_parse_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/transactions/{item_id}': {
     parameters: {
       query?: never
@@ -2285,6 +2305,29 @@ export interface components {
        */
       installments?: number
     }
+    /**
+     * TransactionDraftOut
+     * @description O lançamento que a frase descreve, completado pelo histórico da pessoa; nada foi gravado.
+     */
+    TransactionDraftOut: {
+      /** Description */
+      description: string | null
+      kind: components['schemas']['Kind']
+      /** Amount Cents */
+      amount_cents: number | null
+      /** Installments */
+      installments: number
+      /**
+       * Date
+       * Format: date
+       */
+      date: string
+      payment_method: components['schemas']['PaymentMethod']
+      /** Card Id */
+      card_id: number | null
+      /** Category Id */
+      category_id: number | null
+    }
     /** TransactionIn */
     TransactionIn: {
       /** Description */
@@ -2351,6 +2394,19 @@ export interface components {
       payment_date: string | null
       /** Invoice Month */
       invoice_month: string | null
+    }
+    /**
+     * TransactionParseIn
+     * @description Uma frase como "gastei 32 no almoço" e a data de hoje no aparelho, referência de "ontem" e "dia 15".
+     */
+    TransactionParseIn: {
+      /** Text */
+      text: string
+      /**
+       * Today
+       * Format: date
+       */
+      today: string
     }
     /** UserCreateIn */
     UserCreateIn: {
@@ -3197,6 +3253,39 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['TransactionOut'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  parse_transaction_api_transactions_parse_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TransactionParseIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TransactionDraftOut']
         }
       }
       /** @description Validation Error */

@@ -7,10 +7,13 @@ original. A categoria e a forma de pagamento que a frase não diz vêm depois, d
 import datetime as dt
 import re
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections import Counter
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 
 from financeiro.domain.enums import Kind, PaymentMethod
+from financeiro.domain.merchants import merchant_key
+from financeiro.domain.rules import RuleView, find_rule
 
 # Os mesmos limites de schemas/common.py: o domínio não importa de schemas.
 MIN_DATE = dt.date(2000, 1, 1)
@@ -82,6 +85,32 @@ class Reading:
     date: dt.date
     payment_method: PaymentMethod | None  # None: a frase não diz
     card_id: int | None  # só no crédito
+
+
+@dataclass(frozen=True)
+class Past:
+    """Um lançamento antigo da pessoa; as listas vêm do mais recente para o mais antigo."""
+
+    key: str  # merchant_key da descrição
+    kind: Kind
+    category_id: int
+    category_active: bool
+    payment_method: PaymentMethod
+    card_id: int | None
+
+
+@dataclass(frozen=True)
+class Draft:
+    """O lançamento que a frase descreve, completado pelo histórico; a forma de pagamento sempre vem."""
+
+    description: str | None
+    kind: Kind
+    amount_cents: int | None
+    installments: int
+    date: dt.date
+    payment_method: PaymentMethod
+    card_id: int | None
+    category_id: int | None
 
 
 @dataclass(frozen=True)
@@ -414,3 +443,68 @@ def _trim(phrase: _Phrase, stretch: list[int]) -> list[int]:
     while end > start and phrase.folded[stretch[end - 1]] in CONNECTORS:
         end -= 1
     return stretch[start:end]
+
+
+def complete(
+    reading: Reading,
+    history: Sequence[Past],
+    recent: Sequence[Past],
+    rules: Sequence[RuleView],
+    active_card_ids: Collection[int],
+) -> Draft:
+    """Completa a categoria e, quando a frase não diz, a forma de pagamento.
+
+    `history` são os lançamentos mais recentes da pessoa, e `recent`, os do tipo lido. Os dois vêm do mais
+    recente para o mais antigo, só até hoje. A forma de pagamento dita na frase fica como veio, inclusive o
+    crédito sem cartão, que o "Entendi assim" pergunta.
+    """
+    key = merchant_key(reading.description) if reading.description else None
+    same = [past for past in history if past.key == key and past.kind is reading.kind] if key else []
+    method, card_id = reading.payment_method, reading.card_id
+    if method is None:
+        method, card_id = _default_payment(reading.kind, same[:1], recent, active_card_ids)
+    return Draft(
+        reading.description,
+        reading.kind,
+        reading.amount_cents,
+        reading.installments,
+        reading.date,
+        method,
+        card_id,
+        _category(key, reading.kind, same, rules),
+    )
+
+
+def _category(key: str | None, kind: Kind, same: Sequence[Past], rules: Sequence[RuleView]) -> int | None:
+    """A do lançamento mais recente com a mesma descrição, pulando as arquivadas; senão, a regra."""
+    if key is None:
+        return None
+    for past in same:
+        if past.category_active:
+            return past.category_id
+    rule = find_rule(key, rules, kind)
+    return None if rule is None else rule.category_id
+
+
+def _default_payment(
+    kind: Kind, last_same: Sequence[Past], recent: Sequence[Past], active_card_ids: Collection[int]
+) -> tuple[PaymentMethod, int | None]:
+    """A dupla do último lançamento com a mesma descrição; senão, a mais usada; senão, Pix.
+
+    Uma dupla vale quando não é crédito ou quando o cartão está ativo; na receita, nunca é crédito.
+    """
+
+    def valid(past: Past) -> bool:
+        if past.payment_method is not PaymentMethod.CREDIT_CARD:
+            return True
+        return kind is Kind.EXPENSE and past.card_id in active_card_ids
+
+    for past in last_same:
+        if valid(past):
+            return past.payment_method, past.card_id
+    counts = Counter(
+        (past.payment_method, past.card_id) for past in recent if past.kind is kind and valid(past)
+    )
+    if not counts:
+        return PaymentMethod.PIX, None
+    return max(counts, key=counts.__getitem__)  # no empate, o max fica com a primeira: a mais recente

@@ -13,12 +13,20 @@ from financeiro.domain.months import month_bounds
 from financeiro.errors import invalid
 from financeiro.models import Transaction
 from financeiro.schemas.common import MAX_DATE, MAX_ID, ItemId, Month
-from financeiro.schemas.transactions import InvoiceChoiceIn, TransactionCreate, TransactionIn, TransactionOut
+from financeiro.schemas.transactions import (
+    InvoiceChoiceIn,
+    TransactionCreate,
+    TransactionDraftOut,
+    TransactionIn,
+    TransactionOut,
+    TransactionParseIn,
+)
 from financeiro.security import CurrentUser
 from financeiro.services.entries import check_goal, check_payment, resolve_bucket
 from financeiro.services.invoice_choice import choose_invoice
 from financeiro.services.limits import check_limits
 from financeiro.services.ownership import get_owned_or_404, owned
+from financeiro.services.quick_entry import parse_for_user
 
 router = APIRouter(prefix="/transactions", tags=["lançamentos"])
 
@@ -106,6 +114,12 @@ def create_transactions(
     check_limits(session, user.id, today)
     session.commit()
     return [TransactionOut.model_validate(transaction) for transaction in created]
+
+
+@router.post("/parse")
+def parse_transaction(body: TransactionParseIn, session: DbSession, user: CurrentUser) -> TransactionDraftOut:
+    """Lê a frase e devolve o lançamento que ela descreve, completado pelo histórico, sem gravar nada."""
+    return TransactionDraftOut.model_validate(parse_for_user(session, user.id, body.text, body.today))
 
 
 @router.put("/{item_id}")
