@@ -4,6 +4,8 @@ import { api } from '@/lib/api'
 import { todayIso } from '@/lib/dates'
 import type { TransactionDraft } from '@/lib/types'
 
+import { takeReadingHint } from './reading-hint'
+
 /** O limite do servidor, contado como ele conta (cada emoji vale uma letra). */
 export const MAX_PHRASE = 200
 
@@ -16,6 +18,8 @@ export interface QuickEntry {
   reading: TransactionDraft | null
   /** Muda a cada leitura nova: é a `key` do card, que nasce sem as correções do anterior. */
   readingId: number
+  /** A leitura na tela é uma das primeiras da conta: o card mostra a dica de tocar num pedaço. */
+  hint: boolean
   /** Manda a frase dada (a da voz) ou a do campo. */
   submit: (text?: string) => void
   /** Manda de novo a última frase que falhou. */
@@ -35,12 +39,16 @@ export interface QuickEntry {
   saved: (id: number) => boolean
 }
 
-/** A frase de lançar: o que está no campo, a leitura do servidor e o estado do pedido. */
-export function useQuickEntry(): QuickEntry {
+/**
+ * A frase de lançar: o que está no campo, a leitura do servidor e o estado do pedido. A `account` conta as primeiras
+ * leituras, as da dica.
+ */
+export function useQuickEntry(account: string): QuickEntry {
   const [text, setText] = useState('')
   const [status, setStatus] = useState<QuickEntryStatus>('idle')
   const [reading, setReading] = useState<TransactionDraft | null>(null)
   const [readingId, setReadingId] = useState(0)
+  const [hint, setHint] = useState(false)
   /** O número do último pedido: a resposta de um pedido anterior que chega depois é descartada. */
   const lastRequest = useRef(0)
   /** A frase em leitura agora, para não mandar a mesma duas vezes. */
@@ -84,6 +92,8 @@ export function useQuickEntry(): QuickEntry {
         shown.current = id
         setReading(draft)
         setReadingId(id)
+        // Conta aqui, quando a leitura chega, e não no card: o da gaveta monta de novo a cada vez que ela abre.
+        setHint(takeReadingHint(account))
         setStatus('idle')
       },
       () => {
@@ -109,6 +119,7 @@ export function useQuickEntry(): QuickEntry {
     status,
     reading,
     readingId,
+    hint,
     submit: (given) => send(given ?? text),
     retry: () => {
       if (lastFailed.current) send(lastFailed.current)

@@ -274,6 +274,17 @@ describe('TodayPage', () => {
     expect(screen.getByRole('button', { name: 'Novo lançamento' })).toHaveFocus()
   })
 
+  it.each([
+    [2, true],
+    [3, false],
+  ])('com %i leituras da conta já contadas, o card traz a dica: %s', async (counted, shown) => {
+    localStorage.setItem('moneylens:entendi-dica', JSON.stringify({ ana: counted, bia: 0 }))
+    const { user } = show()
+    const { region } = await readLunch(user)
+    await within(region).findByRole('button', { name: /^Valor/ })
+    expect(within(region).queryByText('Clique num pedaço para corrigir.') !== null).toBe(shown)
+  })
+
   it('o campo de frase fica entre o aviso e os atalhos', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(STALE)
     show()

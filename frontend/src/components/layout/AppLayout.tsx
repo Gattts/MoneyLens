@@ -68,6 +68,7 @@ function Shell() {
     <UnderstoodCard
       key={entry.readingId}
       reading={entry.reading}
+      hint={entry.hint}
       today={todayIso()}
       variant="dock"
       onSaved={() => {

@@ -51,7 +51,7 @@ export function TodayPage() {
   const [draft, setDraft] = useState<TransactionFormValues>()
   const newEntry = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
-  const entry = useQuickEntry()
+  const entry = useQuickEntry(user.username)
   // A frase falada vai para a leitura como a escrita.
   const speech = useSpeech((text) => entry.submit(text), user.username)
   // Depois do último aviso e do card, o foco vai para o campo; na tela de toque, para "Novo lançamento", porque o
@@ -142,6 +142,7 @@ export function TodayPage() {
             <UnderstoodCard
               key={entry.readingId}
               reading={entry.reading}
+              hint={entry.hint}
               today={today}
               variant="today"
               onSaved={() => {

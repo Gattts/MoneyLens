@@ -415,6 +415,16 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     }
   })
 
+  it.each([
+    [2, true],
+    [3, false],
+  ])('com %i leituras da conta já contadas, o card da gaveta traz a dica: %s', async (counted, shown) => {
+    localStorage.setItem('moneylens:entendi-dica', JSON.stringify({ ana: counted, bia: 0 }))
+    const { region } = await readLunch()
+    await within(region).findByRole('button', { name: /^Valor/ })
+    expect(within(region).queryByText('Clique num pedaço para corrigir.') !== null).toBe(shown)
+  })
+
   it('a frase mostra o Entendi assim na gaveta e fecha o leque', async () => {
     const { region } = await readLunch()
     expect(region.closest('[data-lens-drawer]')).not.toBeNull()

@@ -28,9 +28,9 @@ export interface LensDrawer {
  */
 export function useLensDrawer(): LensDrawer {
   const location = useLocation()
-  const entry = useQuickEntry()
-  // A frase falada vai para a leitura como a escrita.
   const { user } = useAuth()
+  const entry = useQuickEntry(user.username)
+  // A frase falada vai para a leitura como a escrita.
   const speech = useSpeech((text) => entry.submit(text), user.username)
   const lensRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -72,14 +72,17 @@ const options = (control: string) =>
     .getAllByRole('button')
     .map((option) => option.textContent)
 
-function show(reading: Partial<TransactionDraft> = {}, { cards = CARDS }: { cards?: Card[] } = {}) {
+function show(
+  reading: Partial<TransactionDraft> = {},
+  { cards = CARDS, hint = false }: { cards?: Card[]; hint?: boolean } = {},
+) {
   vi.mocked(api.categories.list).mockResolvedValue(CATEGORIES)
   vi.mocked(api.cards.list).mockResolvedValue(cards)
   const handlers = { onSaved: vi.fn(), onCorrect: vi.fn(), onDismiss: vi.fn() }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <UnderstoodCard reading={{ ...base, ...reading }} today={TODAY} variant="today" {...handlers} />
+      <UnderstoodCard reading={{ ...base, ...reading }} today={TODAY} variant="today" hint={hint} {...handlers} />
     </QueryClientProvider>,
   )
   return { user: userEvent.setup(), client, ...handlers }
@@ -91,6 +94,29 @@ describe('UnderstoodCard', () => {
     vi.mocked(toast.success).mockReset()
   })
   afterEach(() => setValuesHidden(false))
+
+  it('com a dica, o card diz para clicar num pedaço; sem ela, não diz nada', async () => {
+    show({}, { hint: true })
+    const region = await screen.findByRole('region', { name: 'Entendi assim' })
+    expect(await within(region).findByText('Clique num pedaço para corrigir.')).toBeInTheDocument()
+    cleanup()
+    show()
+    await piece('Valor: R$ 32,00')
+    expect(screen.queryByText(/num pedaço para corrigir/)).not.toBeInTheDocument()
+  })
+
+  it('na tela de toque, a dica diz tocar', async () => {
+    const real = window.matchMedia
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) =>
+      query === '(pointer: coarse)' ? ({ ...real(query), matches: true } as MediaQueryList) : real(query),
+    )
+    try {
+      show({}, { hint: true })
+      expect(await screen.findByText('Toque num pedaço para corrigir.')).toBeInTheDocument()
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
 
   it('mostra o valor, a descrição e os pedaços, mesmo com os valores escondidos', async () => {
     setValuesHidden(true)

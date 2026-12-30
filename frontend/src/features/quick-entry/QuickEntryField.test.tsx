@@ -23,6 +23,7 @@ function entryOf(changes: Partial<QuickEntry> = {}): QuickEntry {
     status: 'idle',
     reading: null,
     readingId: 0,
+    hint: false,
     saving: false,
     setSaving: vi.fn(),
     saved: vi.fn(),
@@ -236,7 +237,7 @@ describe('QuickEntryField com voz', () => {
 })
 
 function Talking() {
-  const entry = useQuickEntry()
+  const entry = useQuickEntry('ana')
   const speech = useSpeech((text) => entry.submit(text), 'ana')
   return <QuickEntryField entry={entry} variant="today" speech={speech} />
 }

@@ -21,6 +21,7 @@ import { KIND_LABELS, PAYMENT_LABELS, PAYMENT_METHODS } from '@/lib/labels'
 import { centsToInput, formatCentsVisible, parseMoneyToCents } from '@/lib/money'
 import { useCards, useCategories, useRefreshData } from '@/lib/queries'
 import type { Card, Category, Kind, TransactionDraft } from '@/lib/types'
+import { isCoarsePointer } from '@/lib/pointer'
 import { cn } from '@/lib/utils'
 import { MAX_DATE, MIN_DATE } from '@/lib/validation'
 
@@ -85,6 +86,8 @@ export interface UnderstoodCardProps {
   today: string
   /** Na Hoje, o cartão da página; na gaveta do celular, as cores das janelas. */
   variant: 'today' | 'dock'
+  /** Uma das primeiras leituras da conta: uma linha diz que os pedaços se corrigem com um toque. */
+  hint: boolean
   /** Depois de gravar, do aviso e de mandar atualizar os dados. */
   onSaved: () => void
   /**
@@ -105,6 +108,7 @@ export function UnderstoodCard({
   reading,
   today,
   variant,
+  hint,
   onSaved,
   onSaving,
   onCorrect,
@@ -206,7 +210,14 @@ export function UnderstoodCard({
       className={cn('flex flex-col gap-3 rounded-2xl border p-4', SURFACE[variant])}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="pt-1 text-sm font-medium text-muted-foreground">Entendi assim:</p>
+        <div className="pt-1">
+          <p className="text-sm font-medium text-muted-foreground">Entendi assim:</p>
+          {hint && ready && !loadError && (
+            <p className="text-xs text-muted-foreground">
+              {isCoarsePointer() ? 'Toque' : 'Clique'} num pedaço para corrigir.
+            </p>
+          )}
+        </div>
         <Button
           type="button"
           variant="ghost"
