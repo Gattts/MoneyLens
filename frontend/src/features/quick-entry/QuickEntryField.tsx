@@ -95,7 +95,7 @@ export function QuickEntryField({ entry, variant, inputRef, speech }: QuickEntry
           ref={inputRef}
           type="text"
           aria-label="Lançar com uma frase"
-          placeholder={listening ? '' : 'gastei 32 no almoço'}
+          placeholder={listening ? '' : 'Ex.: gastei 32 no almoço'}
           autoComplete="off"
           enterKeyHint="send"
           maxLength={MAX_PHRASE}

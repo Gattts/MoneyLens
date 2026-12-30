@@ -42,7 +42,7 @@ describe('QuickEntryField', () => {
   it('o campo tem o nome, o exemplo, a tecla de enviar e o limite de 200 letras', () => {
     const ref = createRef<HTMLInputElement>()
     render(<QuickEntryField entry={entryOf()} variant="today" inputRef={ref} />)
-    expect(field()).toHaveAttribute('placeholder', 'gastei 32 no almoço')
+    expect(field()).toHaveAttribute('placeholder', 'Ex.: gastei 32 no almoço')
     expect(field()).toHaveAttribute('enterkeyhint', 'send')
     expect(field()).toHaveAttribute('maxlength', '200')
     expect(field()).toHaveAttribute('autocomplete', 'off')
