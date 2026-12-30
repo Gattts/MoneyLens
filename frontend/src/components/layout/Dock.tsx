@@ -38,6 +38,7 @@ export function Dock({ children, drawer }: { children?: ReactNode; drawer?: Dock
   const { row, items, labels, texts, fullWidths, target, instant } = usePillRow<HTMLAnchorElement>(
     DOCK_ITEMS.length,
     active,
+    !drawer,
   )
 
   return (

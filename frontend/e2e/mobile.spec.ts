@@ -412,6 +412,23 @@ type WithKeyboard = Window & { openKeyboard: (height: number) => void }
 // Spec 8.5: com o teclado aberto, a gaveta sobe o que ele tira de baixo. O teclado, de mentira: a área visível
 // (visualViewport) encolhe por baixo, como no Chrome do Android, e avisa com o resize. O aparelho de verdade fica
 // com o dono (spec 12); aqui, a conta e o CSS que levam a medida até a barra.
+test('no celular, voltar de página com a gaveta aberta deixa a pílula atrás do item aceso', async ({ page }) => {
+  await loginAsNewUser(page)
+  await navigate(page, 'Finanças')
+  await page.getByRole('button', { name: 'Criar' }).click()
+  await expect(page.locator('[data-lens-drawer] form')).toBeVisible()
+  // O voltar do Android, com a gaveta aberta: a troca de página fecha a gaveta, e a barra volta já na página nova.
+  await page.goBack()
+  await expect(page.locator('main')).toHaveAttribute('data-route', '/')
+  const dock = page.getByRole('navigation', { name: 'Principal' })
+  const behindLit = async () => {
+    const pill = await dock.locator('[data-pill]').boundingBox()
+    const item = await dock.locator('[aria-current="page"]').boundingBox()
+    return pill !== null && item !== null && Math.abs(pill.x - item.x) < 1 && Math.abs(pill.width - item.width) < 1
+  }
+  await expect.poll(behindLit).toBe(true)
+})
+
 test('no celular, com o teclado aberto, o campo da gaveta sobe acima dele', async ({ page }) => {
   await page.addInitScript(() => {
     let keyboard = 0

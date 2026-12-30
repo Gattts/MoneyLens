@@ -21,6 +21,8 @@ const sameWidths = (a: number[] | null, b: number[]) =>
 export function usePillRow<T extends HTMLElement>(
   count: number,
   active: number,
+  /** A linha está na tela: a barra some com a gaveta e volta a montar, e aí mede de novo e observa a linha nova. */
+  mounted = true,
 ): {
   row: RefObject<HTMLDivElement | null>
   items: RefObject<(T | null)[]>
@@ -82,7 +84,7 @@ export function usePillRow<T extends HTMLElement>(
   )
 
   // Antes da pintura: na primeira, a pílula já aparece no lugar; numa troca, ela sai andando junto com os nomes.
-  useLayoutEffect(() => sync(false), [sync])
+  useLayoutEffect(() => sync(false), [sync, mounted])
 
   useEffect(() => {
     const line = row.current
@@ -91,7 +93,7 @@ export function usePillRow<T extends HTMLElement>(
     observer.observe(line)
     for (const text of texts.current) if (text) observer.observe(text)
     return () => observer.disconnect()
-  }, [sync])
+  }, [sync, mounted])
 
   return { row, items, labels, texts, fullWidths, target, instant }
 }
