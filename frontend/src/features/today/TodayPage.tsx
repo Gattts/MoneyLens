@@ -58,6 +58,27 @@ export function TodayPage() {
   // foco num campo abriria o teclado sem pedido.
   const after = isCoarsePointer() ? newEntry : field
 
+  // Com o card na tela, o Esc o fecha mesmo com o foco fora do campo e dele (8.3), como na gaveta (useLensDrawer): quem
+  // tratou o Esc antes (uma janela, o controle de um pedaço, o campo, o próprio card) marca o evento. O foco fica onde
+  // a pessoa estava. Gravando, o card fica (o Esc é consumido); com a gaveta da lente aberta por cima, o Esc é dela.
+  const latestEntry = useRef(entry)
+  useEffect(() => {
+    latestEntry.current = entry
+  })
+  const showingCard = entry.reading !== null
+  useEffect(() => {
+    if (!showingCard) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[data-lens-drawer]')) return
+      const current = latestEntry.current
+      if (!current.reading) return
+      event.preventDefault()
+      if (!current.saving) current.dismiss()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [showingCard])
+
   // Virada do dia com a tela aberta: as somas e as listas passam para o dia novo, buscando de novo.
   const shownDay = useRef(today)
   useEffect(() => {

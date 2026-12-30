@@ -326,6 +326,47 @@ describe('TodayPage', () => {
     expect(api.transactions.create).not.toHaveBeenCalled()
   })
 
+  describe('o Esc com o foco fora do campo e do card', () => {
+    const shownCard = () => screen.queryByRole('region', { name: 'Entendi assim' })
+    const newEntryButton = () => screen.getByRole('button', { name: 'Novo lançamento' })
+
+    it('com o foco fora do campo e do card, o Esc fecha o card e deixa a frase', async () => {
+      const { user } = show()
+      const { field } = await readLunch(user)
+      newEntryButton().focus()
+      await user.keyboard('{Escape}')
+      expect(shownCard()).not.toBeInTheDocument()
+      expect(field).toHaveValue('gastei 32 no almoço')
+      // O foco fica onde a pessoa estava.
+      expect(newEntryButton()).toHaveFocus()
+    })
+
+    it('com uma janela aberta por cima, o Esc fecha só a janela, e o card fica', async () => {
+      const { user } = show()
+      await readLunch(user)
+      await user.click(newEntryButton())
+      const dialog = await screen.findByRole('dialog', { name: 'Novo lançamento' })
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(dialog).not.toBeInTheDocument())
+      expect(shownCard()).toBeInTheDocument()
+    })
+
+    it('com a gaveta da lente aberta por cima, o Esc é dela: o card da Hoje fica', async () => {
+      const { user } = show()
+      await readLunch(user)
+      // A gaveta se marca assim na página (Dock); o Esc dela é tratado lá.
+      const drawer = document.body.appendChild(document.createElement('div'))
+      drawer.setAttribute('data-lens-drawer', '')
+      try {
+        newEntryButton().focus()
+        await user.keyboard('{Escape}')
+        expect(shownCard()).toBeInTheDocument()
+      } finally {
+        drawer.remove()
+      }
+    })
+  })
+
   describe('o Salvar que responde tarde', () => {
     type Created = Awaited<ReturnType<typeof api.transactions.create>>
     /** A gravação só responde quando o teste manda. */
@@ -354,6 +395,18 @@ describe('TodayPage', () => {
       expect(shownCard()).not.toBeInTheDocument()
       expect(field).toHaveValue('')
       expect(api.transactions.create).toHaveBeenCalledTimes(1)
+    })
+
+    it('enquanto grava, o Esc com o foco fora do campo e do card também não fecha o card', async () => {
+      const { user } = show()
+      const { region } = await readLunch(user)
+      const answer = slowCreate()
+      await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+      screen.getByRole('button', { name: 'Novo lançamento' }).focus()
+      await user.keyboard('{Escape}')
+      expect(shownCard()).toBeInTheDocument()
+      await answer([entry()])
+      expect(shownCard()).not.toBeInTheDocument()
     })
 
     it('recusado, a trava sai: o Esc no campo volta a fechar o card', async () => {
