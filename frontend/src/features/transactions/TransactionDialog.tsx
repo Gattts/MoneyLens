@@ -50,7 +50,13 @@ export function TransactionDialog({ open, onOpenChange, transaction, month, draf
 
   const error = categories.error ?? cards.error ?? goals.error
   return (
-    <FormDialog open={open} onOpenChange={onOpenChange} title={transaction ? 'Editar lançamento' : 'Novo lançamento'}>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={transaction ? 'Editar lançamento' : 'Novo lançamento'}
+      // Aberta pelo "Corrigir": cancelada, o card volta, e o foco com ele, no botão.
+      returnFocus={Boolean(draft) && !transaction}
+    >
       {error ? (
         <QueryError error={error} />
       ) : !categories.data || !cards.data || !goals.data ? (

@@ -151,7 +151,7 @@ export function TodayPage() {
               }}
               onSaving={(saving) => entry.setSaving(entry.readingId, saving)}
               onCorrect={(values) => {
-                entry.dismiss()
+                // O card fica por baixo da janela: cancelar a janela o devolve como estava, com as correções.
                 setDraft(values)
                 setCreating(true)
               }}

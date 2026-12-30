@@ -77,7 +77,8 @@ function Shell() {
       }}
       onSaving={(saving) => entry.setSaving(entry.readingId, saving)}
       onCorrect={(values) => {
-        drawer.close()
+        // A gaveta fica aberta por baixo da janela (um toque nela não fecha a gaveta): cancelar a janela devolve o card
+        // como estava, com as correções.
         setDraft(values)
         setNewTransaction(true)
       }}
@@ -140,7 +141,15 @@ function Shell() {
         onOpenChange={setNewTransaction}
         month={month}
         draft={draft}
-        onSaved={draft ? entry.clear : undefined}
+        onSaved={
+          draft
+            ? () => {
+                // Gravado pela janela: a frase sai do campo, e a gaveta fecha como depois do Salvar do card.
+                entry.clear()
+                if (drawer.open) drawer.close({ focusLens: true })
+              }
+            : undefined
+        }
       />
       <VoiceNotice speech={speech} />
       {paying && <PayInvoiceFlow today={todayIso()} onClose={() => setPaying(false)} />}

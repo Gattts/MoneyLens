@@ -504,25 +504,31 @@ describe('TodayPage', () => {
     })
   })
 
-  it('"Corrigir" abre Novo lançamento com o rascunho, e salvar ali limpa o campo', async () => {
+  it('"Corrigir" abre Novo lançamento com o rascunho, e salvar ali limpa o campo e tira o card', async () => {
     const { user } = show()
     const { field, region } = await readLunch(user)
     await user.click(await within(region).findByRole('button', { name: 'Corrigir' }))
     const dialog = await screen.findByRole('dialog', { name: 'Novo lançamento' })
     expect(within(dialog).getByLabelText('Descrição')).toHaveValue('Almoço')
-    expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(field).toHaveValue(''))
+    expect(screen.queryByRole('region', { name: 'Entendi assim', hidden: true })).not.toBeInTheDocument()
     expect(api.transactions.create).toHaveBeenCalledTimes(1)
   })
 
-  it('"Corrigir" e cancelar deixam a frase, e o atalho depois abre a janela vazia', async () => {
+  it('"Corrigir" e cancelar trazem o card de volta como estava, com as correções, e o foco no Corrigir', async () => {
     const { user } = show()
     const { field, region } = await readLunch(user)
-    await user.click(await within(region).findByRole('button', { name: 'Corrigir' }))
+    await user.click(await within(region).findByRole('button', { name: /^Dia: Hoje/ }))
+    await user.click(screen.getByRole('button', { name: 'Ontem' }))
+    await user.click(within(region).getByRole('button', { name: 'Corrigir' }))
     const dialog = await screen.findByRole('dialog', { name: 'Novo lançamento' })
+    expect(within(dialog).getByLabelText('Data')).toHaveValue('2026-11-29')
     await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo lançamento' })).not.toBeInTheDocument())
+    const back = screen.getByRole('region', { name: 'Entendi assim' })
+    expect(within(back).getByRole('button', { name: /^Dia: Ontem/ })).toBeInTheDocument()
+    await waitFor(() => expect(within(back).getByRole('button', { name: 'Corrigir' })).toHaveFocus())
     expect(field).toHaveValue('gastei 32 no almoço')
 
     await user.click(

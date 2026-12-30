@@ -51,6 +51,9 @@ test('lançar com uma frase na Hoje: ler, conferir, corrigir e salvar', async ({
   await dialog.getByRole('button', { name: 'Cancelar' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(field(page)).toHaveValue('gastei 32 no almoço')
+  // Cancelada a janela, o card volta como estava, com a categoria escolhida, e o foco no Corrigir.
+  await expect(piece(page, 'Categoria: 🍽️ Comida fora')).toBeVisible()
+  await expect(understood(page).getByRole('button', { name: 'Corrigir' })).toBeFocused()
 })
 
 // Spec 8.11, como o teste do foco da Hoje: o contorno sai sólido, afastado da pílula e na cor do texto da coluna.

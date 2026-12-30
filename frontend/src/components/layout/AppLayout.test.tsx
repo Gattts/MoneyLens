@@ -446,17 +446,35 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     expect(fieldOrNull()).toHaveValue('')
   })
 
-  it('"Corrigir" fecha a gaveta e abre Novo lançamento com a descrição; cancelar e reabrir mostra a frase', async () => {
+  it('"Corrigir" abre Novo lançamento por cima da gaveta; cancelar a deixa com o card como estava, com as correções', async () => {
+    const { user, region } = await readLunch()
+    await user.click(await within(region).findByRole('button', { name: /^Dia: Hoje/ }))
+    await user.click(screen.getByRole('button', { name: 'Ontem' }))
+    await user.click(within(region).getByRole('button', { name: 'Corrigir' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Novo lançamento' })
+    expect(within(dialog).getByLabelText('Descrição')).toHaveValue('Almoço')
+    // O toque dentro da janela não fecha a gaveta por baixo dela.
+    await user.click(within(dialog).getByLabelText('Descrição'))
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo lançamento' })).not.toBeInTheDocument())
+    const back = screen.getByRole('region', { name: 'Entendi assim' })
+    expect(back.closest('[data-lens-drawer]')).not.toBeNull()
+    expect(within(back).getByRole('button', { name: /^Dia: Ontem/ })).toBeInTheDocument()
+    expect(fieldOrNull()).toHaveValue(PHRASE)
+  })
+
+  it('"Corrigir" e salvar na janela fecham a gaveta e limpam a frase; o atalho depois abre a janela vazia', async () => {
     const { user, region, lens } = await readLunch()
     await user.click(await within(region).findByRole('button', { name: 'Corrigir' }))
     const dialog = await screen.findByRole('dialog', { name: 'Novo lançamento' })
-    expect(within(dialog).getByLabelText('Descrição')).toHaveValue('Almoço')
-    expect(screen.queryByRole('textbox', { name: 'Lançar com uma frase', hidden: true })).not.toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo lançamento' })).not.toBeInTheDocument())
+    expect(api.transactions.create).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('region', { name: 'Entendi assim', hidden: true })).not.toBeInTheDocument()
+    expect(dockNav()).toBeInTheDocument()
+    await waitFor(() => expect(lens).toHaveFocus())
     await user.click(lens)
-    expect(fieldOrNull()).toHaveValue(PHRASE)
-    expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument()
+    expect(fieldOrNull()).toHaveValue('')
     // O atalho Lançamento abre a janela vazia, sem o rascunho do "Corrigir".
     await user.click(screen.getByRole('menuitem', { name: 'Lançamento' }))
     const empty = await screen.findByRole('dialog', { name: 'Novo lançamento' })
