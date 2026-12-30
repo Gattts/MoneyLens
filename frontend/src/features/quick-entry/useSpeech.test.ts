@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { installFakeSpeech } from '@/test/fake-speech'
 
-import { VOICE_FALLBACK_HINT, VOICE_NOTICE_KEY } from './speech'
+import { rememberNotice, VOICE_FALLBACK_HINT, VOICE_NOTICE_KEY } from './speech'
 import { useSpeech } from './useSpeech'
 
 const BLOCKED = 'O microfone está bloqueado para este site. Libere nas configurações do navegador.'
 
-function listen() {
+function listen(account = 'ana') {
   const onFinal = vi.fn()
-  const hook = renderHook(() => useSpeech(onFinal))
+  const hook = renderHook(() => useSpeech(onFinal, account))
   return { ...hook, onFinal }
 }
 
@@ -28,7 +28,7 @@ describe('useSpeech', () => {
   const Fake = installFakeSpeech()
   const last = () => Fake.instances.at(-1)!
   beforeEach(() => {
-    localStorage.setItem(VOICE_NOTICE_KEY, '1')
+    rememberNotice('ana')
   })
   afterEach(() => {
     localStorage.clear()
@@ -43,7 +43,7 @@ describe('useSpeech', () => {
     expect(Fake.instances).toHaveLength(0)
 
     act(() => first.result.current.acceptNotice())
-    expect(localStorage.getItem(VOICE_NOTICE_KEY)).toBe('1')
+    expect(JSON.parse(localStorage.getItem(VOICE_NOTICE_KEY)!)).toEqual(['ana'])
     expect(first.result.current.noticeOpen).toBe(false)
     expect(last().start).toHaveBeenCalledTimes(1)
     expect(last()).toMatchObject({ lang: 'pt-BR', interimResults: true, continuous: false, maxAlternatives: 1 })
@@ -54,6 +54,15 @@ describe('useSpeech', () => {
     expect(again.result.current.noticeOpen).toBe(false)
     expect(Fake.instances).toHaveLength(2)
     expect(last().start).toHaveBeenCalledTimes(1)
+  })
+
+  it('a conta que nunca aceitou vê o aviso, mesmo com outra conta já tendo aceitado neste navegador', () => {
+    const { result } = listen('bia')
+    act(() => result.current.start())
+    expect(result.current.noticeOpen).toBe(true)
+    expect(Fake.instances).toHaveLength(0)
+    act(() => result.current.acceptNotice())
+    expect(JSON.parse(localStorage.getItem(VOICE_NOTICE_KEY)!)).toEqual(['ana', 'bia'])
   })
 
   it('"Agora não" fecha o aviso sem começar nem guardar', () => {

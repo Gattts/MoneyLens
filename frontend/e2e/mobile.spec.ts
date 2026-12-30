@@ -490,9 +490,8 @@ test('no celular, com o teclado aberto, o campo da gaveta sobe acima dele', asyn
 test('no celular, segurar a lente ouve e mostra o card', async ({ page }) => {
   // A voz do navegador, de mentira: começa 50 ms depois do start() e manda a frase parcial em 300 ms. A final, com o
   // fim da escuta, só quando o teste chama finishSpeech(), depois de ver o "ouvindo": numa máquina lenta, a frase não
-  // chega antes da conferência. O aviso da primeira vez já foi aceito.
+  // chega antes da conferência. O aviso da primeira vez já foi aceito pela conta, logo depois do login.
   await page.addInitScript(() => {
-    localStorage.setItem('moneylens:voz-aviso', '1')
     const result = (transcript: string, isFinal: boolean) => ({
       resultIndex: 0,
       results: [Object.assign([{ transcript }], { isFinal })],
@@ -520,7 +519,9 @@ test('no celular, segurar a lente ouve e mostra o card', async ({ page }) => {
     Object.defineProperty(window, 'SpeechRecognition', { value: FakeRecognition, configurable: true })
   })
   await page.setViewportSize({ width: 390, height: 844 })
-  await loginAsNewUser(page)
+  const username = await loginAsNewUser(page)
+  // O aviso é lido quando a escuta começa: guardado agora, já vale para o segurar logo abaixo.
+  await page.evaluate((account) => localStorage.setItem('moneylens:voz-aviso', JSON.stringify([account])), username)
   await navigate(page, 'Lançamentos')
   const box = (await page.getByRole('button', { name: 'Criar' }).boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)

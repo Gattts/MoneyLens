@@ -7,7 +7,7 @@ import { api } from '@/lib/api'
 import { installFakeSpeech, speechState } from '@/test/fake-speech'
 
 import { QuickEntryField, QuickEntryMessages } from './QuickEntryField'
-import { VOICE_NOTICE_KEY } from './speech'
+import { rememberNotice } from './speech'
 import { type QuickEntry, useQuickEntry } from './useQuickEntry'
 import { useSpeech } from './useSpeech'
 
@@ -237,14 +237,14 @@ describe('QuickEntryField com voz', () => {
 
 function Talking() {
   const entry = useQuickEntry()
-  const speech = useSpeech((text) => entry.submit(text))
+  const speech = useSpeech((text) => entry.submit(text), 'ana')
   return <QuickEntryField entry={entry} variant="today" speech={speech} />
 }
 
 describe('a voz até a leitura', () => {
   const Fake = installFakeSpeech()
   beforeEach(() => {
-    localStorage.setItem(VOICE_NOTICE_KEY, '1')
+    rememberNotice('ana')
     vi.mocked(api.transactions.parse).mockReset()
     vi.mocked(api.transactions.parse).mockReturnValue(new Promise(() => {}))
   })

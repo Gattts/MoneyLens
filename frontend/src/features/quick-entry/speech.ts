@@ -50,18 +50,29 @@ export function voiceErrorText(code: string): string | null {
   return ERROR_TEXTS.get(code) ?? 'Não deu para ouvir agora.'
 }
 
-/** Se o aviso já foi aceito neste navegador. Com o armazenamento bloqueado, o aviso volta a cada vez. */
-export function noticeAccepted(): boolean {
+/**
+ * As contas que já aceitaram o aviso neste navegador: `["ana", "bia"]`. Lixo, outro formato (o `'1'` de antes) ou
+ * `localStorage` que lança valem como nenhuma.
+ */
+function acceptedAccounts(): string[] {
   try {
-    return localStorage.getItem(VOICE_NOTICE_KEY) === '1'
+    const parsed: unknown = JSON.parse(localStorage.getItem(VOICE_NOTICE_KEY) ?? '[]')
+    return Array.isArray(parsed) ? parsed.filter((account): account is string => typeof account === 'string') : []
   } catch {
-    return false
+    return []
   }
 }
 
-export function rememberNotice(): void {
+/** Se a conta já aceitou o aviso neste navegador. Com o armazenamento bloqueado, o aviso volta a cada vez. */
+export function noticeAccepted(account: string): boolean {
+  return acceptedAccounts().includes(account)
+}
+
+export function rememberNotice(account: string): void {
+  const accounts = acceptedAccounts()
+  if (accounts.includes(account)) return
   try {
-    localStorage.setItem(VOICE_NOTICE_KEY, '1')
+    localStorage.setItem(VOICE_NOTICE_KEY, JSON.stringify([...accounts, account]))
   } catch {
     // Sem onde guardar, o aviso aparece de novo na próxima vez; a escuta começa do mesmo jeito.
   }

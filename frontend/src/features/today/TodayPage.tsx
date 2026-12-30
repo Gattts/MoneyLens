@@ -53,7 +53,7 @@ export function TodayPage() {
   const field = useRef<HTMLInputElement>(null)
   const entry = useQuickEntry()
   // A frase falada vai para a leitura como a escrita.
-  const speech = useSpeech((text) => entry.submit(text))
+  const speech = useSpeech((text) => entry.submit(text), user.username)
   // Depois do último aviso e do card, o foco vai para o campo; na tela de toque, para "Novo lançamento", porque o
   // foco num campo abriria o teclado sem pedido.
   const after = isCoarsePointer() ? newEntry : field

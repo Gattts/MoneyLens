@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext } from '@/features/auth/auth-context'
 import { leftover } from '@/features/dashboard/test-data'
 import { alert, alerts } from '@/features/limits/test-data'
-import { VOICE_FALLBACK_HINT, VOICE_NOTICE_KEY } from '@/features/quick-entry/speech'
+import { rememberNotice, VOICE_FALLBACK_HINT } from '@/features/quick-entry/speech'
 import { card } from '@/features/today/test-data'
 import { api } from '@/lib/api'
 import { todayIso } from '@/lib/dates'
@@ -381,7 +381,7 @@ describe('AppLayout: a gaveta da lente no celular', () => {
 
   /** Segura a lente pelos 450 ms do segurar (com o aviso da voz já aceito). */
   function hold() {
-    localStorage.setItem(VOICE_NOTICE_KEY, '1')
+    rememberNotice('ana')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
     renderLayout(false, '/lancamentos')
     const lens = screen.getByRole('button', { name: 'Criar' })
@@ -641,7 +641,7 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     await user.type(screen.getByRole('textbox', { name: 'Lançar com uma frase' }), phrase)
     await user.click(screen.getByRole('button', { name: 'Criar' }))
     expect(fieldOrNull()).not.toBeInTheDocument()
-    localStorage.setItem(VOICE_NOTICE_KEY, '1')
+    rememberNotice('ana')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
     const lens = screen.getByRole('button', { name: 'Criar' })
     fireEvent.pointerDown(lens)

@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 
+import { useAuth } from '@/features/auth/auth-context'
 import { type QuickEntry, useQuickEntry } from '@/features/quick-entry/useQuickEntry'
 import { type Speech, useSpeech } from '@/features/quick-entry/useSpeech'
 
@@ -29,7 +30,8 @@ export function useLensDrawer(): LensDrawer {
   const location = useLocation()
   const entry = useQuickEntry()
   // A frase falada vai para a leitura como a escrita.
-  const speech = useSpeech((text) => entry.submit(text))
+  const { user } = useAuth()
+  const speech = useSpeech((text) => entry.submit(text), user.username)
   const lensRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
 

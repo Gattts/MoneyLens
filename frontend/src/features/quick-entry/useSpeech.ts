@@ -55,8 +55,9 @@ const BLOCKED_CODES = new Set(['not-allowed', 'service-not-allowed'])
 /**
  * A voz do navegador: uma escuta por frase, em português do Brasil, com os resultados parciais. A frase final vai
  * para `onFinal`; sem ela, o que foi ouvido até o silêncio. Nada grava sozinho: a leitura mostra o "Entendi assim".
+ * O aviso da primeira vez é por `account`: outra conta no mesmo navegador também o vê.
  */
-export function useSpeech(onFinal: (text: string) => void): Speech {
+export function useSpeech(onFinal: (text: string) => void, account: string): Speech {
   const [supported] = useState(() => recognitionCtor() !== null)
   const [listening, setListening] = useState(false)
   const [partial, setPartial] = useState('')
@@ -178,7 +179,7 @@ export function useSpeech(onFinal: (text: string) => void): Speech {
 
   function start(options?: { fromHold?: boolean }) {
     if (!recognitionCtor()) return
-    if (!noticeAccepted()) {
+    if (!noticeAccepted(account)) {
       setNoticeOpen(true)
       return
     }
@@ -197,7 +198,7 @@ export function useSpeech(onFinal: (text: string) => void): Speech {
   }
 
   function acceptNotice() {
-    rememberNotice()
+    rememberNotice(account)
     setNoticeOpen(false)
     holding.current = false
     begin('tap')

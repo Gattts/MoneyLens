@@ -10,6 +10,7 @@ import { api, ApiError } from '@/lib/api'
 import { setValuesHidden } from '@/lib/hidden-values'
 import type { Category, Leftover, TransactionDraft } from '@/lib/types'
 
+import { rememberNotice } from '@/features/quick-entry/speech'
 import { installFakeSpeech } from '@/test/fake-speech'
 import { spokenText } from '@/test/spoken-text'
 
@@ -569,6 +570,21 @@ describe('TodayPage', () => {
       expect(api.transactions.parse).toHaveBeenCalledWith({ text: 'gastei 32 no almoço', today: '2026-11-30' })
       expect(await screen.findByRole('region', { name: 'Entendi assim' })).toBeInTheDocument()
       expect(screen.getByRole('textbox', { name: 'Lançar com uma frase' })).toHaveValue('gastei 32 no almoço')
+    })
+
+    it('o aviso é da conta: o aceito por outra conta neste navegador não vale, o da conta logada vale', async () => {
+      rememberNotice('bia')
+      const first = show()
+      await first.user.click(screen.getByRole('button', { name: 'Falar' }))
+      expect(screen.getByRole('dialog', { name: 'Antes de falar' })).toBeInTheDocument()
+      expect(Fake.instances).toHaveLength(0)
+      first.unmount()
+
+      rememberNotice('ana')
+      const again = show()
+      await again.user.click(screen.getByRole('button', { name: 'Falar' }))
+      expect(screen.queryByRole('dialog', { name: 'Antes de falar' })).not.toBeInTheDocument()
+      expect(Fake.instances.at(-1)!.start).toHaveBeenCalledTimes(1)
     })
 
     it('depois do erro da voz, escrever e mandar uma frase tira o erro', async () => {

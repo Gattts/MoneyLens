@@ -44,11 +44,22 @@ describe('o aviso da primeira vez', () => {
     localStorage.clear()
   })
 
-  it('fica guardado neste aparelho', () => {
-    expect(noticeAccepted()).toBe(false)
-    rememberNotice()
-    expect(localStorage.getItem(VOICE_NOTICE_KEY)).toBe('1')
-    expect(noticeAccepted()).toBe(true)
+  it('fica guardado por conta: outra conta no mesmo navegador vê o aviso', () => {
+    expect(noticeAccepted('ana')).toBe(false)
+    rememberNotice('ana')
+    expect(noticeAccepted('ana')).toBe(true)
+    expect(noticeAccepted('bia')).toBe(false)
+    rememberNotice('bia')
+    rememberNotice('ana')
+    expect(JSON.parse(localStorage.getItem(VOICE_NOTICE_KEY)!)).toEqual(['ana', 'bia'])
+    expect(noticeAccepted('bia')).toBe(true)
+  })
+
+  it.each(['1', '{', '{"ana": true}', 'null'])('o guardado %j, de outro formato, vale como nada aceito', (stored) => {
+    localStorage.setItem(VOICE_NOTICE_KEY, stored)
+    expect(noticeAccepted('ana')).toBe(false)
+    rememberNotice('ana')
+    expect(JSON.parse(localStorage.getItem(VOICE_NOTICE_KEY)!)).toEqual(['ana'])
   })
 
   it('com o armazenamento quebrado, o aviso volta e nada quebra', () => {
@@ -58,8 +69,8 @@ describe('o aviso da primeira vez', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('sem espaço')
     })
-    expect(noticeAccepted()).toBe(false)
-    expect(() => rememberNotice()).not.toThrow()
+    expect(noticeAccepted('ana')).toBe(false)
+    expect(() => rememberNotice('ana')).not.toThrow()
   })
 })
 
