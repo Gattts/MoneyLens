@@ -69,6 +69,15 @@ const SURFACE = {
   today: 'today-card bg-card text-card-foreground shadow-sm',
   dock: 'bg-popover text-popover-foreground shadow-lg',
 }
+/**
+ * Na gaveta, a caixa acima da barra rola num celular baixo: "Corrigir" e "Salvar" ficam presos embaixo dela, com o
+ * fundo do card, sem subir a altura da caixa (o teclado já tira metade da tela). As margens negativas levam o fundo
+ * até a borda do card e trocam o espaço de cima e o de baixo do card por espaço da própria fileira.
+ */
+const ACTIONS = {
+  today: '',
+  dock: 'sticky bottom-0 -mx-4 -mt-3 -mb-4 rounded-b-2xl bg-popover px-4 pt-3 pb-4',
+}
 
 export interface UnderstoodCardProps {
   reading: TransactionDraft
@@ -362,7 +371,7 @@ export function UnderstoodCard({
             </p>
           )}
 
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className={cn('flex flex-wrap justify-end gap-2', ACTIONS[variant])}>
             <Button
               type="button"
               variant="outline"

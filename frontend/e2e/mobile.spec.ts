@@ -407,11 +407,6 @@ test('no celular, tocar na lente põe o campo na barra, e a frase mostra o card 
   expect(overflow).toBeLessThanOrEqual(0)
 })
 
-type WithKeyboard = Window & { openKeyboard: (height: number) => void }
-
-// Spec 8.5: com o teclado aberto, a gaveta sobe o que ele tira de baixo. O teclado, de mentira: a área visível
-// (visualViewport) encolhe por baixo, como no Chrome do Android, e avisa com o resize. O aparelho de verdade fica
-// com o dono (spec 12); aqui, a conta e o CSS que levam a medida até a barra.
 test('no celular, voltar de página com a gaveta aberta deixa a pílula atrás do item aceso', async ({ page }) => {
   await loginAsNewUser(page)
   await navigate(page, 'Finanças')
@@ -429,6 +424,33 @@ test('no celular, voltar de página com a gaveta aberta deixa a pílula atrás d
   await expect.poll(behindLit).toBe(true)
 })
 
+test('no celular pequeno (360 × 640), o Salvar do card cheio da gaveta fica inteiro à vista', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await loginAsNewUser(page)
+  await navigate(page, 'Lançamentos')
+  await page.getByRole('button', { name: 'Criar' }).click()
+  const field = page.getByRole('textbox', { name: 'Lançar com uma frase' })
+  await field.click()
+  await field.fill('tênis 300 em 3x no débito')
+  await field.press('Enter')
+  const save = page.getByRole('region', { name: 'Entendi assim' }).getByRole('button', { name: 'Salvar' })
+  await expect(save).toBeAttached()
+  // A caixa acima da barra rola (o card cheio passa da metade da tela), e a fileira dos botões fica presa embaixo dela.
+  const scroller = page.locator('[data-lens-drawer] .overflow-y-auto')
+  expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+  const inside = async () => {
+    const box = await scroller.boundingBox()
+    const button = await save.boundingBox()
+    return box !== null && button !== null && button.y >= box.y && button.y + button.height <= box.y + box.height + 0.5
+  }
+  await expect.poll(inside).toBe(true)
+})
+
+type WithKeyboard = Window & { openKeyboard: (height: number) => void }
+
+// Spec 8.5: com o teclado aberto, a gaveta sobe o que ele tira de baixo. O teclado, de mentira: a área visível
+// (visualViewport) encolhe por baixo, como no Chrome do Android, e avisa com o resize. O aparelho de verdade fica
+// com o dono (spec 12); aqui, a conta e o CSS que levam a medida até a barra.
 test('no celular, com o teclado aberto, o campo da gaveta sobe acima dele', async ({ page }) => {
   await page.addInitScript(() => {
     let keyboard = 0
