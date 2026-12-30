@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Outlet, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { ShellContext } from '@/components/layout/shell-context'
 import { AuthContext } from '@/features/auth/auth-context'
 import { leftover, PICPAY, RENT, withoutBalance } from '@/features/dashboard/test-data'
 import { api, ApiError } from '@/lib/api'
@@ -61,6 +62,29 @@ function show() {
     </QueryClientProvider>,
   )
   return { user, ...view }
+}
+
+/** A Hoje dentro do layout de mentira, que diz se a gaveta da lente está aberta. */
+function showInShell() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const page = (lensDrawerOpen: boolean) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <AuthContext.Provider
+          value={{ user: { username: 'ana', is_admin: false, palette: 'cobre', theme_mode: 'auto' }, logout: vi.fn() }}
+        >
+          <Routes>
+            <Route element={<Outlet context={{ lensDrawerOpen } satisfies ShellContext} />}>
+              <Route path="/" element={<TodayPage />} />
+            </Route>
+          </Routes>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
+  const view = render(page(false))
+  return { user, setDrawer: (open: boolean) => view.rerender(page(open)) }
 }
 
 const sentence = async () => plain((await screen.findByText(/^Vai (sobrar|faltar)/)).textContent)
@@ -283,6 +307,23 @@ describe('TodayPage', () => {
     const { region } = await readLunch(user)
     await within(region).findByRole('button', { name: /^Valor/ })
     expect(within(region).queryByText('Clique num pedaço para corrigir.') !== null).toBe(shown)
+  })
+
+  it('com a gaveta da lente aberta, o campo e o card da Hoje somem e voltam como estavam', async () => {
+    const { user, setDrawer } = showInShell()
+    const { region } = await readLunch(user)
+    await user.click(await within(region).findByRole('button', { name: /^Dia: Hoje/ }))
+    await user.click(screen.getByRole('button', { name: 'Ontem' }))
+    setDrawer(true)
+    expect(screen.queryByRole('textbox', { name: 'Lançar com uma frase' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument()
+    // Escondidos, e não desmontados: o resto da página fica.
+    expect(screen.getByRole('textbox', { name: 'Lançar com uma frase', hidden: true })).not.toBeVisible()
+    expect(screen.getByRole('group', { name: 'Atalhos' })).toBeVisible()
+    setDrawer(false)
+    expect(screen.getByRole('textbox', { name: 'Lançar com uma frase' })).toHaveValue('gastei 32 no almoço')
+    const back = screen.getByRole('region', { name: 'Entendi assim' })
+    expect(within(back).getByRole('button', { name: /^Dia: Ontem/ })).toBeVisible()
   })
 
   it('o campo de frase fica entre o aviso e os atalhos', async () => {

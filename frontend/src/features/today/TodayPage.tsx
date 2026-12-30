@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Amount } from '@/components/money-display'
 import { SentenceSkeleton } from '@/components/page'
+import { useLensDrawerOpen } from '@/components/layout/shell-context'
 import { useAuth } from '@/features/auth/auth-context'
 import { hasActiveCard } from '@/features/cards/pay-invoice'
 import { PayInvoiceFlow } from '@/features/cards/PayInvoiceFlow'
@@ -37,6 +38,7 @@ import { useNow } from './useNow'
  */
 export function TodayPage() {
   const { user } = useAuth()
+  const lensDrawerOpen = useLensDrawerOpen()
   const now = useNow()
   const today = todayIso(now)
   const leftover = useLeftover()
@@ -137,30 +139,34 @@ export function TodayPage() {
             onAction={(action) => (action.kind === 'balance' ? setBalanceOpen(true) : setChecking(action.card))}
             afterLast={after}
           />
-          <QuickEntryField entry={entry} variant="today" inputRef={field} speech={speech} />
-          {entry.reading && (
-            <UnderstoodCard
-              key={entry.readingId}
-              reading={entry.reading}
-              hint={entry.hint}
-              today={today}
-              variant="today"
-              onSaved={() => {
-                // Com uma frase nova já mandada, o foco fica onde a pessoa está.
-                if (entry.saved(entry.readingId)) after.current?.focus()
-              }}
-              onSaving={(saving) => entry.setSaving(entry.readingId, saving)}
-              onCorrect={(values) => {
-                // O card fica por baixo da janela: cancelar a janela o devolve como estava, com as correções.
-                setDraft(values)
-                setCreating(true)
-              }}
-              onDismiss={() => {
-                entry.dismiss()
-                after.current?.focus()
-              }}
-            />
-          )}
+          {/* Com a gaveta da lente aberta (no celular), ela já tem o campo e o card: os da Hoje se escondem, sem perder
+              a frase nem as correções, e voltam quando ela fecha. */}
+          <div hidden={lensDrawerOpen} className="contents">
+            <QuickEntryField entry={entry} variant="today" inputRef={field} speech={speech} />
+            {entry.reading && (
+              <UnderstoodCard
+                key={entry.readingId}
+                reading={entry.reading}
+                hint={entry.hint}
+                today={today}
+                variant="today"
+                onSaved={() => {
+                  // Com uma frase nova já mandada, o foco fica onde a pessoa está.
+                  if (entry.saved(entry.readingId)) after.current?.focus()
+                }}
+                onSaving={(saving) => entry.setSaving(entry.readingId, saving)}
+                onCorrect={(values) => {
+                  // O card fica por baixo da janela: cancelar a janela o devolve como estava, com as correções.
+                  setDraft(values)
+                  setCreating(true)
+                }}
+                onDismiss={() => {
+                  entry.dismiss()
+                  after.current?.focus()
+                }}
+              />
+            )}
+          </div>
           <div role="group" aria-label="Atalhos" className="flex flex-wrap gap-2">
             <button
               ref={newEntry}

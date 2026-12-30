@@ -407,6 +407,29 @@ test('no celular, tocar na lente põe o campo na barra, e a frase mostra o card 
   expect(overflow).toBeLessThanOrEqual(0)
 })
 
+test('no celular, na Hoje, a gaveta aberta esconde o campo e o card da página, que voltam quando ela fecha', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginAsNewUser(page)
+  const main = page.locator('main')
+  const pageField = main.getByRole('textbox', { name: 'Lançar com uma frase' })
+  await pageField.fill('café 8 reais em dinheiro')
+  await pageField.press('Enter')
+  const pageCard = main.getByRole('region', { name: 'Entendi assim' })
+  await expect(pageCard).toBeVisible()
+  await page.getByRole('button', { name: 'Criar' }).click()
+  await expect(page.locator('[data-lens-drawer] form')).toBeVisible()
+  // Um campo de frase só à vista: o da gaveta.
+  await expect(page.getByRole('textbox', { name: 'Lançar com uma frase' })).toHaveCount(1)
+  await expect(main.locator('[data-quick-entry]')).toBeHidden()
+  await expect(main.locator('section[aria-label="Entendi assim"]')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-lens-drawer]')).toHaveCount(0)
+  await expect(pageField).toHaveValue('café 8 reais em dinheiro')
+  await expect(pageCard).toBeVisible()
+})
+
 test('no celular, voltar de página com a gaveta aberta deixa a pílula atrás do item aceso', async ({ page }) => {
   await loginAsNewUser(page)
   await navigate(page, 'Finanças')

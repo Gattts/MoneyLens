@@ -16,6 +16,7 @@ import type { Category, TransactionDraft } from '@/lib/types'
 import { installFakeSpeech } from '@/test/fake-speech'
 
 import { AppLayout } from './AppLayout'
+import { useLensDrawerOpen } from './shell-context'
 
 vi.mock('sonner', async (importOriginal) => ({
   ...(await importOriginal<typeof import('sonner')>()),
@@ -391,6 +392,36 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     })
     return lens
   }
+
+  it('a página sabe quando a gaveta está aberta (a Hoje esconde o campo e o card dela)', async () => {
+    function Probe() {
+      return <p>{useLensDrawerOpen() ? 'gaveta aberta' : 'gaveta fechada'}</p>
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/lancamentos']}>
+          <AuthContext.Provider
+            value={{
+              user: { username: 'ana', is_admin: false, palette: 'cobre', theme_mode: 'auto' },
+              logout: vi.fn(),
+            }}
+          >
+            <Routes>
+              <Route element={<AppLayout />}>
+                <Route path="*" element={<Probe />} />
+              </Route>
+            </Routes>
+          </AuthContext.Provider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const user = userEvent.setup()
+    expect(screen.getByText('gaveta fechada')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Criar' }))
+    expect(screen.getByText('gaveta aberta')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.getByText('gaveta fechada')).toBeInTheDocument()
+  })
 
   it('o toque põe o campo no lugar dos itens da barra, e abre os atalhos', async () => {
     const { lens } = await openDrawer()

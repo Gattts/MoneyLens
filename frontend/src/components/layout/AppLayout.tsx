@@ -20,6 +20,7 @@ import { Dock } from './Dock'
 import { FinanceTabs } from './FinanceTabs'
 import { LensFan } from './LensFan'
 import { canonicalPath, isFinancePath, PAGES_WITH_MONTH } from './nav-items'
+import type { ShellContext } from './shell-context'
 import { TopBar } from './TopBar'
 import { useKeyboardInset } from './useKeyboardInset'
 import { useLensDrawer } from './useLensDrawer'
@@ -105,7 +106,7 @@ function Shell() {
           {/* Um bloco por página: trocar de página o refaz e os blocos de dentro entram em sequência (index.css);
               trocar o mês (só o ?mes=) não. */}
           <div data-page key={pathname} className="flex flex-1 flex-col gap-6">
-            <Outlet />
+            <Outlet context={{ lensDrawerOpen: drawer.open } satisfies ShellContext} />
           </div>
         </Suspense>
       </main>
