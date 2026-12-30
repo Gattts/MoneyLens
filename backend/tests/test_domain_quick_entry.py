@@ -159,7 +159,9 @@ def test_credit_with_a_single_active_card_takes_it():
     [
         ("mercado 50", None, None, "Mercado"),  # Review Focus 2
         ("mercado 50 no mercado pago", CREDIT, 3, "Mercado"),
-        ("uber 20 no mercado", CREDIT, 3, "Uber"),  # a primeira palavra, depois de "no" (decisão 1)
+        # "no mercado" é o lugar: a primeira palavra do nome só chama o cartão depois de "cartão"
+        ("compras no mercado 50", None, None, "Compras no mercado"),
+        ("gastei 50 no mercado", None, None, "Mercado"),
         ("uber 20 no cartão mercado", CREDIT, 3, "Uber"),
         ("tv 900 no cartão de crédito", CREDIT, None, "Tv"),  # dois cartões: o card pergunta qual
     ],
@@ -169,10 +171,17 @@ def test_card_names(text, method, card, description):
     assert (reading.payment_method, reading.card_id, reading.description) == (method, card, description)
 
 
+def test_a_place_named_like_the_start_of_a_card_is_not_the_card():
+    cards = [CardRef(6, "Banco do Brasil"), NUBANK]
+    reading = read("paguei 30 no banco", cards)
+    assert (reading.payment_method, reading.card_id, reading.description) == (None, None, "Banco")
+    assert read("paguei 30 no banco do brasil", cards).card_id == 6
+
+
 def test_a_first_word_shared_by_two_cards_is_not_a_card():
     cards = [CardRef(4, "Itaú Black"), CardRef(5, "Itaú Click")]
-    reading = read("uber 20 no itau", cards)
-    assert (reading.payment_method, reading.card_id, reading.description) == (None, None, "Uber itau")
+    reading = read("uber 20 no cartão itau", cards)
+    assert (reading.payment_method, reading.card_id, reading.description) == (CREDIT, None, "Uber itau")
     assert read("uber 20 no itau black", cards).card_id == 4
 
 

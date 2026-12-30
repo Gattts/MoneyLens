@@ -34,7 +34,7 @@ EXPENSE_VERBS = frozenset({"gastei", "gasto", "paguei", "pago", "comprei"})
 CONNECTORS = frozenset(
     {"no", "na", "em", "de", "do", "da", "com", "pra", "para", "por", "pelo", "pela", "o", "a", "um", "uma"}
 )
-CARD_LEADS = frozenset({"no", "na", "pelo", "pela", "cartao"})
+CARD_WORD = "cartao"
 CURRENCY_WORDS = frozenset({"reais", "real", "conto", "contos"})
 INSTALLMENT_WORDS = frozenset({"vezes", "parcelas"})
 SPREAD_WORDS = frozenset({"parcelado", "parcelada"})
@@ -402,8 +402,9 @@ def _read_payment_word(phrase: _Phrase, kind: Kind) -> PaymentMethod | None:
 def _read_card(phrase: _Phrase, cards: Sequence[CardRef]) -> int | None:
     """O nome inteiro de um cartão, em palavras seguidas e em qualquer lugar da frase.
 
-    Senão, a primeira palavra do nome logo depois de "no", "na", "pelo", "pela" ou "cartão", quando só
-    um cartão começa com ela: assim um cartão "Mercado Pago" não pega "mercado 50".
+    Senão, a primeira palavra do nome logo depois de "cartão", quando só um cartão começa com ela. Depois de
+    "no" ou "na", ela é um lugar: "compras no mercado" não vai no crédito do cartão "Mercado Pago" sem a
+    pessoa ver (o cartão trocado em silêncio da spec 4); sem cartão, vale a forma padrão do histórico.
     """
     names = sorted(((card, _name_words(card)) for card in cards), key=lambda pair: -len(pair[1]))
     for start in range(len(phrase.raw)):
@@ -413,7 +414,7 @@ def _read_card(phrase: _Phrase, cards: Sequence[CardRef]) -> int | None:
                 return card.id
     for index in range(1, len(phrase.raw)):
         starting = [card for card, name in names if name[:1] == [phrase.word(index)]]
-        if phrase.folded[index - 1] in CARD_LEADS and len(starting) == 1:
+        if phrase.folded[index - 1] == CARD_WORD and len(starting) == 1:
             phrase.take([index])
             return starting[0].id
     return None
