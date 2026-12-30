@@ -98,3 +98,49 @@ describe('Dock', () => {
     expect(screen.queryByRole('button', { name: 'Mais' })).not.toBeInTheDocument()
   })
 })
+
+function showDrawer(inset = 0) {
+  render(
+    <MemoryRouter initialEntries={['/lancamentos']}>
+      <Dock drawer={{ field: <input aria-label="Frase" />, card: <p>O card</p>, inset }}>
+        <button type="button">Criar</button>
+      </Dock>
+    </MemoryRouter>,
+  )
+  return { field: screen.getByRole('textbox', { name: 'Frase' }), lens: screen.getByRole('button', { name: 'Criar' }) }
+}
+
+describe('Dock: a gaveta da lente', () => {
+  it('o campo fica no lugar dos itens, e a lente continua ao lado dele', () => {
+    const { field, lens } = showDrawer()
+    expect(screen.queryByRole('navigation', { name: 'Principal' })).not.toBeInTheDocument()
+    expect(field.compareDocumentPosition(lens) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('o campo fica numa pílula com as cores da barra', () => {
+    const { field } = showDrawer()
+    expect(field.parentElement).toHaveClass('flex-1', 'max-md:bg-dock', 'max-md:border-dock-border')
+  })
+
+  it('o card fica acima da barra, fora da pílula do campo, numa caixa que rola', () => {
+    const { field } = showDrawer()
+    const box = screen.getByText('O card').parentElement
+    expect(box).toHaveClass('bottom-full', 'max-h-[50dvh]', 'overflow-y-auto')
+    // A caixa rola e cortaria a sombra do card: a sombra é dela.
+    expect(box).toHaveClass('rounded-2xl', 'shadow-lg')
+    expect(box?.contains(field)).toBe(false)
+  })
+
+  it('a raiz marca a gaveta (um toque dentro dela não a fecha), na camada da barra, e sobe com o teclado', () => {
+    const { field } = showDrawer(300)
+    const root = field.closest<HTMLElement>('[data-lens-drawer]')
+    expect(root).toHaveClass('z-40')
+    expect(root?.style.getPropertyValue('--keyboard-inset')).toBe('300px')
+  })
+
+  it('sem a gaveta, a raiz não é a gaveta e os itens estão lá', () => {
+    const { container } = showAt('/lancamentos')
+    expect(container.querySelector('[data-lens-drawer]')).toBeNull()
+    expect(screen.getByRole('navigation', { name: 'Principal' })).toBeInTheDocument()
+  })
+})

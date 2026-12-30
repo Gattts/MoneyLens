@@ -38,8 +38,10 @@ import type {
   RecurringRule,
   Transaction,
   TransactionCreate,
+  TransactionDraft,
   TransactionFilters,
   TransactionInput,
+  TransactionParseIn,
   UserCreateInput,
   YearSummary,
 } from './types'
@@ -195,6 +197,8 @@ export const api = {
   transactions: {
     list: (filters: TransactionFilters) => get<Transaction[]>('/transactions', { ...filters }),
     create: (body: TransactionCreate) => post<Transaction[]>('/transactions', body),
+    /** Lê uma frase como "gastei 32 no almoço" e devolve o lançamento que ela descreve, sem gravar. */
+    parse: (body: TransactionParseIn) => post<TransactionDraft>('/transactions/parse', body),
     update: (id: number, body: TransactionInput) => put<Transaction>(`/transactions/${id}`, body),
     /** A fatura em que o banco cobrou a compra; `null` a devolve à fatura da data. Devolve as parcelas mudadas. */
     chooseInvoice: (id: number, invoiceMonth: string | null) =>

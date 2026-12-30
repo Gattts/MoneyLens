@@ -27,8 +27,8 @@ const LINK_TOUCH =
 const MORE_TOUCH = 'relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-top-1 max-md:after:h-11'
 const LINK = `${LINK_TOUCH} rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50`
 
-/** Nome, detalhe e valor de uma linha de "Para resolver". */
-function RowText({ name, detail, cents }: { name: string; detail: string; cents: number }) {
+/** Nome, detalhe e valor de uma linha de "Para resolver" (e da lista do "Pagar fatura"). */
+export function RowText({ name, detail, cents }: { name: string; detail: string; cents: number }) {
   return (
     <span className="flex items-start justify-between gap-3">
       <span className="min-w-0">

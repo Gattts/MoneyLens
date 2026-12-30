@@ -1,8 +1,33 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { FormDialog } from './FormDialog'
+
+/** Um botão que abre a janela; `gone` tira o botão da tela ao fechar. */
+function Opener({ returnFocus, gone = false }: { returnFocus?: boolean; gone?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [closed, setClosed] = useState(false)
+  function change(next: boolean) {
+    setOpen(next)
+    if (!next) setClosed(true)
+  }
+  return (
+    <>
+      {!(gone && closed) && (
+        <button type="button" onClick={() => change(true)}>
+          Corrigir
+        </button>
+      )}
+      <FormDialog open={open} onOpenChange={change} title="Novo lançamento" returnFocus={returnFocus}>
+        <button type="button" onClick={() => change(false)}>
+          Cancelar
+        </button>
+      </FormDialog>
+    </>
+  )
+}
 
 describe('FormDialog', () => {
   it('não fecha (nem perde o que foi digitado) com um clique fora da janela', async () => {
@@ -16,6 +41,32 @@ describe('FormDialog', () => {
     await userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never }).click(document.body)
     expect(onOpenChange).not.toHaveBeenCalledWith(false)
     expect(screen.getByLabelText('Descrição')).toHaveValue('Conta de luz')
+  })
+
+  it('com returnFocus, ao fechar, o foco volta para o botão que abriu a janela', async () => {
+    const user = userEvent.setup()
+    render(<Opener returnFocus />)
+    await user.click(screen.getByRole('button', { name: 'Corrigir' }))
+    await user.click(await screen.findByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Corrigir' })).toHaveFocus())
+  })
+
+  it('com returnFocus e o botão fora da tela, o foco não vai para ele', async () => {
+    const user = userEvent.setup()
+    render(<Opener returnFocus gone />)
+    await user.click(screen.getByRole('button', { name: 'Corrigir' }))
+    await user.click(await screen.findByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(document.body).toHaveFocus()
+  })
+
+  it('sem returnFocus, a janela fica como era: o foco não volta para o botão', async () => {
+    const user = userEvent.setup()
+    render(<Opener />)
+    await user.click(screen.getByRole('button', { name: 'Corrigir' }))
+    await user.click(await screen.findByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Corrigir' })).not.toHaveFocus()
   })
 
   it('fecha pelo botão de fechar', async () => {

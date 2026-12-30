@@ -53,16 +53,18 @@ test('no celular, cada item da barra tem pelo menos 44 × 44', async ({ page }) 
 })
 
 // Spec 8.11: no celular, alvos de toque de pelo menos 44px, também nas abas de Finanças.
-test('no celular, cada aba de Finanças tem pelo menos 44 × 44', async ({ page }) => {
+test('no celular, cada aba de Finanças tem pelo menos 44 × 44 e a página não rola para o lado', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await login(page)
   await navigate(page, 'Lançamentos')
   const targets = await page.getByRole('navigation', { name: 'Finanças' }).getByRole('link').all()
-  expect(targets.length).toBeGreaterThan(5)
+  expect(targets).toHaveLength(9)
   for (const target of targets) {
-    const box = await target.boundingBox()
-    expect(box!.width).toBeGreaterThanOrEqual(44)
-    expect(box!.height).toBeGreaterThanOrEqual(44)
+    const area = await touchArea(target)
+    expect(area.width).toBeGreaterThanOrEqual(44)
+    expect(area.height).toBeGreaterThanOrEqual(44)
   }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
 test('no celular, o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Tetos responde', async ({
@@ -86,8 +88,9 @@ test('no celular, a barra de abas rola e a aba aberta fica à vista', async ({ p
   await login(page)
   await page.goto('/categorias')
   const tabs = page.getByRole('navigation', { name: 'Finanças' })
-  // As nove abas não cabem em 390px: a barra rola dentro dela mesma, e a aberta (a última) já chega à vista.
-  expect(await tabs.evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeGreaterThan(0)
+  // As nove abas não cabem em 390px: a linha rola dentro da cápsula, e a aberta (a última) já chega à vista.
+  const scroller = tabs.locator('.finance-tabs')
+  expect(await scroller.evaluate((view) => view.scrollWidth - view.clientWidth)).toBeGreaterThan(0)
   await expect(tabs.getByRole('link', { name: 'Categorias', exact: true })).toBeInViewport({ ratio: 1 })
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(0)
@@ -362,6 +365,198 @@ test('no celular, a lente abre os atalhos dentro da tela', async ({ page }) => {
     expect(box.width).toBeGreaterThanOrEqual(44)
     expect(box.height).toBeGreaterThanOrEqual(44)
   }
+})
+
+test('no celular, tocar na lente põe o campo na barra, e a frase mostra o card acima dela', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginAsNewUser(page)
+  await navigate(page, 'Lançamentos')
+  const lens = page.getByRole('button', { name: 'Criar' })
+  await lens.click()
+  const field = page.getByRole('textbox', { name: 'Lançar com uma frase' })
+  await expect(field).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(0)
+  // O campo inteiro (a pílula com o brilho e o botão) e a lente, dentro da tela e com alvo de toque.
+  const pill = page.locator('[data-lens-drawer] form')
+  for (const target of [pill, lens]) {
+    const box = (await target.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.height).toBeGreaterThanOrEqual(44)
+  }
+  await field.click()
+  await field.fill('café 8 reais em dinheiro')
+  await field.press('Enter')
+  const card = page.getByRole('region', { name: 'Entendi assim' })
+  await expect(card).toBeVisible()
+  await expect(page.getByRole('menuitem')).toHaveCount(0)
+  // A linha da barra (o campo e a lente): o card fica todo acima dela.
+  const bar = (await page.locator('[data-lens-drawer] > div').boundingBox())!
+  const cardBox = (await card.boundingBox())!
+  expect(cardBox.y).toBeGreaterThanOrEqual(0)
+  expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(bar.y)
+  await expect(card.getByRole('button', { name: 'Salvar' })).toBeVisible()
+  for (const button of await card.getByRole('button').all()) {
+    const name = (await button.getAttribute('aria-label')) ?? (await button.textContent())
+    const box = (await button.boundingBox())!
+    expect(box.width, `${name}: largura`).toBeGreaterThanOrEqual(44)
+    expect(box.height, `${name}: altura`).toBeGreaterThanOrEqual(44)
+  }
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+})
+
+test('no celular, na Hoje, a gaveta aberta esconde o campo e o card da página, que voltam quando ela fecha', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginAsNewUser(page)
+  const main = page.locator('main')
+  const pageField = main.getByRole('textbox', { name: 'Lançar com uma frase' })
+  await pageField.fill('café 8 reais em dinheiro')
+  await pageField.press('Enter')
+  const pageCard = main.getByRole('region', { name: 'Entendi assim' })
+  await expect(pageCard).toBeVisible()
+  await page.getByRole('button', { name: 'Criar' }).click()
+  await expect(page.locator('[data-lens-drawer] form')).toBeVisible()
+  // Um campo de frase só à vista: o da gaveta.
+  await expect(page.getByRole('textbox', { name: 'Lançar com uma frase' })).toHaveCount(1)
+  await expect(main.locator('[data-quick-entry]')).toBeHidden()
+  await expect(main.locator('section[aria-label="Entendi assim"]')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-lens-drawer]')).toHaveCount(0)
+  await expect(pageField).toHaveValue('café 8 reais em dinheiro')
+  await expect(pageCard).toBeVisible()
+})
+
+test('no celular, voltar de página com a gaveta aberta deixa a pílula atrás do item aceso', async ({ page }) => {
+  await loginAsNewUser(page)
+  await navigate(page, 'Finanças')
+  await page.getByRole('button', { name: 'Criar' }).click()
+  await expect(page.locator('[data-lens-drawer] form')).toBeVisible()
+  // O voltar do Android, com a gaveta aberta: a troca de página fecha a gaveta, e a barra volta já na página nova.
+  await page.goBack()
+  await expect(page.locator('main')).toHaveAttribute('data-route', '/')
+  const dock = page.getByRole('navigation', { name: 'Principal' })
+  const behindLit = async () => {
+    const pill = await dock.locator('[data-pill]').boundingBox()
+    const item = await dock.locator('[aria-current="page"]').boundingBox()
+    return pill !== null && item !== null && Math.abs(pill.x - item.x) < 1 && Math.abs(pill.width - item.width) < 1
+  }
+  await expect.poll(behindLit).toBe(true)
+})
+
+test('no celular pequeno (360 × 640), o Salvar do card cheio da gaveta fica inteiro à vista', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await loginAsNewUser(page)
+  await navigate(page, 'Lançamentos')
+  await page.getByRole('button', { name: 'Criar' }).click()
+  const field = page.getByRole('textbox', { name: 'Lançar com uma frase' })
+  await field.click()
+  await field.fill('tênis 300 em 3x no débito')
+  await field.press('Enter')
+  const save = page.getByRole('region', { name: 'Entendi assim' }).getByRole('button', { name: 'Salvar' })
+  await expect(save).toBeAttached()
+  // A caixa acima da barra rola (o card cheio passa da metade da tela), e a fileira dos botões fica presa embaixo dela.
+  const scroller = page.locator('[data-lens-drawer] .overflow-y-auto')
+  expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+  const inside = async () => {
+    const box = await scroller.boundingBox()
+    const button = await save.boundingBox()
+    return box !== null && button !== null && button.y >= box.y && button.y + button.height <= box.y + box.height + 0.5
+  }
+  await expect.poll(inside).toBe(true)
+})
+
+type WithKeyboard = Window & { openKeyboard: (height: number) => void }
+/** A voz falsa do segurar: o teste manda a frase final quando quer. */
+type FinishSpeech = Window & { finishSpeech: () => void }
+
+// Spec 8.5: com o teclado aberto, a gaveta sobe o que ele tira de baixo. O teclado, de mentira: a área visível
+// (visualViewport) encolhe por baixo, como no Chrome do Android, e avisa com o resize. O aparelho de verdade fica
+// com o dono (spec 12); aqui, a conta e o CSS que levam a medida até a barra.
+test('no celular, com o teclado aberto, o campo da gaveta sobe acima dele', async ({ page }) => {
+  await page.addInitScript(() => {
+    let keyboard = 0
+    const viewport = new EventTarget()
+    Object.defineProperties(viewport, {
+      width: { get: () => window.innerWidth },
+      height: { get: () => window.innerHeight - keyboard },
+      offsetTop: { value: 0 },
+      offsetLeft: { value: 0 },
+      scale: { value: 1 },
+    })
+    Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true })
+    ;(window as WithKeyboard).openKeyboard = (height) => {
+      keyboard = height
+      viewport.dispatchEvent(new Event('resize'))
+    }
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginAsNewUser(page)
+  await navigate(page, 'Lançamentos')
+  await page.getByRole('button', { name: 'Criar' }).click()
+  const pill = page.locator('[data-lens-drawer] form')
+  await expect(pill).toBeVisible()
+  const bottom = async () => {
+    const box = (await pill.boundingBox())!
+    return Math.round(box.y + box.height)
+  }
+  const resting = await bottom()
+  await page.evaluate(() => (window as WithKeyboard).openKeyboard(300))
+  await expect.poll(bottom).toBe(resting - 300)
+  await page.evaluate(() => (window as WithKeyboard).openKeyboard(0))
+  await expect.poll(bottom).toBe(resting)
+})
+
+test('no celular, segurar a lente ouve e mostra o card', async ({ page }) => {
+  // A voz do navegador, de mentira: começa 50 ms depois do start() e manda a frase parcial em 300 ms. A final, com o
+  // fim da escuta, só quando o teste chama finishSpeech(), depois de ver o "ouvindo": numa máquina lenta, a frase não
+  // chega antes da conferência. O aviso da primeira vez já foi aceito pela conta, logo depois do login.
+  await page.addInitScript(() => {
+    const result = (transcript: string, isFinal: boolean) => ({
+      resultIndex: 0,
+      results: [Object.assign([{ transcript }], { isFinal })],
+    })
+    class FakeRecognition {
+      lang = ''
+      interimResults = false
+      continuous = true
+      maxAlternatives = 0
+      onstart: (() => void) | null = null
+      onresult: ((event: ReturnType<typeof result>) => void) | null = null
+      onerror: ((event: { error: string }) => void) | null = null
+      onend: (() => void) | null = null
+      start() {
+        setTimeout(() => this.onstart?.(), 50)
+        setTimeout(() => this.onresult?.(result('gastei 32', false)), 300)
+        ;(window as FinishSpeech).finishSpeech = () => {
+          this.onresult?.(result('gastei 32 no almoço', true))
+          this.onend?.()
+        }
+      }
+      stop() {}
+      abort() {}
+    }
+    Object.defineProperty(window, 'SpeechRecognition', { value: FakeRecognition, configurable: true })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const username = await loginAsNewUser(page)
+  // O aviso é lido quando a escuta começa: guardado agora, já vale para o segurar logo abaixo.
+  await page.evaluate((account) => localStorage.setItem('moneylens:voz-aviso', JSON.stringify([account])), username)
+  await navigate(page, 'Lançamentos')
+  const box = (await page.getByRole('button', { name: 'Criar' }).boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(600)
+  await page.mouse.up()
+  await expect(page.getByText('ouvindo', { exact: true }).first()).toBeVisible()
+  await page.evaluate(() => (window as FinishSpeech).finishSpeech())
+  const card = page.getByRole('region', { name: 'Entendi assim' })
+  await expect(card).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Valor: R$ 32,00' })).toBeVisible()
+  await expect(page.getByRole('menuitem')).toHaveCount(0)
 })
 
 for (const path of [

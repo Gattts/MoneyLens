@@ -8,6 +8,11 @@ interface FormDialogProps {
   onOpenChange: (open: boolean) => void
   title: string
   description?: string
+  /**
+   * Ao fechar, o foco volta para o que estava focado quando a janela abriu, se ainda estiver na tela. Sem isso, a
+   * janela aberta por fora (sem gatilho do Radix) deixa o foco no começo da página.
+   */
+  returnFocus?: boolean
   children: ReactNode
 }
 
@@ -15,8 +20,10 @@ interface FormDialogProps {
  * Janela para formulários. Clique fora não fecha, e Esc ou o "X" perguntam antes de descartar o que foi
  * digitado. Os botões Cancelar e Salvar dos formulários fecham direto (são escolhas explícitas).
  */
-export function FormDialog({ open, onOpenChange, title, description, children }: FormDialogProps) {
+export function FormDialog({ open, onOpenChange, title, description, returnFocus, children }: FormDialogProps) {
   const edited = useRef(false)
+  /** O que tinha o foco quando a janela abriu. */
+  const opener = useRef<HTMLElement | null>(null)
   const [confirmingDiscard, setConfirmingDiscard] = useState(false)
 
   function requestClose() {
@@ -31,6 +38,15 @@ export function FormDialog({ open, onOpenChange, title, description, children }:
           className="max-h-[90svh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg"
           onOpenAutoFocus={() => {
             edited.current = false
+            // Aqui o foco ainda não entrou na janela.
+            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+          }}
+          onCloseAutoFocus={(event) => {
+            const target = opener.current
+            opener.current = null
+            if (!returnFocus || !target?.isConnected) return
+            event.preventDefault()
+            target.focus()
           }}
           onInput={() => {
             edited.current = true

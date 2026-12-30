@@ -1,6 +1,12 @@
 import { expect, type Locator, test } from '@playwright/test'
 
-import { createTransaction, focusCoveredByBars, login, navigate, unique } from './helpers'
+import { createTransaction, focusCoveredByBars, login, loginAsNewUser, navigate, unique } from './helpers'
+
+/** A pílula fica na posição e na largura do item aceso (a fonte que chega depois faz a linha medir de novo). */
+async function pillOnTopOf(pill: Locator, item: Locator) {
+  const [a, b] = [(await pill.boundingBox())!, (await item.boundingBox())!]
+  return Math.abs(a.x - b.x) < 1 && Math.abs(a.width - b.width) < 1
+}
 
 test('o olho esconde os valores e lembra ao recarregar', async ({ page }) => {
   await login(page)
@@ -58,16 +64,28 @@ test('a pílula desliza até Finanças ao abrir Lançamentos e some em Configura
   await login(page)
   const dock = page.getByRole('navigation', { name: 'Principal' })
   const pill = dock.locator('[data-pill]')
-  // A pílula fica na posição e na largura do item aceso (a fonte que chega depois faz a barra medir de novo).
-  const onTopOf = async (item: Locator) => {
-    const [a, b] = [(await pill.boundingBox())!, (await item.boundingBox())!]
-    return Math.abs(a.x - b.x) < 1 && Math.abs(a.width - b.width) < 1
-  }
-  await expect.poll(() => onTopOf(dock.getByRole('link', { name: 'Hoje', exact: true }))).toBe(true)
+  await expect.poll(() => pillOnTopOf(pill, dock.getByRole('link', { name: 'Hoje', exact: true }))).toBe(true)
   await navigate(page, 'Lançamentos')
-  await expect.poll(() => onTopOf(dock.getByRole('link', { name: 'Finanças', exact: true }))).toBe(true)
+  await expect.poll(() => pillOnTopOf(pill, dock.getByRole('link', { name: 'Finanças', exact: true }))).toBe(true)
   await navigate(page, 'Configurações')
   await expect(pill).toBeHidden()
+})
+
+test('a pílula das abas desliza até Tetos e os nomes trocam', async ({ page }) => {
+  await login(page)
+  await page.goto('/financas')
+  const tabs = page.getByRole('navigation', { name: 'Finanças' })
+  const pill = tabs.locator('[data-pill]')
+  const tab = (name: string) => tabs.getByRole('link', { name, exact: true })
+  // O nome que abre e fecha: com a aba fechada, ele tem largura zero.
+  const nameWidth = async (name: string) => (await tab(name).locator('span').first().boundingBox())!.width
+  await expect.poll(() => pillOnTopOf(pill, tab('Resumo'))).toBe(true)
+  await tab('Tetos').click()
+  await expect.poll(() => pillOnTopOf(pill, tab('Tetos'))).toBe(true)
+  await expect(tab('Resumo').locator('[data-open]')).toHaveCount(0)
+  await expect(tab('Tetos').locator('[data-open]')).toHaveCount(1)
+  await expect.poll(() => nameWidth('Resumo')).toBe(0)
+  await expect.poll(() => nameWidth('Tetos')).toBeGreaterThan(20)
 })
 
 // Um clique de verdade segura o botão por um instante, e ele encolhe (motion-press). A medida do nome não pode pegar
@@ -133,7 +151,8 @@ test('o endereço antigo /?mes= abre a Hoje', async ({ page }) => {
 })
 
 test('a lente leva cada atalho ao lugar certo', async ({ page }) => {
-  await login(page)
+  // Uma pessoa nova, sem cartão: o leque tem os 4 atalhos (com cartão, o computador ganha o Pagar fatura).
+  await loginAsNewUser(page)
   const lens = page.getByRole('button', { name: 'Criar' })
   const path = () => new URL(page.url()).pathname
 
@@ -168,7 +187,7 @@ test('a lente leva cada atalho ao lugar certo', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   await lens.click()
-  await page.getByRole('menuitem', { name: 'Fatura' }).click()
+  await page.getByRole('menuitem', { name: 'Importar' }).click()
   await expect.poll(path).toBe('/faturas')
 })
 

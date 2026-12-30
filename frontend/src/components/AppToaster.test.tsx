@@ -8,8 +8,8 @@ import { AppToaster } from './AppToaster'
 // O e2e confere o aviso abaixo das abas só em Lançamentos; aqui, onde ele para em cada tipo de página.
 const BELOW_TOP_BAR = { top: 'calc(3.5rem + 12px)', phone: 'calc(3.5rem + 8px)' }
 const BELOW_TABS = {
-  top: 'calc(3.5rem + 1px + 2rem + 2.625rem + 12px)',
-  phone: 'calc(3.5rem + 1px + 1rem + 3.25rem + 8px)',
+  top: 'calc(3.5rem + 1px + 2rem + 2.875rem + 12px)',
+  phone: 'calc(3.5rem + 1px + 1rem + 3.375rem + 8px)',
 }
 
 afterEach(() => {

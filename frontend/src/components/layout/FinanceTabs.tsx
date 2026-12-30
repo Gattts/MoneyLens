@@ -5,77 +5,122 @@ import { cn } from '@/lib/utils'
 
 import { FINANCE_TABS, financeTabFor, navLinkTarget } from './nav-items'
 import { centeredScrollLeft, edgeFades } from './tabs-scroll'
+import { usePillRow } from './use-pill-row'
 
-// No celular, cada aba tem pelo menos 44px de altura, o alvo de toque da spec (8.11). A altura da barra (2,625rem;
-// 3,25rem no celular) está copiada no AppToaster: mudou aqui, muda lá.
+// As abas são desenhadas como os itens da barra de baixo. No celular, cada uma tem pelo menos 44 × 44, o alvo de toque
+// da spec; no computador, 36px de altura. A cápsula fica com 2,875rem (3,375rem no celular): essas alturas estão
+// copiadas no AppToaster, e mudou aqui, muda lá. `relative` deixa as abas por cima da pílula, que vem antes delas.
 const TAB =
-  'shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-semibold motion-press outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center'
+  'relative flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3 py-1 text-sm font-semibold leading-none motion-press outline-none focus-visible:ring-2 focus-visible:ring-dock-active md:min-h-9 md:min-w-9'
+const MOVE = 'duration-(--motion-base) ease-(--ease-out-soft)'
 
 /**
- * As abas de Finanças, no alto do conteúdo. Quando não cabem, a linha rola para o lado dentro dela mesma, sem barra de
- * rolagem à mostra, e um esmaecido na borda avisa que há mais abas daquele lado (o CSS mora no index.css). Ao chegar,
- * a aba aberta já aparece, centralizada quando dá, sem animação. A barra rola junto com a página.
+ * As abas de Finanças, no alto do conteúdo, numa cápsula com as cores da barra de baixo, que marca onde a barra começa
+ * e termina. Cada aba mostra o ícone; a aberta mostra também o nome, com a pílula atrás, e ao trocar de aba a pílula
+ * desliza como na barra de baixo. Todas têm o nome para o leitor de tela e, no computador, na dica do mouse. Quando
+ * não cabem, a linha rola para o lado dentro da cápsula, sem barra de rolagem à mostra, e um esmaecido na borda avisa
+ * que há mais abas daquele lado (o CSS mora no index.css). Ao chegar, a aba aberta já aparece, centralizada quando dá,
+ * sem animação. A barra rola junto com a página.
  */
 export function FinanceTabs() {
   const { pathname, search } = useLocation()
   const current = financeTabFor(pathname)
-  const nav = useRef<HTMLElement>(null)
+  const active = FINANCE_TABS.findIndex((tab) => tab.to === current)
+  const { row, items, labels, texts, fullWidths, target, instant } = usePillRow<HTMLAnchorElement>(
+    FINANCE_TABS.length,
+    active,
+  )
+  // A parte que rola fica dentro da cápsula, com o respiro dela: assim o anel de foco das abas não é cortado.
+  const view = useRef<HTMLDivElement>(null)
   const [fades, setFades] = useState({ left: false, right: false })
 
   const measure = useCallback(() => {
-    const view = nav.current
-    if (!view) return
-    const next = edgeFades(view.scrollLeft, view.clientWidth, view.scrollWidth)
+    const scroller = view.current
+    if (!scroller) return
+    const next = edgeFades(scroller.scrollLeft, scroller.clientWidth, scroller.scrollWidth)
     setFades((before) => (before.left === next.left && before.right === next.right ? before : next))
   }, [])
 
   // Antes da pintura, para a aba aberta não aparecer primeiro fora da tela e depois pular para o meio.
   useLayoutEffect(() => {
-    const view = nav.current
-    const tab = view?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (view && tab) view.scrollLeft = centeredScrollLeft(view, tab)
+    const scroller = view.current
+    const tab = scroller?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (scroller && tab) scroller.scrollLeft = centeredScrollLeft(scroller, tab)
     measure()
   }, [current, measure])
 
-  // A rolagem e qualquer mudança de tamanho (janela, fonte que chegou e alargou as abas) refazem o esmaecido.
+  // A rolagem e qualquer mudança de tamanho (janela, fonte que chegou, nome que abriu) refazem o esmaecido.
   useEffect(() => {
-    const view = nav.current
-    if (!view) return
-    view.addEventListener('scroll', measure, { passive: true })
+    const scroller = view.current
+    if (!scroller) return
+    scroller.addEventListener('scroll', measure, { passive: true })
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    if (observer) for (const element of [view, ...view.children]) observer.observe(element)
+    if (observer) for (const element of [scroller, ...scroller.children]) observer.observe(element)
     return () => {
-      view.removeEventListener('scroll', measure)
+      scroller.removeEventListener('scroll', measure)
       observer?.disconnect()
     }
   }, [measure])
 
   return (
     <nav
-      ref={nav}
       aria-label="Finanças"
-      data-more-left={fades.left || undefined}
-      data-more-right={fades.right || undefined}
-      className="finance-tabs relative -mx-1 flex shrink-0 gap-1 overflow-x-auto p-1"
+      className="w-fit max-w-full shrink-0 self-start rounded-full border border-dock-border bg-dock text-dock-foreground shadow-lg shadow-black/20 backdrop-blur-md"
     >
-      {FINANCE_TABS.map((tab) => {
-        const open = tab.to === current
-        return (
-          <Link
-            key={tab.to}
-            to={navLinkTarget(tab.to, pathname, search)}
-            aria-current={open ? 'page' : undefined}
+      <div
+        ref={view}
+        data-more-left={fades.left || undefined}
+        data-more-right={fades.right || undefined}
+        className="finance-tabs overflow-x-auto rounded-full p-1"
+      >
+        <div ref={row} className="relative flex w-max gap-1">
+          <span
+            data-pill
+            aria-hidden
             className={cn(
-              TAB,
-              open
-                ? 'border-border bg-card text-card-foreground shadow-sm'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
+              'absolute top-0 left-0 h-full rounded-full bg-dock-pill',
+              !instant && `transition-[translate,width] ${MOVE}`,
+              !target && 'hidden',
             )}
-          >
-            {tab.label}
-          </Link>
-        )
-      })}
+            style={target ? { translate: `${target.x}px 0`, width: target.width } : undefined}
+          />
+          {FINANCE_TABS.map(({ to, label, icon: Icon }, index) => {
+            const open = index === active
+            return (
+              <Link
+                key={to}
+                ref={(node) => {
+                  items.current[index] = node
+                }}
+                to={navLinkTarget(to, pathname, search)}
+                aria-current={open ? 'page' : undefined}
+                // Com o nome fechado, só o ícone aparece: no computador, a dica ao passar o mouse diz o nome.
+                title={label}
+                className={cn(TAB, open ? 'text-dock-pill-foreground' : 'text-dock-foreground hover:text-dock-active')}
+              >
+                <Icon className="size-5 shrink-0" aria-hidden />
+                <span
+                  ref={(node) => {
+                    labels.current[index] = node
+                  }}
+                  data-open={open || undefined}
+                  className={cn('block overflow-hidden', !instant && `transition-[width] ${MOVE}`)}
+                  style={{ width: open ? (fullWidths?.[index] ?? 'auto') : 0 }}
+                >
+                  <span
+                    ref={(node) => {
+                      texts.current[index] = node
+                    }}
+                    className="block w-max whitespace-nowrap pl-1.5"
+                  >
+                    {label}
+                  </span>
+                </span>
+              </Link>
+            )
+          })}
+        </div>
+      </div>
     </nav>
   )
 }

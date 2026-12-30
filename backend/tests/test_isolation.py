@@ -195,6 +195,7 @@ ROUTE_CASES: dict[tuple[str, str], str] = {
     ("GET", "/api/summary/year"): "totais só do usuário",
     ("GET", "/api/transactions"): "lista filtrada",
     ("POST", "/api/transactions"): "422 com categoria/cartão/meta alheios",
+    ("POST", "/api/transactions/parse"): "lê só os dados de quem está logado (test_quick_entry)",
     ("PUT", "/api/transactions/{item_id}"): "404",
     ("PUT", "/api/transactions/{item_id}/invoice"): "404",
     ("DELETE", "/api/transactions/{item_id}"): "404",

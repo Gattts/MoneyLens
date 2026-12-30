@@ -1,15 +1,25 @@
-import { PlusIcon } from 'lucide-react'
+import { PlusIcon, WalletCardsIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Amount } from '@/components/money-display'
 import { SentenceSkeleton } from '@/components/page'
+import { useLensDrawerOpen } from '@/components/layout/shell-context'
 import { useAuth } from '@/features/auth/auth-context'
+import { hasActiveCard } from '@/features/cards/pay-invoice'
+import { PayInvoiceFlow } from '@/features/cards/PayInvoiceFlow'
 import { BalanceDialog } from '@/features/dashboard/BalanceDialog'
 import { InvoiceDatesForm } from '@/features/dashboard/InvoiceDatesForm'
 import { endSentence } from '@/features/dashboard/leftover-labels'
+import { QuickEntryField } from '@/features/quick-entry/QuickEntryField'
+import { UnderstoodCard } from '@/features/quick-entry/UnderstoodCard'
+import { useQuickEntry } from '@/features/quick-entry/useQuickEntry'
+import { useSpeech } from '@/features/quick-entry/useSpeech'
+import { VoiceNotice } from '@/features/quick-entry/VoiceNotice'
+import type { TransactionFormValues } from '@/features/transactions/schema'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 import { monthOf, todayIso } from '@/lib/dates'
 import { directionOf } from '@/lib/money'
+import { isCoarsePointer } from '@/lib/pointer'
 import { useCards, useInvoiceImports, useLeftover, useRefreshData } from '@/lib/queries'
 import type { Card } from '@/lib/types'
 
@@ -22,11 +32,13 @@ import { TodayNotice } from './TodayNotice'
 import { useNow } from './useNow'
 
 /**
- * A Hoje: só o dia. À esquerda, a data, a saudação, a frase de quanto vai sobrar, um aviso de pendência e os atalhos;
- * à direita (ou embaixo, abaixo de 1024px), o card Dinheiro. O meio fica livre para a capa.
+ * A Hoje: só o dia. À esquerda, a data, a saudação, a frase de quanto vai sobrar, um aviso de pendência, o campo de
+ * lançar com uma frase e os atalhos; à direita (ou embaixo, abaixo de 1024px), o card Dinheiro. O meio fica livre
+ * para a capa.
  */
 export function TodayPage() {
   const { user } = useAuth()
+  const lensDrawerOpen = useLensDrawerOpen()
   const now = useNow()
   const today = todayIso(now)
   const leftover = useLeftover()
@@ -36,7 +48,45 @@ export function TodayPage() {
   const [balanceOpen, setBalanceOpen] = useState(false)
   const [checking, setChecking] = useState<Card | null>(null)
   const [creating, setCreating] = useState(false)
+  const [paying, setPaying] = useState(false)
+  /** O rascunho do "Corrigir": a janela "Novo lançamento" começa dele. */
+  const [draft, setDraft] = useState<TransactionFormValues>()
   const newEntry = useRef<HTMLButtonElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const entry = useQuickEntry(user.username)
+  // A frase falada vai para a leitura como a escrita.
+  const speech = useSpeech((text) => entry.submit(text), user.username)
+  // Depois do último aviso e do card, o foco vai para o campo; na tela de toque, para "Novo lançamento", porque o
+  // foco num campo abriria o teclado sem pedido.
+  const after = isCoarsePointer() ? newEntry : field
+
+  // Com o card na tela, o Esc o fecha mesmo com o foco fora do campo e dele (8.3), como na gaveta (useLensDrawer): quem
+  // tratou o Esc antes (uma janela, o controle de um pedaço, o campo, o próprio card) marca o evento. O foco fica onde
+  // a pessoa estava. Gravando, o card fica (o Esc é consumido); com a gaveta da lente aberta por cima, o Esc é dela.
+  const latestEntry = useRef(entry)
+  useEffect(() => {
+    latestEntry.current = entry
+  })
+  const showingCard = entry.reading !== null
+  useEffect(() => {
+    if (!showingCard) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[data-lens-drawer]')) return
+      const current = latestEntry.current
+      if (!current.reading) return
+      event.preventDefault()
+      if (!current.saving) current.dismiss()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [showingCard])
+
+  // A gaveta da lente aberta esconde o campo da Hoje: uma escuta dele em andamento para, senão a frase dita viraria um
+  // card escondido, sem nenhum "ouvindo" à vista.
+  const cancelSpeech = speech.cancel
+  useEffect(() => {
+    if (lensDrawerOpen) cancelSpeech()
+  }, [lensDrawerOpen, cancelSpeech])
 
   // Virada do dia com a tela aberta: as somas e as listas passam para o dia novo, buscando de novo.
   const shownDay = useRef(today)
@@ -94,18 +144,59 @@ export function TodayPage() {
             username={user.username}
             today={today}
             onAction={(action) => (action.kind === 'balance' ? setBalanceOpen(true) : setChecking(action.card))}
-            afterLast={newEntry}
+            afterLast={after}
           />
+          {/* Com a gaveta da lente aberta (no celular), ela já tem o campo e o card: os da Hoje se escondem, sem perder
+              a frase nem as correções, e voltam quando ela fecha. */}
+          <div hidden={lensDrawerOpen} className="contents">
+            <QuickEntryField entry={entry} variant="today" inputRef={field} speech={speech} />
+            {entry.reading && (
+              <UnderstoodCard
+                key={entry.readingId}
+                reading={entry.reading}
+                hint={entry.hint}
+                today={today}
+                variant="today"
+                onSaved={() => {
+                  // Com uma frase nova já mandada, o foco fica onde a pessoa está.
+                  if (entry.saved(entry.readingId)) after.current?.focus()
+                }}
+                onSaving={(saving) => entry.setSaving(entry.readingId, saving)}
+                onCorrect={(values) => {
+                  // O card fica por baixo da janela: cancelar a janela o devolve como estava, com as correções.
+                  setDraft(values)
+                  setCreating(true)
+                }}
+                onDismiss={() => {
+                  entry.dismiss()
+                  after.current?.focus()
+                }}
+              />
+            )}
+          </div>
           <div role="group" aria-label="Atalhos" className="flex flex-wrap gap-2">
             <button
               ref={newEntry}
               type="button"
               className={`today-chip inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium motion-press ${TODAY_FOCUS}`}
-              onClick={() => setCreating(true)}
+              onClick={() => {
+                setDraft(undefined)
+                setCreating(true)
+              }}
             >
               <PlusIcon aria-hidden="true" className="size-4" />
               Novo lançamento
             </button>
+            {hasActiveCard(cards.data) && (
+              <button
+                type="button"
+                className={`today-chip inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium motion-press ${TODAY_FOCUS}`}
+                onClick={() => setPaying(true)}
+              >
+                <WalletCardsIcon aria-hidden="true" className="size-4" />
+                Pagar fatura
+              </button>
+            )}
           </div>
         </section>
         <div className="min-w-0 max-w-[25rem] lg:col-start-3 lg:max-w-none">
@@ -116,7 +207,15 @@ export function TodayPage() {
       {checking && (
         <InvoiceDatesForm card={checking} invoice={checking.current_invoice} onDone={() => setChecking(null)} />
       )}
-      <TransactionDialog open={creating} onOpenChange={setCreating} month={monthOf(today)} />
+      <TransactionDialog
+        open={creating}
+        onOpenChange={setCreating}
+        month={monthOf(today)}
+        draft={draft}
+        onSaved={draft ? entry.clear : undefined}
+      />
+      <VoiceNotice speech={speech} />
+      {paying && <PayInvoiceFlow today={today} onClose={() => setPaying(false)} />}
     </>
   )
 }

@@ -283,11 +283,14 @@ describe.each(BLOCKS)('paleta $name', ({ selector, money }) => {
     check('--today-accent', today('accent'), sky1.rgb, 3)
     check('--today-text sobre o hover', today('text'), over(today('hover'), sky1.rgb), 3)
     check('--today-avatar-foreground', today('avatar-foreground'), over(today('text'), sky1.rgb), 4.5)
+    // A seta de enviar do campo de frase, no círculo da cor do texto do chip.
+    check('--background na seta do campo de frase', read('--background'), today('chip-foreground').rgb, 3)
 
     // O botão de contorno do card, no escuro, usa bg-input/30.
     const dark = money === DARK_MONEY
     const input = read('--input')
     for (const b of landscape) {
+      // Vale também para o texto de exemplo do campo de frase, na mesma cor (com menos, o Cobre claro reprova).
       check('--today-chip-foreground', today('chip-foreground'), over(today('chip'), b), 4.5)
       const notice = over(today('notice'), b)
       check('--today-notice-foreground', today('notice-foreground'), notice, 4.5)
@@ -423,6 +426,33 @@ describe('as partes da Hoje usam as cores conferidas por cima da capa', () => {
     ],
     ['.today-notice-go', { 'background-color': 'var(--today-notice-go)', color: 'var(--today-notice-go-foreground)' }],
     ['.today-card', { '--card': 'var(--today-card)', '--border': 'var(--today-card-border)' }],
+    // O card dentro da coluna (o "Entendi assim") volta às cores da página, as conferidas acima sobre o card da Hoje.
+    [
+      '.today-column .today-card',
+      {
+        '--foreground': 'var(--page-foreground)',
+        '--muted-foreground': 'var(--page-muted-foreground)',
+        '--muted': 'var(--page-muted)',
+        '--primary': 'var(--page-primary)',
+        '--primary-foreground': 'var(--page-primary-foreground)',
+        '--ring': 'var(--page-ring)',
+        '--income': 'var(--page-income)',
+        '--expense': 'var(--page-expense)',
+      },
+    ],
+    [
+      ':root',
+      {
+        '--page-foreground': 'var(--foreground)',
+        '--page-muted-foreground': 'var(--muted-foreground)',
+        '--page-muted': 'var(--muted)',
+        '--page-primary': 'var(--primary)',
+        '--page-primary-foreground': 'var(--primary-foreground)',
+        '--page-ring': 'var(--ring)',
+        '--page-income': 'var(--income)',
+        '--page-expense': 'var(--expense)',
+      },
+    ],
   ])('%s', (selector, expected) => {
     expect(scope(selector)).toMatchObject(expected)
   })

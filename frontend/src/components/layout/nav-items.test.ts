@@ -1,3 +1,14 @@
+import {
+  CalendarRangeIcon,
+  CreditCardIcon,
+  FileTextIcon,
+  GaugeIcon,
+  LayoutDashboardIcon,
+  ReceiptTextIcon,
+  RepeatIcon,
+  TagsIcon,
+  TrendingUpIcon,
+} from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -89,6 +100,20 @@ describe('FINANCE_TABS', () => {
       '/anual',
       '/faturas',
       '/categorias',
+    ]))
+
+  // Fixas e Importar usam os ícones dos atalhos Fixa e Fatura da lente.
+  it('cada aba de Finanças tem o seu ícone', () =>
+    expect(FINANCE_TABS.map((tab) => tab.icon)).toEqual([
+      LayoutDashboardIcon,
+      ReceiptTextIcon,
+      CreditCardIcon,
+      RepeatIcon,
+      TrendingUpIcon,
+      GaugeIcon,
+      CalendarRangeIcon,
+      FileTextIcon,
+      TagsIcon,
     ]))
 })
 

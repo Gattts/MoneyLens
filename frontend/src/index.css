@@ -62,6 +62,18 @@
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-fast: 150ms;
   --motion-base: 250ms;
+  /*
+   * As cores da página, guardadas no <html> (onde a paleta mora) antes que a coluna da Hoje as troque pelas do céu
+   * da capa: um card dentro da coluna volta a elas (.today-column .today-card). São apelidos, não cores novas.
+   */
+  --page-foreground: var(--foreground);
+  --page-muted-foreground: var(--muted-foreground);
+  --page-muted: var(--muted);
+  --page-primary: var(--primary);
+  --page-primary-foreground: var(--primary-foreground);
+  --page-ring: var(--ring);
+  --page-income: var(--income);
+  --page-expense: var(--expense);
 }
 
 /*
@@ -766,6 +778,17 @@
     --border: var(--today-card-border);
     -webkit-backdrop-filter: blur(14px);
     backdrop-filter: blur(14px);
+  }
+  /* O "Entendi assim" mora na coluna, que troca as cores pelas do céu: por cima do card, voltam as da página. */
+  .today-column .today-card {
+    --foreground: var(--page-foreground);
+    --muted-foreground: var(--page-muted-foreground);
+    --muted: var(--page-muted);
+    --primary: var(--page-primary);
+    --primary-foreground: var(--page-primary-foreground);
+    --ring: var(--page-ring);
+    --income: var(--page-income);
+    --expense: var(--page-expense);
   }
 }
 
