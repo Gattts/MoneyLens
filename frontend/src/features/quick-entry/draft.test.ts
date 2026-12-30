@@ -170,6 +170,11 @@ describe('os textos', () => {
     ['2026-12-30', '2026-12-29', '30/12'],
     ['2025-12-30', '2026-12-29', '30/12/2025'],
     ['2027-01-01', '2026-12-31', '01/01/2027'],
+    // A mais de 6 meses de hoje, o ano aparece mesmo no ano de hoje: "10/01" dito em 30/12 vai para onze meses atrás.
+    ['2026-01-05', '2026-12-30', '05/01/2026'],
+    ['2026-06-29', '2026-12-30', '29/06/2026'],
+    ['2026-07-05', '2026-12-30', '05/07'],
+    ['2026-07-01', '2026-12-30', '01/07'],
   ])('o dia %s visto em %s é %s', (date, today, label) => expect(dateLabel(date, today)).toBe(label))
 
   it('parcelas', () => {

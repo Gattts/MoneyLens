@@ -4,7 +4,7 @@
  */
 import { defaultBucketOf, kindChange } from '@/features/entries/entry-rules'
 import { allowsInstallments, installmentPreview, type TransactionFormValues } from '@/features/transactions/schema'
-import { addDays, formatDate, formatDayMonth } from '@/lib/dates'
+import { addDays, daysUntil, formatDate, formatDayMonth } from '@/lib/dates'
 import { KIND_LABELS } from '@/lib/labels'
 import { centsToInput, formatCentsVisible } from '@/lib/money'
 import type { Category, Kind, PaymentMethod, TransactionCreate, TransactionDraft } from '@/lib/types'
@@ -118,11 +118,16 @@ export function toFormValues(draft: TransactionDraft, categories: Category[]): T
   }
 }
 
-/** "Hoje", "Ontem", "25/12" no ano de hoje e "30/12/2025" em outro ano. */
+/** Até quantos dias de hoje, para um lado ou para o outro, o dia aparece sem o ano: uns 6 meses. */
+const NEAR_DAYS = 183
+
+/** "Hoje", "Ontem", "25/12" perto de hoje e no ano de hoje, e "30/12/2025" em outro ano ou a mais de 6 meses. */
 export function dateLabel(date: string, today: string): string {
   if (date === today) return 'Hoje'
   if (date === addDays(today, -1)) return 'Ontem'
-  return date.slice(0, 4) === today.slice(0, 4) ? formatDayMonth(date) : formatDate(date)
+  // Longe de hoje, o ano aparece mesmo sendo o de hoje: "10/01" dito em 30/12 vira janeiro deste ano, onze meses atrás.
+  const near = Math.abs(daysUntil(date, today)) <= NEAR_DAYS
+  return near && date.slice(0, 4) === today.slice(0, 4) ? formatDayMonth(date) : formatDate(date)
 }
 
 /** O texto da janela, "3× de R$ 100,00"; sem valor, "3 parcelas". Com uma parcela só, nada. */
