@@ -140,10 +140,12 @@ export function useSpeech(onFinal: (text: string) => void): Speech {
         .join('')
         .trim()
       setPartial(current.heard)
-      // A frase vai assim que o navegador a fecha; o fim da escuta, logo depois, não manda de novo.
+      // A frase vai assim que o navegador a fecha, e o app encerra a escuta: sem isso, alguns navegadores deixam o
+      // microfone aberto. O fim da escuta, logo depois, não manda de novo.
       if (results.at(-1)?.isFinal && current.heard) {
         current.settled = true
         onFinalRef.current(current.heard)
+        recognition.stop()
       }
     }
     recognition.onerror = (event) => {

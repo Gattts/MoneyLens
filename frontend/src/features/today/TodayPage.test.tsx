@@ -529,7 +529,6 @@ describe('TodayPage', () => {
       const recognition = Fake.instances.at(-1)!
       act(() => recognition.emitStart())
       act(() => recognition.emitError('no-speech'))
-      act(() => recognition.emitEnd())
       expect(screen.getByRole('alert')).toHaveTextContent('Não ouvi nada. Tente de novo.')
       // A pessoa desiste da voz e escreve: o erro já não fala do que está na tela.
       const field = screen.getByRole('textbox', { name: 'Lançar com uma frase' })

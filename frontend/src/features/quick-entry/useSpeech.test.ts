@@ -179,6 +179,19 @@ describe('useSpeech', () => {
     expect(onFinal).toHaveBeenCalledWith('almoço 32')
   })
 
+  it('a frase final vai para a leitura e o app encerra a escuta (stop)', () => {
+    const { result, onFinal } = listen()
+    act(() => result.current.start())
+    act(() => last().emitStart())
+    act(() => last().emitResult('almoço 32', true))
+    expect(onFinal).toHaveBeenCalledWith('almoço 32')
+    // Sem esperar o navegador perceber o silêncio: o microfone não fica aberto depois da frase.
+    expect(last().stop).toHaveBeenCalledTimes(1)
+    act(() => last().emitEnd())
+    expect(onFinal).toHaveBeenCalledTimes(1)
+    expect(result.current.listening).toBe(false)
+  })
+
   it('o erro sai na próxima escuta', () => {
     const { result } = listen()
     act(() => result.current.start())

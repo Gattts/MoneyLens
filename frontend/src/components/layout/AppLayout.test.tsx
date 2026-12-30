@@ -670,7 +670,6 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     const recognition = Recognition.instances.at(-1)!
     act(() => recognition.emitStart())
     act(() => recognition.emitError('no-speech'))
-    act(() => recognition.emitEnd())
     expect(screen.getByRole('alert')).toHaveTextContent('Não ouvi nada. Tente de novo.')
     expect(screen.getByRole('button', { name: 'Falar' })).toBeInTheDocument()
     fireEvent.submit(fieldOrNull()!.closest('form')!)
