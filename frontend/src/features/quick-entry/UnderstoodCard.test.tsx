@@ -186,6 +186,23 @@ describe('UnderstoodCard', () => {
     expect(options('Pagamento')).toEqual(['Pix', 'Débito', 'Dinheiro', 'Boleto', 'Transferência'])
   })
 
+  it('"Qual cartão?": os cartões vêm primeiro, com o título Cartões à vista', async () => {
+    const { user } = show({ payment_method: 'credit_card', card_id: null })
+    await user.click(await piece('Pagamento: Qual cartão?'))
+    expect(options('Pagamento')).toEqual(['Nubank', 'Inter', 'Pix', 'Débito', 'Dinheiro', 'Boleto', 'Transferência'])
+    const dialog = screen.getByRole('dialog', { name: 'Pagamento' })
+    expect(within(dialog).getByRole('group', { name: 'Cartões' })).toHaveTextContent(/^Cartões/)
+    await user.click(screen.getByRole('button', { name: 'Inter' }))
+    expect(await piece('Pagamento: Inter')).toBeInTheDocument()
+  })
+
+  it('com o cartão já escolhido, as formas vêm primeiro, e os cartões continuam com o título', async () => {
+    const { user } = show()
+    await user.click(await piece('Pagamento: Nubank'))
+    const dialog = screen.getByRole('dialog', { name: 'Pagamento' })
+    expect(within(dialog).getByRole('group', { name: 'Cartões' })).toHaveTextContent(/^Cartões/)
+  })
+
   it('conta sem cartão: pergunta qual e lista só as cinco formas', async () => {
     const { user } = show({ card_id: null }, { cards: [] })
     await user.click(await piece('Pagamento: Qual cartão?'))

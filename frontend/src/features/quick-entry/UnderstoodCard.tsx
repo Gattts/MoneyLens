@@ -145,6 +145,24 @@ export function UnderstoodCard({
     if (close) setOpen(null)
   }
 
+  /** Os cartões ativos, com o título "Cartões" à vista; só despesa vai no cartão. */
+  function cardOptions(className: string) {
+    if (draft.kind !== 'expense' || activeCards.length === 0) return null
+    return (
+      <Options title="Cartões" className={className}>
+        {activeCards.map((card) => (
+          <Option
+            key={card.id}
+            pressed={draft.payment_method === 'credit_card' && draft.card_id === card.id}
+            onSelect={() => change(withPayment(draft, 'credit_card', card.id))}
+          >
+            {card.name}
+          </Option>
+        ))}
+      </Options>
+    )
+  }
+
   /** Com uma parcela só, o pedaço das parcelas some: o foco vai para o do dia, ao lado, e não se perde. */
   function keepFocus(event: Event) {
     if (parcelsChip.current) return
@@ -291,6 +309,8 @@ export function UnderstoodCard({
               open={open}
               onOpenChange={toggle('payment')}
             >
+              {/* Quando a pergunta é "Qual cartão?", a resposta está nos cartões: eles vêm primeiro. */}
+              {missing.includes('card') && cardOptions('mb-1 border-b pb-1')}
               <Options>
                 {METHODS.map((method) => (
                   <Option
@@ -302,19 +322,7 @@ export function UnderstoodCard({
                   </Option>
                 ))}
               </Options>
-              {draft.kind === 'expense' && activeCards.length > 0 && (
-                <Options label={PAYMENT_LABELS.credit_card} className="mt-1 border-t pt-1">
-                  {activeCards.map((card) => (
-                    <Option
-                      key={card.id}
-                      pressed={draft.payment_method === 'credit_card' && draft.card_id === card.id}
-                      onSelect={() => change(withPayment(draft, 'credit_card', card.id))}
-                    >
-                      {card.name}
-                    </Option>
-                  ))}
-                </Options>
-              )}
+              {!missing.includes('card') && cardOptions('mt-1 border-t pt-1')}
             </PieceControl>
             <PieceControl
               control="date"
@@ -484,9 +492,16 @@ function PieceControl({
   )
 }
 
-function Options({ label, className, children }: { label?: string; className?: string; children: ReactNode }) {
+/** Uma lista de escolhas; com `title`, o título aparece em cima e dá nome ao grupo. */
+function Options({ title, className, children }: { title?: string; className?: string; children: ReactNode }) {
+  const titleId = useId()
   return (
-    <div role="group" aria-label={label} className={cn('flex flex-col gap-1', className)}>
+    <div role="group" aria-labelledby={title ? titleId : undefined} className={cn('flex flex-col gap-1', className)}>
+      {title && (
+        <p id={titleId} className="px-2 pt-1 text-xs font-medium text-muted-foreground">
+          {title}
+        </p>
+      )}
       {children}
     </div>
   )
