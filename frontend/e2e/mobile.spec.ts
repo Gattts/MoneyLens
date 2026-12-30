@@ -447,6 +447,8 @@ test('no celular pequeno (360 × 640), o Salvar do card cheio da gaveta fica int
 })
 
 type WithKeyboard = Window & { openKeyboard: (height: number) => void }
+/** A voz falsa do segurar: o teste manda a frase final quando quer. */
+type FinishSpeech = Window & { finishSpeech: () => void }
 
 // Spec 8.5: com o teclado aberto, a gaveta sobe o que ele tira de baixo. O teclado, de mentira: a área visível
 // (visualViewport) encolhe por baixo, como no Chrome do Android, e avisa com o resize. O aparelho de verdade fica
@@ -486,8 +488,9 @@ test('no celular, com o teclado aberto, o campo da gaveta sobe acima dele', asyn
 })
 
 test('no celular, segurar a lente ouve e mostra o card', async ({ page }) => {
-  // A voz do navegador, de mentira: começa 50 ms depois do start(), manda a frase parcial em 300 ms e a final, com o
-  // fim da escuta, em 900 ms. O aviso da primeira vez já foi aceito.
+  // A voz do navegador, de mentira: começa 50 ms depois do start() e manda a frase parcial em 300 ms. A final, com o
+  // fim da escuta, só quando o teste chama finishSpeech(), depois de ver o "ouvindo": numa máquina lenta, a frase não
+  // chega antes da conferência. O aviso da primeira vez já foi aceito.
   await page.addInitScript(() => {
     localStorage.setItem('moneylens:voz-aviso', '1')
     const result = (transcript: string, isFinal: boolean) => ({
@@ -506,10 +509,10 @@ test('no celular, segurar a lente ouve e mostra o card', async ({ page }) => {
       start() {
         setTimeout(() => this.onstart?.(), 50)
         setTimeout(() => this.onresult?.(result('gastei 32', false)), 300)
-        setTimeout(() => {
+        ;(window as FinishSpeech).finishSpeech = () => {
           this.onresult?.(result('gastei 32 no almoço', true))
           this.onend?.()
-        }, 900)
+        }
       }
       stop() {}
       abort() {}
@@ -525,6 +528,7 @@ test('no celular, segurar a lente ouve e mostra o card', async ({ page }) => {
   await page.waitForTimeout(600)
   await page.mouse.up()
   await expect(page.getByText('ouvindo', { exact: true }).first()).toBeVisible()
+  await page.evaluate(() => (window as FinishSpeech).finishSpeech())
   const card = page.getByRole('region', { name: 'Entendi assim' })
   await expect(card).toBeVisible()
   await expect(card.getByRole('button', { name: 'Valor: R$ 32,00' })).toBeVisible()

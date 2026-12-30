@@ -43,6 +43,14 @@ const shortcut = (page: Page) =>
 
 test('Pagar fatura na Hoje: com uma fatura a pagar, abre a janela dela', async ({ page }) => {
   await loginAsNewUser(page)
+  // Sem cartão, sem atalho. Os Atalhos aparecem antes de os cartões chegarem: a Hoje é carregada de novo, e a conferência
+  // espera a resposta (a lista vazia) e o "Novo lançamento".
+  const noCards = page.waitForResponse((response) => response.url().endsWith('/api/cards'))
+  await page.reload()
+  await (await noCards).finished()
+  await expect(
+    page.getByRole('group', { name: 'Atalhos' }).getByRole('button', { name: 'Novo lançamento' }),
+  ).toBeVisible()
   await expect(shortcut(page)).toHaveCount(0)
   await createCard(page, 'Nubank')
   await payable(page, { Nubank: 3 })
@@ -73,7 +81,10 @@ test('Pagar fatura pelo leque, em Lançamentos: o 5º atalho cabe na tela e abre
   await loginAsNewUser(page)
   await createCard(page, 'Nubank')
   await payable(page, { Nubank: 3 })
+  // O leque guarda a lista ao abrir: o clique espera os cartões, senão ele abre sem o "Pagar fatura".
+  const cardsLoaded = page.waitForResponse((response) => response.url().endsWith('/api/cards'))
   await page.goto('/lancamentos')
+  await (await cardsLoaded).finished()
   await page.getByRole('button', { name: 'Criar' }).click()
   const menu = page.getByRole('menu', { name: 'Criar' })
   const items = menu.getByRole('menuitem')
