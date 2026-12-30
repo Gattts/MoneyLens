@@ -124,9 +124,10 @@ export function TodayPage() {
               today={today}
               variant="today"
               onSaved={() => {
-                entry.clear()
-                after.current?.focus()
+                // Com uma frase nova já mandada, o foco fica onde a pessoa está.
+                if (entry.saved(entry.readingId)) after.current?.focus()
               }}
+              onSaving={(saving) => entry.setSaving(entry.readingId, saving)}
               onCorrect={(values) => {
                 entry.dismiss()
                 setDraft(values)

@@ -78,16 +78,29 @@ export interface UnderstoodCardProps {
   variant: 'today' | 'dock'
   /** Depois de gravar, do aviso e de mandar atualizar os dados. */
   onSaved: () => void
+  /**
+   * A gravação começou (true) ou terminou (false), tenha gravado ou não. O `false` vem depois do `onSaved`, mesmo com o
+   * card já fora da tela: quem mostra o card não deixa o Esc do campo nem o da gaveta fechá-lo no meio.
+   */
+  onSaving?: (saving: boolean) => void
   /** "Corrigir": a janela "Novo lançamento" começa deste rascunho. */
   onCorrect: (values: TransactionFormValues) => void
-  /** O X e o Esc: fecha sem gravar. */
+  /** O X e o Esc: fecha sem gravar. Enquanto grava, nenhum dos dois fecha o card. */
   onDismiss: () => void
 }
 
 /**
  * O rascunho corrigido mora aqui, começando da leitura; quem mostra o card troca a `key` a cada leitura nova.
  */
-export function UnderstoodCard({ reading, today, variant, onSaved, onCorrect, onDismiss }: UnderstoodCardProps) {
+export function UnderstoodCard({
+  reading,
+  today,
+  variant,
+  onSaved,
+  onSaving,
+  onCorrect,
+  onDismiss,
+}: UnderstoodCardProps) {
   const categories = useCategories()
   const cards = useCards()
   const refresh = useRefreshData()
@@ -134,6 +147,7 @@ export function UnderstoodCard({ reading, today, variant, onSaved, onCorrect, on
     if (sending.current || !canSave(draft)) return
     sending.current = true
     setSaving(true)
+    onSaving?.(true)
     setError(null)
     try {
       const created = await api.transactions.create(toCreatePayload(draft))
@@ -144,14 +158,17 @@ export function UnderstoodCard({ reading, today, variant, onSaved, onCorrect, on
       sending.current = false
       setSaving(false)
       setError(refusal(caught))
+    } finally {
+      onSaving?.(false)
     }
   }
 
   function dismissOnEscape(event: KeyboardEvent<HTMLElement>) {
     // De dentro para fora: o controle aberto fecha primeiro (o Radix marca o evento), e só depois o card.
     if (event.key !== 'Escape' || event.defaultPrevented || open !== null) return
+    // Gravando, o Esc fica com o card: fechá-lo no meio esconderia se o lançamento entrou ou não.
     event.preventDefault()
-    onDismiss()
+    if (!saving) onDismiss()
   }
 
   const describedBy = [missingText && `${id}-falta`, problem && `${id}-parcelas`].filter(Boolean).join(' ')
@@ -168,6 +185,7 @@ export function UnderstoodCard({ reading, today, variant, onSaved, onCorrect, on
           variant="ghost"
           size="icon"
           aria-label="Fechar"
+          disabled={saving}
           onClick={onDismiss}
           className="-mt-1 -mr-1 size-11 rounded-full md:size-9"
         >

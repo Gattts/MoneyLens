@@ -489,6 +489,35 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     await waitFor(() => expect(lens).toHaveFocus())
   })
 
+  it('fechar a gaveta enquanto o card grava: a resposta não fecha a gaveta reaberta nem apaga a frase nova', async () => {
+    const { user, region, lens } = await readLunch()
+    let answer: (value: Awaited<ReturnType<typeof api.transactions.create>>) => void = () => {}
+    vi.mocked(api.transactions.create).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+    await user.click(lens)
+    expect(fieldOrNull()).not.toBeInTheDocument()
+    await user.click(lens)
+    const again = screen.getByRole('textbox', { name: 'Lançar com uma frase' })
+    await user.clear(again)
+    await user.type(again, 'uber 18')
+    await act(async () => answer([]))
+    expect(fieldOrNull()).toHaveValue('uber 18')
+  })
+
+  it('com o card da gaveta gravando, o Esc não fecha o card nem a gaveta', async () => {
+    const { user, region, field } = await readLunch()
+    let answer: (value: Awaited<ReturnType<typeof api.transactions.create>>) => void = () => {}
+    vi.mocked(api.transactions.create).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+    field.focus()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('region', { name: 'Entendi assim' })).toBeInTheDocument()
+    expect(fieldOrNull()).toBeInTheDocument()
+    // Gravado, o card era o da tela: a gaveta fecha.
+    await act(async () => answer([]))
+    expect(fieldOrNull()).not.toBeInTheDocument()
+  })
+
   it('com o card aberto, o Esc fecha de dentro para fora: primeiro o card, depois a gaveta', async () => {
     const { user, field } = await readLunch()
     expect(field).toHaveFocus()

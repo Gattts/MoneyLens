@@ -69,13 +69,15 @@ export function useLensDrawer(): LensDrawer {
       latest.current.close()
     }
     // O Esc fecha de dentro para fora: quem o tratou antes (o controle do pedaço, o card, o leque, uma janela) marca o
-    // evento. Com o card aberto, ele fecha o card; senão, a gaveta, com o foco de volta na lente.
+    // evento. Com o card aberto, ele fecha o card (menos enquanto o card grava); senão, a gaveta, com o foco de volta
+    // na lente.
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
       const current = latest.current
-      if (current.entry.reading) current.entry.dismiss()
-      else current.close({ focusLens: true })
+      if (current.entry.reading) {
+        if (!current.entry.saving) current.entry.dismiss()
+      } else current.close({ focusLens: true })
     }
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)

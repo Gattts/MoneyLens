@@ -71,9 +71,10 @@ function Shell() {
       today={todayIso()}
       variant="dock"
       onSaved={() => {
-        entry.clear()
-        drawer.close({ focusLens: true })
+        // A gaveta só fecha se este card ainda estava nela: fechada e aberta de novo no meio, ela é de outra frase.
+        if (entry.saved(entry.readingId)) drawer.close({ focusLens: true })
       }}
+      onSaving={(saving) => entry.setSaving(entry.readingId, saving)}
       onCorrect={(values) => {
         drawer.close()
         setDraft(values)

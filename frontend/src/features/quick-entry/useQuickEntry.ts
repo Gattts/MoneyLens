@@ -24,6 +24,15 @@ export interface QuickEntry {
   dismiss: () => void
   /** Limpa a frase e fecha o card. */
   clear: () => void
+  /** O card da leitura `id` começou (true) ou terminou (false) de gravar. */
+  setSaving: (id: number, saving: boolean) => void
+  /** O card na tela está gravando: o Esc do campo e o da gaveta não o fecham. Um card novo não herda a trava. */
+  saving: boolean
+  /**
+   * O "Salvar" do card da leitura `id` gravou. Se aquele card ainda está na tela, ele fecha, e a resposta é `true`. O
+   * campo só é limpo se ainda tiver a frase daquela leitura: uma frase nova, escrita ou mandada, fica como está.
+   */
+  saved: (id: number) => boolean
 }
 
 /** A frase de lançar: o que está no campo, a leitura do servidor e o estado do pedido. */
@@ -38,6 +47,21 @@ export function useQuickEntry(): QuickEntry {
   const inFlight = useRef<string | null>(null)
   /** A frase que falhou por último, para o "Tentar de novo". */
   const lastFailed = useRef<string | null>(null)
+  const [savingId, setSavingId] = useState<number | null>(null)
+  /** O número da leitura na tela; sem card, `null`. */
+  const shown = useRef<number | null>(null)
+  /** As leituras que estão gravando: a da tela pode sair (uma frase nova, a gaveta fechada) no meio da gravação. */
+  const savingIds = useRef(new Set<number>())
+  /** A frase de cada leitura que ainda pode gravar: a da tela e as que estão gravando. */
+  const phraseOf = useRef(new Map<number, string>())
+  const nextId = useRef(0)
+
+  /** A leitura da tela sai dela: a frase só continua guardada se o card estiver gravando. */
+  function leave() {
+    const id = shown.current
+    shown.current = null
+    if (id !== null && !savingIds.current.has(id)) phraseOf.current.delete(id)
+  }
 
   function send(given: string) {
     // Corta por letra, e não por unidade do JavaScript: assim um emoji no limite não fica partido ao meio.
@@ -45,6 +69,7 @@ export function useQuickEntry(): QuickEntry {
     if (!phrase.trim() || phrase === inFlight.current) return
     const request = ++lastRequest.current
     inFlight.current = phrase
+    leave()
     setText(phrase)
     setReading(null)
     setStatus('reading')
@@ -54,8 +79,11 @@ export function useQuickEntry(): QuickEntry {
         if (request !== lastRequest.current) return
         inFlight.current = null
         lastFailed.current = null
+        const id = ++nextId.current
+        phraseOf.current.set(id, phrase)
+        shown.current = id
         setReading(draft)
-        setReadingId((current) => current + 1)
+        setReadingId(id)
         setStatus('idle')
       },
       () => {
@@ -70,6 +98,7 @@ export function useQuickEntry(): QuickEntry {
   function dismiss() {
     lastRequest.current++
     inFlight.current = null
+    leave()
     setReading(null)
     setStatus('idle')
   }
@@ -88,6 +117,25 @@ export function useQuickEntry(): QuickEntry {
     clear: () => {
       dismiss()
       setText('')
+    },
+    setSaving: (id, saving) => {
+      if (saving) savingIds.current.add(id)
+      else {
+        savingIds.current.delete(id)
+        // Recusado com o card já fora da tela: a frase dele não serve mais.
+        if (shown.current !== id) phraseOf.current.delete(id)
+      }
+      setSavingId((current) => (saving ? id : current === id ? null : current))
+    },
+    saving: reading !== null && savingId === readingId,
+    saved: (id) => {
+      const phrase = phraseOf.current.get(id)
+      phraseOf.current.delete(id)
+      const current = shown.current === id
+      if (current) dismiss()
+      // A frase de agora, e não a do clique: a pessoa pode ter escrito outra enquanto gravava.
+      setText((now) => (now === phrase ? '' : now))
+      return current
     },
   }
 }

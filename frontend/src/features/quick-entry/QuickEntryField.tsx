@@ -68,11 +68,14 @@ export function QuickEntryField({ entry, variant, inputRef, speech }: QuickEntry
     entry.submit()
   }
 
-  /** Na Hoje, o Esc no campo fecha o card, como o X (8.3). Na gaveta, o Esc é dela, e ela fecha o card primeiro. */
+  /**
+   * Na Hoje, o Esc no campo fecha o card, como o X (8.3), menos enquanto ele grava. Na gaveta, o Esc é dela, e ela
+   * fecha o card primeiro.
+   */
   function dismissOnEscape(event: KeyboardEvent<HTMLFormElement>) {
     if (variant !== 'today' || event.key !== 'Escape' || event.defaultPrevented || !entry.reading) return
     event.preventDefault()
-    entry.dismiss()
+    if (!entry.saving) entry.dismiss()
   }
 
   return (

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthContext } from '@/features/auth/auth-context'
 import { leftover, PICPAY, RENT, withoutBalance } from '@/features/dashboard/test-data'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { setValuesHidden } from '@/lib/hidden-values'
 import type { Category, Leftover, TransactionDraft } from '@/lib/types'
 
@@ -324,6 +324,119 @@ describe('TodayPage', () => {
     expect(field).toHaveValue('gastei 32 no almoço')
     expect(field).toHaveFocus()
     expect(api.transactions.create).not.toHaveBeenCalled()
+  })
+
+  describe('o Salvar que responde tarde', () => {
+    type Created = Awaited<ReturnType<typeof api.transactions.create>>
+    /** A gravação só responde quando o teste manda. */
+    function slowCreate() {
+      let answer: (value: Created) => void = () => {}
+      vi.mocked(api.transactions.create).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      return (value: Created) => act(async () => answer(value))
+    }
+    const shownCard = () => screen.queryByRole('region', { name: 'Entendi assim' })
+
+    it('enquanto grava, o X fica desligado, e o Esc no card e no campo não fecha o card', async () => {
+      const { user } = show()
+      const { field, region } = await readLunch(user)
+      const answer = slowCreate()
+      await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+      expect(within(region).getByRole('button', { name: 'Fechar' })).toBeDisabled()
+      within(region)
+        .getByRole('button', { name: /^Valor:/ })
+        .focus()
+      await user.keyboard('{Escape}')
+      expect(shownCard()).toBeInTheDocument()
+      field.focus()
+      await user.keyboard('{Escape}')
+      expect(shownCard()).toBeInTheDocument()
+      await answer([entry()])
+      expect(shownCard()).not.toBeInTheDocument()
+      expect(field).toHaveValue('')
+      expect(api.transactions.create).toHaveBeenCalledTimes(1)
+    })
+
+    it('recusado, a trava sai: o Esc no campo volta a fechar o card', async () => {
+      const { user } = show()
+      const { field, region } = await readLunch(user)
+      vi.mocked(api.transactions.create).mockRejectedValueOnce(new ApiError(500, 'O servidor não respondeu.'))
+      await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+      await waitFor(() => expect(within(region).getByRole('alert')).toHaveTextContent('O servidor não respondeu.'))
+      field.focus()
+      await user.keyboard('{Escape}')
+      expect(shownCard()).not.toBeInTheDocument()
+      expect(field).toHaveValue('gastei 32 no almoço')
+    })
+
+    it('recusado com o card na tela, a frase ainda é dele: gravado na segunda vez, o campo limpa', async () => {
+      const { user } = show()
+      const { field, region } = await readLunch(user)
+      vi.mocked(api.transactions.create).mockRejectedValueOnce(new ApiError(500, 'O servidor não respondeu.'))
+      await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+      await waitFor(() => expect(within(region).getByRole('alert')).toHaveTextContent('O servidor não respondeu.'))
+      vi.mocked(api.transactions.create).mockResolvedValueOnce([entry()])
+      await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+      await waitFor(() => expect(shownCard()).not.toBeInTheDocument())
+      expect(field).toHaveValue('')
+    })
+
+    it('uma frase nova mandada enquanto o card grava: a resposta do Salvar não apaga a frase nem o card novos', async () => {
+      const { user } = show()
+      const { field, region } = await readLunch(user)
+      const answer = slowCreate()
+      await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+      let parsed: (value: TransactionDraft) => void = () => {}
+      vi.mocked(api.transactions.parse).mockReturnValue(new Promise((resolve) => (parsed = resolve)))
+      await user.clear(field)
+      await user.type(field, 'uber 18{Enter}')
+      // A gravação responde antes da leitura nova: ela não pode descartar a leitura que ainda vem.
+      await answer([entry()])
+      await act(async () => parsed({ ...LUNCH, description: 'Uber', amount_cents: 1800 }))
+      expect(await screen.findByRole('region', { name: 'Entendi assim' })).toBeInTheDocument()
+      expect(field).toHaveValue('uber 18')
+    })
+
+    it('na tela de toque, a resposta do Salvar com a frase nova já mandada não leva o foco para Novo lançamento', async () => {
+      touchScreen()
+      const { user } = show()
+      const { field, region } = await readLunch(user)
+      const answer = slowCreate()
+      await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+      let parsed: (value: TransactionDraft) => void = () => {}
+      vi.mocked(api.transactions.parse).mockReturnValue(new Promise((resolve) => (parsed = resolve)))
+      await user.clear(field)
+      await user.type(field, 'uber 18{Enter}')
+      await answer([entry()])
+      expect(screen.getByRole('button', { name: 'Novo lançamento' })).not.toHaveFocus()
+      await act(async () => parsed({ ...LUNCH, description: 'Uber', amount_cents: 1800 }))
+      expect(await screen.findByRole('region', { name: 'Entendi assim' })).toBeInTheDocument()
+    })
+
+    it('com a próxima frase já escrita no campo, o Salvar do card fecha o card e deixa a frase nova', async () => {
+      const { user } = show()
+      const { field, region } = await readLunch(user)
+      await user.clear(field)
+      await user.type(field, 'padaria 12 no débito')
+      await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+      await waitFor(() => expect(shownCard()).not.toBeInTheDocument())
+      expect(field).toHaveValue('padaria 12 no débito')
+    })
+
+    it('o card novo não herda a trava do antigo: com o antigo ainda gravando, o Esc no campo fecha o novo', async () => {
+      const { user } = show()
+      const { field, region } = await readLunch(user)
+      const answer = slowCreate()
+      await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+      vi.mocked(api.transactions.parse).mockResolvedValue({ ...LUNCH, description: 'Uber', amount_cents: 1800 })
+      await user.clear(field)
+      await user.type(field, 'uber 18{Enter}')
+      await screen.findByRole('region', { name: 'Entendi assim' })
+      expect(field).toHaveFocus()
+      await user.keyboard('{Escape}')
+      expect(shownCard()).not.toBeInTheDocument()
+      await answer([entry()])
+      expect(field).toHaveValue('uber 18')
+    })
   })
 
   it('"Corrigir" abre Novo lançamento com o rascunho, e salvar ali limpa o campo', async () => {
