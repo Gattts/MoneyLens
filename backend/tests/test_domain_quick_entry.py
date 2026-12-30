@@ -1,0 +1,196 @@
+import datetime as dt
+
+import pytest
+
+from financeiro.domain import quick_entry
+from financeiro.domain.enums import Kind, PaymentMethod
+from financeiro.domain.quick_entry import CardRef, Reading, read_phrase
+from financeiro.schemas import common
+
+TODAY = dt.date(2026, 12, 29)  # uma terça
+NUBANK, INTER, MERCADO_PAGO = CardRef(1, "Nubank"), CardRef(2, "Inter"), CardRef(3, "Mercado Pago")
+CARDS = [NUBANK, INTER]
+E, R = Kind.EXPENSE, Kind.INCOME
+CREDIT, PIX, DEBIT = PaymentMethod.CREDIT_CARD, PaymentMethod.PIX, PaymentMethod.DEBIT
+
+
+def day(month: int, number: int, year: int = 2026) -> dt.date:
+    return dt.date(year, month, number)
+
+
+def read(text: str, cards: list[CardRef] = CARDS) -> Reading:
+    return read_phrase(text, TODAY, cards)
+
+
+def test_limits_match_the_api():
+    assert (quick_entry.MIN_DATE, quick_entry.MAX_DATE, quick_entry.MAX_AMOUNT_CENTS) == (
+        common.MIN_DATE,
+        common.MAX_DATE,
+        common.MAX_AMOUNT_CENTS,
+    )
+
+
+# A tabela da spec 8.2, só o que vem da frase; pagamento None é "o padrão", que a Task 2 resolve.
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("gastei 32 no almoço", Reading("Almoço", E, 3200, 1, TODAY, None, None)),
+        ("uber 23,90 no pix", Reading("Uber", E, 2390, 1, TODAY, PIX, None)),
+        ("R$ 45,50 ifood sexta", Reading("Ifood", E, 4550, 1, day(12, 25), None, None)),
+        ("paguei 120 de luz ontem no débito", Reading("Luz", E, 12000, 1, day(12, 28), DEBIT, None)),
+        ("tênis 300 em 3x no inter", Reading("Tênis", E, 30000, 3, TODAY, CREDIT, 2)),
+        ("3x de 100 no nubank", Reading(None, E, 30000, 3, TODAY, CREDIT, 1)),
+        ("mercado 1.234,56 dia 15", Reading("Mercado", E, 123456, 1, day(12, 15), None, None)),
+        ("café 8 reais em dinheiro", Reading("Café", E, 800, 1, TODAY, PaymentMethod.CASH, None)),
+        ("aluguel 2 mil no boleto", Reading("Aluguel", E, 200000, 1, TODAY, PaymentMethod.BANK_SLIP, None)),
+        ("recebi 3.500 de salário", Reading("Salário", R, 350000, 1, TODAY, None, None)),
+        ("recebi 200 no nubank", Reading("Nubank", R, 20000, 1, TODAY, None, None)),
+        ("gastei 50 no crédito", Reading(None, E, 5000, 1, TODAY, CREDIT, None)),
+        ("almoço", Reading("Almoço", E, None, 1, TODAY, None, None)),
+        ("jantar 80 dia 31", Reading("Jantar", E, 8000, 1, day(10, 31), None, None)),
+        ("presente 60 05/01", Reading("Presente", E, 6000, 1, day(1, 5), None, None)),
+        ("gastei 2000000000 no teste", Reading("Teste", E, None, 1, TODAY, None, None)),
+    ],
+)
+def test_reads_the_spec_examples(text, expected):
+    assert read(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "cents"),
+    [
+        ("café 32", 3200),
+        ("café 32,5", 3250),
+        ("café 32,50", 3250),
+        ("café 1.234,56", 123456),
+        ("café 1234,56", 123456),
+        ("café 32.50", 3250),
+        ("café 1.200", 120000),
+        ("café R$32", 3200),
+        ("café R$ 32", 3200),
+        ("café 1,5 mil", 150000),
+        ("café 1 real", 100),
+        ("café 10 contos", 1000),
+        ("café 10 conto", 1000),
+        ("café 0", None),
+        ("café 0,00", None),
+    ],
+)
+def test_amount_formats(text, cents):
+    assert read(text).amount_cents == cents
+
+
+@pytest.mark.parametrize(
+    ("text", "description", "cents"),
+    [
+        ("2 cafés 15 reais", "2 cafés", 1500),  # com marca de valor, vale o marcado
+        ("uber 15 20", "Uber 20", 1500),  # sem marca, o primeiro
+    ],
+)
+def test_with_several_numbers_the_marked_one_wins_then_the_first(text, description, cents):
+    assert (read(text).description, read(text).amount_cents) == (description, cents)
+
+
+@pytest.mark.parametrize(
+    ("text", "date", "description"),
+    [
+        ("almoço 30 dia 29", TODAY, "Almoço"),
+        ("almoço 30 dia 30", day(11, 30), "Almoço"),
+        ("almoço 30 terça", TODAY, "Almoço"),
+        ("almoço 30 terça passada", day(12, 22), "Almoço"),  # decisão 2
+        ("almoço 30 segunda-feira", day(12, 28), "Almoço"),
+        ("almoço 30 sabado", day(12, 26), "Almoço"),
+        ("almoço 30 domingo passado", day(12, 27), "Almoço"),
+        ("almoço 30 amanhã", day(12, 30), "Almoço"),
+        ("almoço 30 anteontem", day(12, 27), "Almoço"),
+        ("almoço 30 29/12", TODAY, "Almoço"),
+        ("almoço 30 30/12", day(12, 30, 2025), "Almoço"),
+        ("almoço 30 29/02", day(2, 29, 2024), "Almoço"),
+        ("almoço 30 05/01/2027", day(1, 5, 2027), "Almoço"),
+        ("almoço 30 01/01/1999", TODAY, "Almoço 01/01/1999"),  # fora dos limites do app: fica no texto
+        ("almoço 30 31/04", TODAY, "Almoço 31/04"),  # dia que não existe: fica no texto
+    ],
+)
+def test_dates(text, date, description):
+    assert (read(text).date, read(text).description) == (date, description)
+
+
+@pytest.mark.parametrize(
+    ("text", "installments", "method", "description"),
+    [
+        ("tv 900 3 vezes", 3, CREDIT, "Tv"),  # parcela sem forma vira crédito; com dois cartões, sem cartão
+        ("tv 900 em 3 parcelas", 3, CREDIT, "Tv"),
+        ("tv 900 parcelado em 3", 3, CREDIT, "Tv"),
+        ("tv 900 em 3x no pix", 3, PIX, "Tv"),
+        ("tv 900 em 3x no débito", 3, DEBIT, "Tv"),  # o card mostra o conflito (Task 4)
+        ("tv 900 em 1x", 1, None, "Tv 1x"),
+        ("tv 900 em 50x", 1, None, "Tv 50x"),
+        ("vendi a bike 900 em 3x", 1, None, "Bike 3x"),  # na receita, a parcela fica no texto
+    ],
+)
+def test_installments(text, installments, method, description):
+    reading = read(text)
+    assert (reading.installments, reading.payment_method, reading.card_id, reading.description) == (
+        installments,
+        method,
+        None,
+        description,
+    )
+
+
+def test_credit_with_a_single_active_card_takes_it():
+    assert read("tv 900 em 3x", [NUBANK]).card_id == 1
+    assert read("gastei 50 no crédito", [NUBANK]).card_id == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "method", "card", "description"),
+    [
+        ("mercado 50", None, None, "Mercado"),  # Review Focus 2
+        ("mercado 50 no mercado pago", CREDIT, 3, "Mercado"),
+        ("uber 20 no mercado", CREDIT, 3, "Uber"),  # a primeira palavra, depois de "no" (decisão 1)
+        ("uber 20 no cartão mercado", CREDIT, 3, "Uber"),
+        ("tv 900 no cartão de crédito", CREDIT, None, "Tv"),  # dois cartões: o card pergunta qual
+    ],
+)
+def test_card_names(text, method, card, description):
+    reading = read(text, [MERCADO_PAGO, NUBANK])
+    assert (reading.payment_method, reading.card_id, reading.description) == (method, card, description)
+
+
+def test_a_first_word_shared_by_two_cards_is_not_a_card():
+    cards = [CardRef(4, "Itaú Black"), CardRef(5, "Itaú Click")]
+    reading = read("uber 20 no itau", cards)
+    assert (reading.payment_method, reading.card_id, reading.description) == (None, None, "Uber itau")
+    assert read("uber 20 no itau black", cards).card_id == 4
+
+
+def test_income_never_goes_on_credit():
+    reading = read("recebi 200 no crédito")
+    assert (reading.kind, reading.payment_method, reading.description) == (R, None, "Crédito")
+
+
+def test_only_numbers():
+    assert read("32") == Reading(None, E, 3200, 1, TODAY, None, None)
+    assert read("15/12") == Reading(None, E, None, 1, day(12, 15), None, None)
+
+
+def test_ignores_case_and_accents_and_keeps_the_spelling():
+    assert read("PAGUEI 50 NO DÉBITO") == Reading(None, E, 5000, 1, TODAY, DEBIT, None)
+    assert (read("cafe 8 no debito").description, read("cafe 8 no debito").payment_method) == ("Cafe", DEBIT)
+    assert read("Café 8").description == "Café"
+
+
+def test_dictation_punctuation_stays_out():  # Review Focus 1
+    assert read("Gastei R$ 32,00 no almoço.") == Reading("Almoço", E, 3200, 1, TODAY, None, None)
+    assert read("Uber, 23,90, no Pix!") == Reading("Uber", E, 2390, 1, TODAY, PIX, None)
+
+
+def test_connectors_between_kept_words_stay():
+    assert read("conta de luz 120 no débito").description == "Conta de luz"
+
+
+def test_description_is_cut_at_120():
+    description = read("a" * 130 + " 10").description
+    assert description is not None
+    assert len(description) == 120

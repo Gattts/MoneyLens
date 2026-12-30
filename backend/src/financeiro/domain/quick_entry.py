@@ -1,0 +1,416 @@
+"""Leitura de uma frase de lançamento ("gastei 32 no almoço"), sem banco.
+
+As comparações usam a forma dobrada (minúsculas e sem acentos), e a descrição guarda a grafia
+original. A categoria e a forma de pagamento que a frase não diz vêm depois, do histórico da pessoa.
+"""
+
+import datetime as dt
+import re
+import unicodedata
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+
+from financeiro.domain.enums import Kind, PaymentMethod
+
+# Os mesmos limites de schemas/common.py: o domínio não importa de schemas.
+MIN_DATE = dt.date(2000, 1, 1)
+MAX_DATE = dt.date(2100, 12, 31)
+MAX_AMOUNT_CENTS = 100_000_000_000
+MIN_INSTALLMENTS = 2
+MAX_INSTALLMENTS = 48
+MAX_DESCRIPTION = 120
+CENTS_PER_REAL = 100
+THOUSAND = 1000
+DAYS_IN_WEEK = 7
+MONTHS_IN_YEAR = 12
+LEAP_LOOKBACK_YEARS = 8  # o 29/02 mais recente pode estar até 8 anos atrás (de 2096 a 2104)
+
+EDGE_PUNCTUATION = ".,;:!?"
+INCOME_VERBS = frozenset({"recebi", "ganhei", "entrou", "entraram", "caiu", "cairam", "vendi"})
+EXPENSE_VERBS = frozenset({"gastei", "gasto", "paguei", "pago", "comprei"})
+CONNECTORS = frozenset(
+    {"no", "na", "em", "de", "do", "da", "com", "pra", "para", "por", "pelo", "pela", "o", "a", "um", "uma"}
+)
+CARD_LEADS = frozenset({"no", "na", "pelo", "pela", "cartao"})
+CURRENCY_WORDS = frozenset({"reais", "real", "conto", "contos"})
+INSTALLMENT_WORDS = frozenset({"vezes", "parcelas"})
+SPREAD_WORDS = frozenset({"parcelado", "parcelada"})
+PAST_WORDS = frozenset({"passada", "passado"})
+PAYMENT_WORDS: dict[str, PaymentMethod] = {
+    "pix": PaymentMethod.PIX,
+    "debito": PaymentMethod.DEBIT,
+    "dinheiro": PaymentMethod.CASH,
+    "especie": PaymentMethod.CASH,
+    "boleto": PaymentMethod.BANK_SLIP,
+    "transferencia": PaymentMethod.TRANSFER,
+    "ted": PaymentMethod.TRANSFER,
+    "doc": PaymentMethod.TRANSFER,
+    "credito": PaymentMethod.CREDIT_CARD,
+    "cartao": PaymentMethod.CREDIT_CARD,
+}
+RELATIVE_DAYS: dict[str, int] = {"hoje": 0, "ontem": -1, "anteontem": -2, "amanha": 1}
+WEEKDAYS: dict[str, int] = {
+    "segunda": 0,
+    "terca": 1,
+    "quarta": 2,
+    "quinta": 3,
+    "sexta": 4,
+    "sabado": 5,
+    "domingo": 6,
+}
+
+THOUSANDS = re.compile(r"([0-9]{1,3}(?:\.[0-9]{3})+)(?:,([0-9]{1,2}))?")
+PLAIN = re.compile(r"([0-9]+)(?:,([0-9]{1,2}))?")
+DOT_DECIMAL = re.compile(r"([0-9]+)\.([0-9]{2})")
+TIMES = re.compile(r"([0-9]{1,2})x")
+SMALL_NUMBER = re.compile(r"[0-9]{1,2}")
+DAY_MONTH = re.compile(r"([0-9]{1,2})/([0-9]{1,2})(?:/([0-9]{4}))?")
+
+
+@dataclass(frozen=True)
+class CardRef:
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class Reading:
+    description: str | None
+    kind: Kind
+    amount_cents: int | None
+    installments: int  # 1 sem parcelas
+    date: dt.date
+    payment_method: PaymentMethod | None  # None: a frase não diz
+    card_id: int | None  # só no crédito
+
+
+@dataclass(frozen=True)
+class _Amount:
+    cents: int | None  # None: zero ou acima do limite
+    marked: bool  # com "R$" antes ou "reais", "real", "conto" ou "contos" depois
+    indices: tuple[int, ...]
+
+
+type _Found = tuple[dt.date, list[int]]
+type _Count = tuple[int, list[int]]
+
+
+def fold(word: str) -> str:
+    """Minúsculas e sem acentos: a forma de comparar."""
+    decomposed = unicodedata.normalize("NFKD", word.casefold())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def _split(text: str) -> list[str]:
+    """As palavras, sem a pontuação das pontas: "almoço." vira "almoço", e a vírgula de "32,50" fica."""
+    return [word for word in (part.strip(EDGE_PUNCTUATION) for part in text.split()) if word]
+
+
+def _name_words(card: CardRef) -> list[str]:
+    return [fold(word) for word in _split(card.name)]
+
+
+class _Phrase:
+    """As palavras da frase, a forma dobrada de cada uma e quais já viraram um pedaço lido."""
+
+    def __init__(self, text: str) -> None:
+        self.raw = _split(text)
+        self.folded = [fold(word) for word in self.raw]
+        self.used = [False] * len(self.raw)
+
+    def word(self, index: int) -> str:
+        """A forma dobrada de uma palavra ainda livre; "" fora da frase ou já usada."""
+        if 0 <= index < len(self.raw) and not self.used[index]:
+            return self.folded[index]
+        return ""
+
+    def take(self, indices: Iterable[int]) -> None:
+        for index in indices:
+            self.used[index] = True
+
+
+def read_phrase(text: str, today: dt.date, cards: Sequence[CardRef]) -> Reading:
+    """Lê a frase na ordem tipo, dia, parcelas, valor e pagamento; `cards` traz só os cartões ativos."""
+    phrase = _Phrase(text)
+    kind = _read_kind(phrase, _card_name_indices(phrase, cards))
+    date = _read_date(phrase, today)
+    installments, each = (1, None) if kind is Kind.INCOME else _read_installments(phrase)
+    amount_cents = each.cents if each is not None else _read_amount(phrase)
+    method, card_id = _read_payment(phrase, kind, cards)
+    if installments > 1 and method is None:
+        method = PaymentMethod.CREDIT_CARD  # "em 3x", quase sempre, é cartão
+    if method is PaymentMethod.CREDIT_CARD and card_id is None and len(cards) == 1:
+        card_id = cards[0].id
+    return Reading(_description(phrase), kind, amount_cents, installments, date, method, card_id)
+
+
+def _card_name_indices(phrase: _Phrase, cards: Sequence[CardRef]) -> set[int]:
+    """As palavras que formam o nome inteiro de um cartão: o "pago" de "Mercado Pago" não sai como verbo."""
+    indices: set[int] = set()
+    for card in cards:
+        name = _name_words(card)
+        for start in range(len(phrase.folded) - len(name) + 1):
+            if name and phrase.folded[start : start + len(name)] == name:
+                indices.update(range(start, start + len(name)))
+    return indices
+
+
+def _read_kind(phrase: _Phrase, card_words: set[int]) -> Kind:
+    """Receita com "recebi", "ganhei", "entrou", "caiu", "vendi"...; os verbos de lançamento saem da frase."""
+    verbs = [
+        index
+        for index, word in enumerate(phrase.folded)
+        if (word in INCOME_VERBS or word in EXPENSE_VERBS) and index not in card_words
+    ]
+    phrase.take(verbs)
+    return Kind.INCOME if any(phrase.folded[index] in INCOME_VERBS for index in verbs) else Kind.EXPENSE
+
+
+def _read_date(phrase: _Phrase, today: dt.date) -> dt.date:
+    """A primeira forma de dia que dá uma data existente dentro dos limites do app; sem nenhuma, hoje."""
+    for index in range(len(phrase.raw)):
+        for form in (_relative_day, _weekday, _day_number, _day_month):
+            found = form(phrase, index, today)
+            if found is not None and MIN_DATE <= found[0] <= MAX_DATE:
+                phrase.take(found[1])
+                return found[0]
+    return today
+
+
+def _relative_day(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
+    offset = RELATIVE_DAYS.get(phrase.word(index))
+    return None if offset is None else (today + dt.timedelta(days=offset), [index])
+
+
+def _weekday(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
+    """ "sexta", "sexta-feira" ou "sexta feira": o dia mais recente até hoje, que pode ser hoje.
+
+    Com "passada" ou "passado", nunca é hoje: "terça passada" dito numa terça é a da semana anterior.
+    """
+    name, _, suffix = phrase.word(index).partition("-")
+    if name not in WEEKDAYS or suffix not in {"", "feira"}:
+        return None
+    indices = [index]
+    if not suffix and phrase.word(index + 1) == "feira":
+        indices.append(index + 1)
+    past = phrase.word(indices[-1] + 1) in PAST_WORDS
+    if past:
+        indices.append(indices[-1] + 1)
+    back = (today.weekday() - WEEKDAYS[name]) % DAYS_IN_WEEK
+    if past and back == 0:
+        back = DAYS_IN_WEEK
+    return today - dt.timedelta(days=back), indices
+
+
+def _day_number(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
+    """ "dia 15" (o dia 15 mais recente até hoje) e "dia 15/12"."""
+    if phrase.word(index) != "dia":
+        return None
+    following = phrase.word(index + 1)
+    if SMALL_NUMBER.fullmatch(following):
+        found = _recent_day(today, int(following))
+        return None if found is None else (found, [index, index + 1])
+    day_month = _day_month(phrase, index + 1, today)
+    return None if day_month is None else (day_month[0], [index, *day_month[1]])
+
+
+def _recent_day(today: dt.date, number: int) -> dt.date | None:
+    """O dia N mais recente até hoje, pulando os meses que não têm esse dia."""
+    year, month = today.year, today.month
+    for _ in range(MONTHS_IN_YEAR):
+        found = _safe_date(year, month, number)
+        if found is not None and found <= today:
+            return found
+        year, month = (year, month - 1) if month > 1 else (year - 1, MONTHS_IN_YEAR)
+    return None
+
+
+def _day_month(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
+    """ "15/12" é a data mais recente até hoje com esse dia e mês; "15/12/2026" vale como está."""
+    match = DAY_MONTH.fullmatch(phrase.word(index))
+    if match is None:
+        return None
+    day, month = int(match[1]), int(match[2])
+    if match[3] is not None:
+        found = _safe_date(int(match[3]), month, day)
+        return None if found is None else (found, [index])
+    for year in range(today.year, today.year - LEAP_LOOKBACK_YEARS - 1, -1):
+        found = _safe_date(year, month, day)
+        if found is not None and found <= today:
+            return found, [index]
+    return None
+
+
+def _safe_date(year: int, month: int, day: int) -> dt.date | None:
+    try:
+        return dt.date(year, month, day)
+    except ValueError:
+        return None
+
+
+def _read_installments(phrase: _Phrase) -> tuple[int, _Amount | None]:
+    """As parcelas, de 2 a 48, e o total quando a frase diz o valor de cada uma ("3x de 100")."""
+    for index in range(len(phrase.raw)):
+        found = _installments_at(phrase, index)
+        if found is not None and MIN_INSTALLMENTS <= found[0] <= MAX_INSTALLMENTS:
+            count, indices = found
+            phrase.take(indices)
+            return count, _each_installment(phrase, indices[-1] + 1, count)
+    return 1, None
+
+
+def _installments_at(phrase: _Phrase, index: int) -> _Count | None:
+    """ "em 3x", "em 3 parcelas" e "parcelado em 3", além das formas de `_count_at`."""
+    word = phrase.word(index)
+    if word in SPREAD_WORDS:
+        after = index + 2 if phrase.word(index + 1) == "em" else index + 1
+        bare = phrase.word(after)
+        found = _count_at(phrase, after) or ((int(bare), [after]) if SMALL_NUMBER.fullmatch(bare) else None)
+        return None if found is None else (found[0], [*range(index, after), *found[1]])
+    if word == "em":
+        found = _count_at(phrase, index + 1)
+        return None if found is None else (found[0], [index, *found[1]])
+    return _count_at(phrase, index)
+
+
+def _count_at(phrase: _Phrase, index: int) -> _Count | None:
+    """ "3x", "3 vezes" e "3 parcelas"."""
+    word = phrase.word(index)
+    times = TIMES.fullmatch(word)
+    if times:
+        return int(times[1]), [index]
+    if SMALL_NUMBER.fullmatch(word) and phrase.word(index + 1) in INSTALLMENT_WORDS:
+        return int(word), [index, index + 1]
+    return None
+
+
+def _each_installment(phrase: _Phrase, index: int, count: int) -> _Amount | None:
+    """ "de 100" logo depois das parcelas é o valor de cada uma, e o total é ele vezes as parcelas."""
+    if phrase.word(index) != "de":
+        return None
+    each = _amount_at(phrase, index + 1)
+    if each is None:
+        return None
+    phrase.take([index, *each.indices])
+    total = None if each.cents is None else _bounded(each.cents * count)
+    return _Amount(total, marked=True, indices=(index, *each.indices))
+
+
+def _read_amount(phrase: _Phrase) -> int | None:
+    """O primeiro valor marcado ("R$ 32", "32 reais"); sem marca, o primeiro número."""
+    found = [amount for index in range(len(phrase.raw)) if (amount := _amount_at(phrase, index))]
+    chosen = next((amount for amount in found if amount.marked), found[0] if found else None)
+    if chosen is None:
+        return None
+    phrase.take(chosen.indices)  # zero ou acima do limite: o número sai do texto do mesmo jeito
+    return chosen.cents
+
+
+def _amount_at(phrase: _Phrase, index: int) -> _Amount | None:
+    """Um valor que começa nesta palavra: "32", "R$ 32", "R$32", "2 mil", "8 reais"."""
+    word = phrase.word(index)
+    marked = word.startswith("r$")
+    indices = [index]
+    number = word[2:] if marked else word
+    if marked and not number:  # "R$" separado do número
+        number = phrase.word(index + 1)
+        indices.append(index + 1)
+    cents = _cents(number)
+    if cents is None:
+        return None
+    if phrase.word(indices[-1] + 1) == "mil":
+        cents *= THOUSAND
+        indices.append(indices[-1] + 1)
+    if phrase.word(indices[-1] + 1) in CURRENCY_WORDS:
+        marked = True
+        indices.append(indices[-1] + 1)
+    return _Amount(_bounded(cents), marked, tuple(indices))
+
+
+def _cents(number: str) -> int | None:
+    """ "1.234,56", "1234,56", "32,5" (que é 32,50), "32.50" e "1.200" (que é mil e duzentos)."""
+    for pattern in (THOUSANDS, PLAIN, DOT_DECIMAL):
+        match = pattern.fullmatch(number)
+        if match:
+            fraction = (match[2] or "").ljust(2, "0")
+            return int(match[1].replace(".", "")) * CENTS_PER_REAL + int(fraction)
+    return None
+
+
+def _bounded(cents: int) -> int | None:
+    return cents if 0 < cents <= MAX_AMOUNT_CENTS else None
+
+
+def _read_payment(
+    phrase: _Phrase, kind: Kind, cards: Sequence[CardRef]
+) -> tuple[PaymentMethod | None, int | None]:
+    """A forma escrita e, no crédito ou sem forma, um cartão pelo nome. Na receita, nunca o crédito."""
+    method = _read_payment_word(phrase, kind)
+    if kind is Kind.INCOME or method not in {None, PaymentMethod.CREDIT_CARD}:
+        return method, None
+    card_id = _read_card(phrase, cards)
+    if card_id is None:
+        return method, None
+    return PaymentMethod.CREDIT_CARD, card_id
+
+
+def _read_payment_word(phrase: _Phrase, kind: Kind) -> PaymentMethod | None:
+    """A primeira forma escrita; as palavras da mesma forma saem juntas ("cartão de crédito").
+
+    Na receita, "crédito" e "cartão" ficam no texto.
+    """
+    method: PaymentMethod | None = None
+    for index in range(len(phrase.raw)):
+        found = PAYMENT_WORDS.get(phrase.word(index))
+        if found is None or (kind is Kind.INCOME and found is PaymentMethod.CREDIT_CARD):
+            continue
+        method = method or found
+        if found is method:
+            phrase.take([index])
+    return method
+
+
+def _read_card(phrase: _Phrase, cards: Sequence[CardRef]) -> int | None:
+    """O nome inteiro de um cartão, em palavras seguidas e em qualquer lugar da frase.
+
+    Senão, a primeira palavra do nome logo depois de "no", "na", "pelo", "pela" ou "cartão", quando só
+    um cartão começa com ela: assim um cartão "Mercado Pago" não pega "mercado 50".
+    """
+    names = sorted(((card, _name_words(card)) for card in cards), key=lambda pair: -len(pair[1]))
+    for start in range(len(phrase.raw)):
+        for card, name in names:
+            if name and all(phrase.word(start + offset) == part for offset, part in enumerate(name)):
+                phrase.take(range(start, start + len(name)))
+                return card.id
+    for index in range(1, len(phrase.raw)):
+        starting = [card for card, name in names if name[:1] == [phrase.word(index)]]
+        if phrase.folded[index - 1] in CARD_LEADS and len(starting) == 1:
+            phrase.take([index])
+            return starting[0].id
+    return None
+
+
+def _description(phrase: _Phrase) -> str | None:
+    """O que sobra, trecho por trecho entre os pedaços lidos, sem as palavras de ligação nas pontas.
+
+    A primeira letra vai para maiúscula e o resto fica como foi escrito.
+    """
+    stretches: list[list[int]] = [[]]
+    for index, used in enumerate(phrase.used):
+        if used:
+            stretches.append([])
+        else:
+            stretches[-1].append(index)
+    text = " ".join(phrase.raw[index] for stretch in stretches for index in _trim(phrase, stretch))
+    if not text:
+        return None
+    return (text[0].upper() + text[1:])[:MAX_DESCRIPTION].rstrip()
+
+
+def _trim(phrase: _Phrase, stretch: list[int]) -> list[int]:
+    start, end = 0, len(stretch)
+    while start < end and phrase.folded[stretch[start]] in CONNECTORS:
+        start += 1
+    while end > start and phrase.folded[stretch[end - 1]] in CONNECTORS:
+        end -= 1
+    return stretch[start:end]
