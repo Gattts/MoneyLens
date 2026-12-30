@@ -38,6 +38,9 @@ export type InvoiceMonth = Schemas['InvoiceMonthOut']
 export type Transaction = Schemas['TransactionOut']
 export type TransactionInput = Schemas['TransactionIn']
 export type TransactionCreate = Schemas['TransactionCreate']
+/** O que a frase descreve, completado pelo histórico; o endereço só lê, nada é gravado. */
+export type TransactionDraft = Schemas['TransactionDraftOut']
+export type TransactionParseIn = Schemas['TransactionParseIn']
 
 export type Goal = Schemas['GoalOut']
 export type GoalInput = Schemas['GoalIn']
