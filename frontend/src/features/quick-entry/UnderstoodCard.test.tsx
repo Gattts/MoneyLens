@@ -105,6 +105,27 @@ describe('UnderstoodCard', () => {
     expect(screen.queryByText(/num pedaço para corrigir/)).not.toBeInTheDocument()
   })
 
+  it('a dica espera os pedaços: com as categorias ainda chegando, ela não aparece', async () => {
+    vi.mocked(api.categories.list).mockReturnValueOnce(new Promise(() => {}))
+    vi.mocked(api.cards.list).mockResolvedValue(CARDS)
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <UnderstoodCard
+          reading={base}
+          today={TODAY}
+          variant="today"
+          hint
+          onSaved={vi.fn()}
+          onCorrect={vi.fn()}
+          onDismiss={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+    const region = await screen.findByRole('region', { name: 'Entendi assim' })
+    await waitFor(() => expect(api.cards.list).toHaveBeenCalled())
+    expect(within(region).queryByText('Clique num pedaço para corrigir.')).not.toBeInTheDocument()
+  })
+
   it('na tela de toque, a dica diz tocar', async () => {
     const real = window.matchMedia
     vi.spyOn(window, 'matchMedia').mockImplementation((query: string) =>

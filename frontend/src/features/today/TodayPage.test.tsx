@@ -528,6 +528,29 @@ describe('TodayPage', () => {
       expect(field).toHaveValue('padaria 12 no débito')
     })
 
+    it('com o antigo e o novo gravando, a resposta do antigo não tira a trava do novo', async () => {
+      const { user } = show()
+      const { field, region } = await readLunch(user)
+      let first: (value: Created) => void = () => {}
+      let second: (value: Created) => void = () => {}
+      vi.mocked(api.transactions.create)
+        .mockReturnValueOnce(new Promise((resolve) => (first = resolve)))
+        .mockReturnValueOnce(new Promise((resolve) => (second = resolve)))
+      await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+      vi.mocked(api.transactions.parse).mockResolvedValue({ ...LUNCH, description: 'Uber', amount_cents: 1800 })
+      await user.clear(field)
+      await user.type(field, 'uber 18{Enter}')
+      const card = await screen.findByRole('region', { name: 'Entendi assim' })
+      await user.click(await within(card).findByRole('button', { name: 'Salvar' }))
+      await act(async () => first([entry()]))
+      field.focus()
+      await user.keyboard('{Escape}')
+      expect(shownCard()).toBeInTheDocument()
+      await act(async () => second([entry()]))
+      expect(shownCard()).not.toBeInTheDocument()
+      expect(field).toHaveValue('')
+    })
+
     it('o card novo não herda a trava do antigo: com o antigo ainda gravando, o Esc no campo fecha o novo', async () => {
       const { user } = show()
       const { field, region } = await readLunch(user)

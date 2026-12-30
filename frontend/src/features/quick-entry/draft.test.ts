@@ -175,6 +175,9 @@ describe('os textos', () => {
     ['2026-06-29', '2026-12-30', '29/06/2026'],
     ['2026-07-05', '2026-12-30', '05/07'],
     ['2026-07-01', '2026-12-30', '01/07'],
+    // A borda dos 183 dias, e o futuro distante também mostra o ano.
+    ['2026-06-30', '2026-12-30', '30/06'],
+    ['2026-12-20', '2026-01-05', '20/12/2026'],
   ])('o dia %s visto em %s é %s', (date, today, label) => expect(dateLabel(date, today)).toBe(label))
 
   it('parcelas', () => {

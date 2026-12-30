@@ -617,6 +617,22 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     expect(fieldOrNull()).not.toBeInTheDocument()
   })
 
+  it('fechar a gaveta enquanto o card grava, com a mesma frase no campo: gravado, a frase sai do campo', async () => {
+    const { user, region, lens } = await readLunch()
+    let answer: (value: Awaited<ReturnType<typeof api.transactions.create>>) => void = () => {}
+    vi.mocked(api.transactions.create).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await user.click(await within(region).findByRole('button', { name: 'Salvar' }))
+    await user.click(lens)
+    expect(fieldOrNull()).not.toBeInTheDocument()
+    await user.click(lens)
+    expect(fieldOrNull()).toHaveValue(PHRASE)
+    // Já gravada, a frase deixada no campo seria mandada de novo: o lançamento entraria duas vezes.
+    await act(async () => answer([]))
+    expect(fieldOrNull()).toHaveValue('')
+    // A gaveta reaberta é de outra vez: ela fica.
+    expect(fieldOrNull()).toBeInTheDocument()
+  })
+
   it('com o card aberto, o Esc fecha de dentro para fora: primeiro o card, depois a gaveta', async () => {
     const { user, field } = await readLunch()
     expect(field).toHaveFocus()

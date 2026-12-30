@@ -81,8 +81,13 @@ test('Pagar fatura pelo leque, em Lançamentos: o 5º atalho cabe na tela e abre
   await loginAsNewUser(page)
   await createCard(page, 'Nubank')
   await payable(page, { Nubank: 3 })
-  // O leque guarda a lista ao abrir: o clique espera os cartões, senão ele abre sem o "Pagar fatura".
-  const cardsLoaded = page.waitForResponse((response) => response.url().endsWith('/api/cards'))
+  // O leque guarda a lista ao abrir: o clique espera os cartões, senão ele abre sem o "Pagar fatura". Só vale a resposta
+  // pedida por Lançamentos: a recarga da página Cartões, depois do "Cartão cadastrado.", pode chegar logo depois daqui.
+  const cardsLoaded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/cards') &&
+      new URL(response.request().headers().referer ?? response.url()).pathname === '/lancamentos',
+  )
   await page.goto('/lancamentos')
   await (await cardsLoaded).finished()
   await page.getByRole('button', { name: 'Criar' }).click()

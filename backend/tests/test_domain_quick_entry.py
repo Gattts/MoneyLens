@@ -228,6 +228,7 @@ def test_ignores_case_and_accents_and_keeps_the_spelling():
         ("almoço 30 em novembro de 2025", day(11, 29, 2025), "Almoço"),
         ("aluguel de novembro 1500", TODAY, "Aluguel de novembro"),  # o mês sem "em" nem dia fica no texto
         ("almoço 30 31 de novembro", TODAY, "Almoço 31 de novembro"),  # dia que não existe: fica no texto
+        ("semana de provas 200", TODAY, "Semana de provas"),  # "semana" sem "passada" não é dia
     ],
 )
 def test_month_names_and_the_last_week_or_month(text, date, description):
@@ -266,6 +267,7 @@ def test_year_0000_is_not_a_year(text):
         ("presente pros meninos 80", "Presente pros meninos"),  # no meio, fica
         ("macbook pro 12000", "Macbook pro"),  # sem palavra depois, não é ligação
         ("comprei um macbook pro 12000", "Macbook pro"),
+        ("notebook 3000 pro", "Notebook pro"),  # sozinho no trecho, depois do valor: fica
     ],
 )
 def test_pro_pros_pras_and_ao_connect_only_with_a_word_after(text, description):
