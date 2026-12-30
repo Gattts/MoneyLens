@@ -209,6 +209,69 @@ def test_ignores_case_and_accents_and_keeps_the_spelling():
     assert read("Café 8").description == "Café"
 
 
+@pytest.mark.parametrize(
+    ("text", "date", "description"),
+    [
+        ("almoço 30 semana passada", day(12, 22), "Almoço"),
+        ("almoço 30 na semana passada", day(12, 22), "Almoço"),
+        ("uber 20 mês passado", day(11, 29), "Uber"),
+        ("uber 20 no mes passado", day(11, 29), "Uber"),
+        ("almoço 30 dia 5 de novembro", day(11, 5), "Almoço"),
+        ("almoço 30 5 de novembro", day(11, 5), "Almoço"),
+        ("almoço 30 dia 30 de dezembro", day(12, 30, 2025), "Almoço"),  # o mais recente até hoje
+        ("almoço 30 5 de Março", day(3, 5), "Almoço"),
+        ("almoço 30 5 de novembro de 2025", day(11, 5, 2025), "Almoço"),
+        ("almoço 30 29 de fevereiro", day(2, 29, 2024), "Almoço"),
+        ("almoço 30 em novembro", day(11, 29), "Almoço"),  # o mesmo dia de hoje, no mês dito
+        ("almoço 30 em dezembro", TODAY, "Almoço"),
+        ("almoço 30 em fevereiro", day(2, 28), "Almoço"),  # fevereiro não tem 29 em 2026
+        ("almoço 30 em novembro de 2025", day(11, 29, 2025), "Almoço"),
+        ("aluguel de novembro 1500", TODAY, "Aluguel de novembro"),  # o mês sem "em" nem dia fica no texto
+        ("almoço 30 31 de novembro", TODAY, "Almoço 31 de novembro"),  # dia que não existe: fica no texto
+    ],
+)
+def test_month_names_and_the_last_week_or_month(text, date, description):
+    assert (read(text).date, read(text).description) == (date, description)
+
+
+@pytest.mark.parametrize(
+    ("today", "text", "date"),
+    [
+        (
+            dt.date(2026, 3, 31),
+            "uber 20 mês passado",
+            dt.date(2026, 2, 28),
+        ),  # sem 31 em fevereiro, o último dia
+        (dt.date(2026, 1, 15), "uber 20 mês passado", dt.date(2025, 12, 15)),
+        (dt.date(2026, 3, 31), "uber 20 em fevereiro", dt.date(2026, 2, 28)),
+        (dt.date(2026, 3, 31), "uber 20 em abril", dt.date(2025, 4, 30)),  # abril deste ano ainda não chegou
+    ],
+)
+def test_the_last_month_and_a_named_month_keep_the_day_when_it_exists(today, text, date):
+    assert read_phrase(text, today, CARDS).date == date
+
+
+@pytest.mark.parametrize("text", ["almoço 30 em novembro de 0000", "almoço 30 5 de novembro de 0000"])
+def test_year_0000_is_not_a_year(text):
+    found = read(text)
+    assert (found.date.month, found.amount_cents) == (11, 3000)
+
+
+@pytest.mark.parametrize(
+    ("text", "description"),
+    [
+        ("paguei 50 em dinheiro pro encanador", "Encanador"),
+        ("100 pras crianças", "Crianças"),
+        ("uber 25 ao aeroporto", "Uber aeroporto"),
+        ("presente pros meninos 80", "Presente pros meninos"),  # no meio, fica
+        ("macbook pro 12000", "Macbook pro"),  # sem palavra depois, não é ligação
+        ("comprei um macbook pro 12000", "Macbook pro"),
+    ],
+)
+def test_pro_pros_pras_and_ao_connect_only_with_a_word_after(text, description):
+    assert read(text).description == description
+
+
 def test_dictation_punctuation_stays_out():  # Review Focus 1
     assert read("Gastei R$ 32,00 no almoço.") == Reading("Almoço", E, 3200, 1, TODAY, None, None)
     assert read("Uber, 23,90, no Pix!") == Reading("Uber", E, 2390, 1, TODAY, PIX, None)

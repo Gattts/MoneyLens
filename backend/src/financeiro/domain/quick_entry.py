@@ -4,6 +4,7 @@ As comparações usam a forma dobrada (minúsculas e sem acentos), e a descriç�
 original. A categoria e a forma de pagamento que a frase não diz vêm depois, do histórico da pessoa.
 """
 
+import calendar
 import datetime as dt
 import re
 import unicodedata
@@ -34,6 +35,8 @@ EXPENSE_VERBS = frozenset({"gastei", "gasto", "paguei", "pago", "comprei"})
 CONNECTORS = frozenset(
     {"no", "na", "em", "de", "do", "da", "com", "pra", "para", "por", "pelo", "pela", "o", "a", "um", "uma"}
 )
+# Ligam só quando vem outra palavra depois: sai o "pro" de "pro encanador", fica o de "Macbook pro".
+LEADING_CONNECTORS = frozenset({"pro", "pros", "pras", "ao"})
 CARD_WORD = "cartao"
 CURRENCY_WORDS = frozenset({"reais", "real", "conto", "contos"})
 INSTALLMENT_WORDS = frozenset({"vezes", "parcelas"})
@@ -52,6 +55,20 @@ PAYMENT_WORDS: dict[str, PaymentMethod] = {
     "cartao": PaymentMethod.CREDIT_CARD,
 }
 RELATIVE_DAYS: dict[str, int] = {"hoje": 0, "ontem": -1, "anteontem": -2, "amanha": 1}
+MONTHS: dict[str, int] = {
+    "janeiro": 1,
+    "fevereiro": 2,
+    "marco": 3,
+    "abril": 4,
+    "maio": 5,
+    "junho": 6,
+    "julho": 7,
+    "agosto": 8,
+    "setembro": 9,
+    "outubro": 10,
+    "novembro": 11,
+    "dezembro": 12,
+}
 WEEKDAYS: dict[str, int] = {
     "segunda": 0,
     "terca": 1,
@@ -68,6 +85,7 @@ DOT_DECIMAL = re.compile(r"([0-9]+)\.([0-9]{2})")
 TIMES = re.compile(r"([0-9]{1,2})x")
 SMALL_NUMBER = re.compile(r"[0-9]{1,2}")
 DAY_MONTH = re.compile(r"([0-9]{1,2})/([0-9]{1,2})(?:/([0-9]{4}))?")
+YEAR = re.compile(r"[0-9]{4}")
 
 
 @dataclass(frozen=True)
@@ -198,7 +216,15 @@ def _read_kind(phrase: _Phrase, card_words: set[int]) -> Kind:
 def _read_date(phrase: _Phrase, today: dt.date) -> dt.date:
     """A primeira forma de dia que dá uma data existente dentro dos limites do app; sem nenhuma, hoje."""
     for index in range(len(phrase.raw)):
-        for form in (_relative_day, _weekday, _day_number, _day_month):
+        for form in (
+            _relative_day,
+            _last_week_or_month,
+            _weekday,
+            _day_number,
+            _day_of_month,
+            _in_month,
+            _day_month,
+        ):
             found = form(phrase, index, today)
             if found is not None and MIN_DATE <= found[0] <= MAX_DATE:
                 phrase.take(found[1])
@@ -209,6 +235,17 @@ def _read_date(phrase: _Phrase, today: dt.date) -> dt.date:
 def _relative_day(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
     offset = RELATIVE_DAYS.get(phrase.word(index))
     return None if offset is None else (today + dt.timedelta(days=offset), [index])
+
+
+def _last_week_or_month(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
+    """ "semana passada" é 7 dias atrás; "mês passado", o mesmo dia no mês anterior (ou o último dia dele)."""
+    span = phrase.word(index)
+    if span not in {"semana", "mes"} or phrase.word(index + 1) not in PAST_WORDS:
+        return None
+    if span == "semana":
+        return today - dt.timedelta(days=DAYS_IN_WEEK), [index, index + 1]
+    year, month = (today.year, today.month - 1) if today.month > 1 else (today.year - 1, MONTHS_IN_YEAR)
+    return _clamped(year, month, today.day), [index, index + 1]
 
 
 def _weekday(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
@@ -232,9 +269,12 @@ def _weekday(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
 
 
 def _day_number(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
-    """ "dia 15" (o dia 15 mais recente até hoje) e "dia 15/12"."""
+    """ "dia 15" (o dia 15 mais recente até hoje), "dia 15 de dezembro" e "dia 15/12"."""
     if phrase.word(index) != "dia":
         return None
+    named = _day_of_month(phrase, index + 1, today)
+    if named is not None:
+        return named[0], [index, *named[1]]
     following = phrase.word(index + 1)
     if SMALL_NUMBER.fullmatch(following):
         found = _recent_day(today, int(following))
@@ -254,6 +294,46 @@ def _recent_day(today: dt.date, number: int) -> dt.date | None:
     return None
 
 
+def _day_of_month(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
+    """ "5 de novembro": a data mais recente até hoje com esse dia e mês; com "de 2025" depois, nesse ano."""
+    number, month = phrase.word(index), MONTHS.get(phrase.word(index + 2))
+    if not SMALL_NUMBER.fullmatch(number) or phrase.word(index + 1) != "de" or month is None:
+        return None
+    indices = [index, index + 1, index + 2]
+    year = _year_after(phrase, index + 3)
+    if year is not None:
+        found = _safe_date(year, month, int(number))
+        return None if found is None else (found, [*indices, index + 3, index + 4])
+    found = _recent_date(today, month, int(number))
+    return None if found is None else (found, indices)
+
+
+def _in_month(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
+    """ "em novembro": o mesmo dia de hoje (ou o último do mês) no novembro mais recente até hoje.
+
+    Com "de 2025" depois, no novembro desse ano. O mês sozinho ("aluguel de novembro") não é dia: fica
+    no texto.
+    """
+    month = MONTHS.get(phrase.word(index + 1))
+    if phrase.word(index) != "em" or month is None:
+        return None
+    indices = [index, index + 1]
+    year = _year_after(phrase, index + 2)
+    if year is None:
+        year = today.year if month <= today.month else today.year - 1
+    else:
+        indices += [index + 2, index + 3]
+    return _clamped(year, month, today.day), indices
+
+
+def _year_after(phrase: _Phrase, index: int) -> int | None:
+    """O ano de "de 2025", a partir de `index`. "0000" não é ano: fica no texto."""
+    following = phrase.word(index + 1)
+    if phrase.word(index) != "de" or not YEAR.fullmatch(following) or int(following) < dt.MINYEAR:
+        return None
+    return int(following)
+
+
 def _day_month(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
     """ "15/12" é a data mais recente até hoje com esse dia e mês; "15/12/2026" vale como está."""
     match = DAY_MONTH.fullmatch(phrase.word(index))
@@ -263,11 +343,22 @@ def _day_month(phrase: _Phrase, index: int, today: dt.date) -> _Found | None:
     if match[3] is not None:
         found = _safe_date(int(match[3]), month, day)
         return None if found is None else (found, [index])
+    found = _recent_date(today, month, day)
+    return None if found is None else (found, [index])
+
+
+def _recent_date(today: dt.date, month: int, day: int) -> dt.date | None:
+    """A data mais recente até hoje com esse dia e mês; o 29/02 pode estar anos atrás."""
     for year in range(today.year, today.year - LEAP_LOOKBACK_YEARS - 1, -1):
         found = _safe_date(year, month, day)
         if found is not None and found <= today:
-            return found, [index]
+            return found
     return None
+
+
+def _clamped(year: int, month: int, day: int) -> dt.date:
+    """O dia no mês; sem esse dia no mês (31 em abril), o último dele."""
+    return dt.date(year, month, min(day, calendar.monthrange(year, month)[1]))
 
 
 def _safe_date(year: int, month: int, day: int) -> dt.date | None:
@@ -439,7 +530,10 @@ def _description(phrase: _Phrase) -> str | None:
 
 def _trim(phrase: _Phrase, stretch: list[int]) -> list[int]:
     start, end = 0, len(stretch)
-    while start < end and phrase.folded[stretch[start]] in CONNECTORS:
+    while start < end and (
+        phrase.folded[stretch[start]] in CONNECTORS
+        or (phrase.folded[stretch[start]] in LEADING_CONNECTORS and start + 1 < end)
+    ):
         start += 1
     while end > start and phrase.folded[stretch[end - 1]] in CONNECTORS:
         end -= 1
