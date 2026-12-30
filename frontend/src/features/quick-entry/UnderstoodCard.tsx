@@ -568,15 +568,17 @@ function DateControl({ date, today, onPick, onType }: DateControlProps) {
           { day: today, text: 'Hoje' },
           { day: yesterday, text: 'Ontem' },
         ].map(({ day, text }) => (
+          // O escolhido, como nas outras listas do card: o ✓ e o negrito, e não só a cor.
           <Button
             key={text}
             type="button"
             variant="outline"
             aria-pressed={date === day}
-            className={cn('h-auto flex-1', TOUCH)}
+            className={cn('h-auto flex-1 aria-pressed:bg-muted aria-pressed:font-semibold', TOUCH)}
             onClick={() => onPick(day)}
           >
             {text}
+            {date === day && <CheckIcon aria-hidden className="size-4 shrink-0" />}
           </Button>
         ))}
       </div>

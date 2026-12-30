@@ -210,6 +210,17 @@ describe('UnderstoodCard', () => {
     expect(screen.getByLabelText('Escolher a data')).toBeInTheDocument()
   })
 
+  it('no controle do dia, o escolhido (Hoje ou Ontem) mostra o ✓', async () => {
+    const { user } = show()
+    await user.click(await piece('Dia: Hoje'))
+    expect(screen.getByRole('button', { name: 'Hoje' }).querySelector('svg')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Ontem' }).querySelector('svg')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Ontem' }))
+    await user.click(await piece('Dia: Ontem'))
+    expect(screen.getByRole('button', { name: 'Ontem' }).querySelector('svg')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Hoje' }).querySelector('svg')).toBeNull()
+  })
+
   it('as parcelas', async () => {
     const { user } = show({ installments: 3, amount_cents: 30000 })
     await user.click(await piece('Parcelas: 3× de R$ 100,00'))
