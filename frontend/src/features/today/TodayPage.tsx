@@ -81,6 +81,13 @@ export function TodayPage() {
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [showingCard])
 
+  // A gaveta da lente aberta esconde o campo da Hoje: uma escuta dele em andamento para, senão a frase dita viraria um
+  // card escondido, sem nenhum "ouvindo" à vista.
+  const cancelSpeech = speech.cancel
+  useEffect(() => {
+    if (lensDrawerOpen) cancelSpeech()
+  }, [lensDrawerOpen, cancelSpeech])
+
   // Virada do dia com a tela aberta: as somas e as listas passam para o dia novo, buscando de novo.
   const shownDay = useRef(today)
   useEffect(() => {

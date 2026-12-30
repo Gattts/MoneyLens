@@ -645,6 +645,24 @@ describe('TodayPage', () => {
       expect(Fake.instances.at(-1)!.start).toHaveBeenCalledTimes(1)
     })
 
+    it('a gaveta da lente aberta corta a escuta da Hoje: a frase dita depois não vira card escondido', async () => {
+      rememberNotice('ana')
+      vi.mocked(api.categories.list).mockResolvedValue([MEAL])
+      vi.mocked(api.transactions.parse).mockResolvedValue(LUNCH)
+      const { user, setDrawer } = showInShell()
+      await user.click(screen.getByRole('button', { name: 'Falar' }))
+      const recognition = Fake.instances.at(-1)!
+      act(() => recognition.emitStart())
+      setDrawer(true)
+      expect(recognition.abort).toHaveBeenCalledTimes(1)
+      act(() => recognition.emitResult('gastei 32 no almoço', true))
+      act(() => recognition.emitEnd())
+      setDrawer(false)
+      expect(api.transactions.parse).not.toHaveBeenCalled()
+      expect(screen.queryByRole('region', { name: 'Entendi assim' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Falar' })).toHaveAttribute('aria-pressed', 'false')
+    })
+
     it('depois do erro da voz, escrever e mandar uma frase tira o erro', async () => {
       vi.mocked(api.categories.list).mockResolvedValue([MEAL])
       vi.mocked(api.transactions.parse).mockResolvedValue(LUNCH)
