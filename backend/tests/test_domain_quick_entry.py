@@ -185,6 +185,14 @@ def test_a_first_word_shared_by_two_cards_is_not_a_card():
     assert read("uber 20 no itau black", cards).card_id == 4
 
 
+def test_the_longest_card_name_wins():
+    # "Itaú", o mais antigo, vem antes na lista e é o começo de "Itaú Black": o nome inteiro vai no Black.
+    cards = [CardRef(4, "Itaú"), CardRef(7, "Itaú Black")]
+    reading = read("uber 20 no itau black", cards)
+    assert (reading.payment_method, reading.card_id, reading.description) == (CREDIT, 7, "Uber")
+    assert read("uber 20 no itau", cards).card_id == 4
+
+
 def test_income_never_goes_on_credit():
     reading = read("recebi 200 no crédito")
     assert (reading.kind, reading.payment_method, reading.description) == (R, None, "Crédito")

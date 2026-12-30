@@ -342,6 +342,8 @@ const LUNCH: TransactionDraft = {
   category_id: 10,
 }
 
+const MARKET = { ...MEAL, id: 11, name: 'Mercado', icon: '🛒', default_bucket: 'needs' } as Category
+
 const PHRASE = 'gastei 32 no almoço'
 const fieldOrNull = () => screen.queryByRole('textbox', { name: 'Lançar com uma frase' })
 const dockNav = () => screen.queryByRole('navigation', { name: 'Principal' })
@@ -398,6 +400,21 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     expect(lens).toHaveAttribute('aria-expanded', 'true')
   })
 
+  it('com o teclado aberto, a gaveta recebe a altura dele, para subir acima', async () => {
+    // A área visível, de mentira: o teclado tira 300 px de baixo (o jsdom não tem uma).
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: Object.assign(new EventTarget(), { height: window.innerHeight - 300, offsetTop: 0 }),
+    })
+    try {
+      await openDrawer()
+      const drawer = document.querySelector<HTMLElement>('[data-lens-drawer]')
+      expect(drawer?.style.getPropertyValue('--keyboard-inset')).toBe('300px')
+    } finally {
+      Reflect.deleteProperty(window, 'visualViewport')
+    }
+  })
+
   it('a frase mostra o Entendi assim na gaveta e fecha o leque', async () => {
     const { region } = await readLunch()
     expect(region.closest('[data-lens-drawer]')).not.toBeNull()
@@ -434,6 +451,25 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Lançamento' }))
     const empty = await screen.findByRole('dialog', { name: 'Novo lançamento' })
     expect(within(empty).getByLabelText('Descrição')).toHaveValue('')
+  })
+
+  it('corrigir um pedaço na gaveta: o toque na opção e o Esc no controle não fecham o card nem a gaveta', async () => {
+    vi.mocked(api.categories.list).mockResolvedValue([MEAL, MARKET])
+    const { user, region } = await readLunch()
+    await user.click(await within(region).findByRole('button', { name: 'Categoria: 🍽️ Comida fora' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Categoria' })).getByRole('button', { name: '🛒 Mercado' }),
+    )
+    expect(await within(region).findByRole('button', { name: 'Categoria: 🛒 Mercado' })).toBeInTheDocument()
+    expect(fieldOrNull()).toBeInTheDocument()
+
+    // O Esc fecha só o controle aberto: o card, com a correção, e a gaveta ficam.
+    await user.click(within(region).getByRole('button', { name: 'Categoria: 🛒 Mercado' }))
+    expect(screen.getByRole('dialog', { name: 'Categoria' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Categoria' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Entendi assim' })).toBeInTheDocument()
+    expect(fieldOrNull()).toBeInTheDocument()
   })
 
   it('o X do card fecha só o card: a frase fica no campo, que ganha o foco', async () => {
@@ -491,6 +527,16 @@ describe('AppLayout: a gaveta da lente no celular', () => {
     const overlay = document.querySelector('[data-slot="dialog-overlay"]')
     expect(overlay).not.toBeNull()
     fireEvent.pointerDown(overlay!)
+    expect(screen.getByRole('textbox', { name: 'Lançar com uma frase', hidden: true })).toBeInTheDocument()
+  })
+
+  it('o "Continuar" do aviso da voz, aberto pela gaveta, começa a ouvir com a gaveta aberta', async () => {
+    const { user } = await openDrawer()
+    await user.click(screen.getByRole('button', { name: 'Falar' }))
+    const notice = await screen.findByRole('dialog', { name: 'Antes de falar' })
+    await user.click(within(notice).getByRole('button', { name: 'Continuar' }))
+    expect(Recognition.instances).toHaveLength(1)
+    expect(Recognition.instances[0].start).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('textbox', { name: 'Lançar com uma frase', hidden: true })).toBeInTheDocument()
   })
 

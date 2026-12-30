@@ -25,8 +25,12 @@ const base: TransactionDraft = {
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => (resolve = done))
-  return { promise, resolve }
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done
+    reject = fail
+  })
+  return { promise, resolve, reject }
 }
 
 describe('useQuickEntry', () => {
@@ -68,6 +72,32 @@ describe('useQuickEntry', () => {
     await act(async () => first.resolve({ ...base, amount_cents: 3200 }))
     expect(result.current.reading?.amount_cents).toBe(3500)
     expect(result.current.text).toBe('almoço 35')
+  })
+
+  it('a falha atrasada de uma frase antiga não vira erro em cima do card da frase nova', async () => {
+    const first = deferred<TransactionDraft>()
+    const second = deferred<TransactionDraft>()
+    vi.mocked(api.transactions.parse).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const { result } = renderHook(() => useQuickEntry())
+    act(() => result.current.submit('almoço 32'))
+    act(() => result.current.submit('almoço 35'))
+    await act(async () => second.resolve({ ...base, amount_cents: 3500 }))
+    await act(async () => first.reject(new Error('rede')))
+    expect(result.current.status).toBe('idle')
+    expect(result.current.reading?.amount_cents).toBe(3500)
+  })
+
+  it('uma frase nova tira o card da anterior na hora, antes de a leitura chegar', async () => {
+    vi.mocked(api.transactions.parse)
+      .mockResolvedValueOnce(base)
+      .mockReturnValueOnce(new Promise(() => {}))
+    const { result } = renderHook(() => useQuickEntry())
+    await act(async () => result.current.submit('almoço 32'))
+    expect(result.current.reading).toEqual(base)
+    // O card antigo, com o "Salvar", não pode ficar na tela enquanto a frase do campo já é outra.
+    act(() => result.current.submit('almoço 35'))
+    expect(result.current.reading).toBeNull()
+    expect(result.current.status).toBe('reading')
   })
 
   it('manda a data do aparelho na hora do envio', () => {

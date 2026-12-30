@@ -76,12 +76,13 @@ function show(reading: Partial<TransactionDraft> = {}, { cards = CARDS }: { card
   vi.mocked(api.categories.list).mockResolvedValue(CATEGORIES)
   vi.mocked(api.cards.list).mockResolvedValue(cards)
   const handlers = { onSaved: vi.fn(), onCorrect: vi.fn(), onDismiss: vi.fn() }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <UnderstoodCard reading={{ ...base, ...reading }} today={TODAY} variant="today" {...handlers} />
     </QueryClientProvider>,
   )
-  return { user: userEvent.setup(), ...handlers }
+  return { user: userEvent.setup(), client, ...handlers }
 }
 
 describe('UnderstoodCard', () => {
@@ -223,6 +224,16 @@ describe('UnderstoodCard', () => {
     expect(await piece('Parcelas: 2× de R$ 150,00')).toBeInTheDocument()
   })
 
+  it('com uma parcela só, o pedaço das parcelas some e o foco vai para o do dia, ao lado', async () => {
+    const { user } = show({ installments: 3, amount_cents: 30000 })
+    await user.click(await piece('Parcelas: 3× de R$ 100,00'))
+    const count = screen.getByRole('spinbutton', { name: 'Parcelas' })
+    await user.clear(count)
+    await user.type(count, '1{Enter}')
+    expect(screen.queryByRole('button', { name: /^Parcelas/ })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: named('Dia: Hoje') })).toHaveFocus())
+  })
+
   it('o que falta aparece com ícone e texto', async () => {
     show({ amount_cents: null })
     const amount = await piece('Valor: Quanto foi?')
@@ -270,6 +281,14 @@ describe('UnderstoodCard', () => {
     await act(async () => finish([entry()]))
   })
 
+  it('depois de salvar, manda atualizar os dados das telas (a Hoje mostra o lançamento novo)', async () => {
+    const { user, client, onSaved } = show()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    await user.click(await screen.findByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    expect(invalidate).toHaveBeenCalledTimes(1)
+  })
+
   it('com parcelas, o aviso diz quantas', async () => {
     vi.mocked(api.transactions.create).mockResolvedValue([entry({ id: 1 }), entry({ id: 2 }), entry({ id: 3 })])
     const { user, onSaved } = show({ installments: 3 })
@@ -295,6 +314,19 @@ describe('UnderstoodCard', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('O servidor não respondeu.'))
     expect(api.transactions.create).toHaveBeenCalledTimes(2)
     expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it('corrigir um pedaço tira a recusa do servidor, que era do rascunho anterior', async () => {
+    vi.mocked(api.transactions.create).mockRejectedValueOnce(
+      new ApiError(422, 'x', { category_id: 'Escolha uma categoria de despesa.' }),
+    )
+    const { user } = show()
+    await user.click(await screen.findByRole('button', { name: 'Salvar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Escolha uma categoria de despesa.')
+    await user.click(await piece('Categoria: 🍽️ Comida fora'))
+    await user.click(screen.getByRole('button', { name: '🛒 Mercado' }))
+    expect(await piece('Categoria: 🛒 Mercado')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('"Corrigir" entrega o rascunho corrigido', async () => {

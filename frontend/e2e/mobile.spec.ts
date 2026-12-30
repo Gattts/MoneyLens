@@ -407,6 +407,45 @@ test('no celular, tocar na lente põe o campo na barra, e a frase mostra o card 
   expect(overflow).toBeLessThanOrEqual(0)
 })
 
+type WithKeyboard = Window & { openKeyboard: (height: number) => void }
+
+// Spec 8.5: com o teclado aberto, a gaveta sobe o que ele tira de baixo. O teclado, de mentira: a área visível
+// (visualViewport) encolhe por baixo, como no Chrome do Android, e avisa com o resize. O aparelho de verdade fica
+// com o dono (spec 12); aqui, a conta e o CSS que levam a medida até a barra.
+test('no celular, com o teclado aberto, o campo da gaveta sobe acima dele', async ({ page }) => {
+  await page.addInitScript(() => {
+    let keyboard = 0
+    const viewport = new EventTarget()
+    Object.defineProperties(viewport, {
+      width: { get: () => window.innerWidth },
+      height: { get: () => window.innerHeight - keyboard },
+      offsetTop: { value: 0 },
+      offsetLeft: { value: 0 },
+      scale: { value: 1 },
+    })
+    Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true })
+    ;(window as WithKeyboard).openKeyboard = (height) => {
+      keyboard = height
+      viewport.dispatchEvent(new Event('resize'))
+    }
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginAsNewUser(page)
+  await navigate(page, 'Lançamentos')
+  await page.getByRole('button', { name: 'Criar' }).click()
+  const pill = page.locator('[data-lens-drawer] form')
+  await expect(pill).toBeVisible()
+  const bottom = async () => {
+    const box = (await pill.boundingBox())!
+    return Math.round(box.y + box.height)
+  }
+  const resting = await bottom()
+  await page.evaluate(() => (window as WithKeyboard).openKeyboard(300))
+  await expect.poll(bottom).toBe(resting - 300)
+  await page.evaluate(() => (window as WithKeyboard).openKeyboard(0))
+  await expect.poll(bottom).toBe(resting)
+})
+
 test('no celular, segurar a lente ouve e mostra o card', async ({ page }) => {
   // A voz do navegador, de mentira: começa 50 ms depois do start(), manda a frase parcial em 300 ms e a final, com o
   // fim da escuta, em 900 ms. O aviso da primeira vez já foi aceito.

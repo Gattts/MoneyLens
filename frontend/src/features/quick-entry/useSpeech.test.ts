@@ -158,6 +158,27 @@ describe('useSpeech', () => {
     expect(onFinal).not.toHaveBeenCalled()
   })
 
+  it('o erro no meio da frase não manda o parcial para a leitura', () => {
+    const { result, onFinal } = listen()
+    act(() => result.current.start())
+    act(() => last().emitStart())
+    act(() => last().emitResult('almoço 32', false))
+    act(() => last().emitError('network'))
+    expect(result.current.error).toBe('O reconhecimento de voz precisa de internet.')
+    expect(onFinal).not.toHaveBeenCalled()
+  })
+
+  it('um resultado que chega depois do final não manda outra frase', () => {
+    const { result, onFinal } = listen()
+    act(() => result.current.start())
+    act(() => last().emitStart())
+    act(() => last().emitResult('almoço 32', true))
+    act(() => last().emitResult('almoço 32 reais', true))
+    act(() => last().emitEnd())
+    expect(onFinal).toHaveBeenCalledTimes(1)
+    expect(onFinal).toHaveBeenCalledWith('almoço 32')
+  })
+
   it('o erro sai na próxima escuta', () => {
     const { result } = listen()
     act(() => result.current.start())
@@ -172,6 +193,15 @@ describe('useSpeech', () => {
     act(() => result.current.start())
     expect(result.current.error).toBe(BLOCKED)
     expect(result.current.listening).toBe(false)
+  })
+
+  it('o toque recusado antes do onstart (o microfone bloqueado no Chrome) mostra o erro, e não a dica', () => {
+    const { result } = listen()
+    act(() => result.current.start())
+    act(() => last().emitError('not-allowed'))
+    expect(result.current.error).toBe(BLOCKED)
+    expect(result.current.hint).toBeNull()
+    expect(Fake.instances).toHaveLength(1)
   })
 
   it('o segurar recusado duas vezes vira a dica, sem erro', () => {
@@ -208,6 +238,21 @@ describe('useSpeech', () => {
     expect(result.current.listening).toBe(true)
     expect(result.current.hint).toBeNull()
     expect(result.current.error).toBeNull()
+  })
+
+  it('depois da nova tentativa ao soltar, o próximo segurar que começa não é trocado por outro ao soltar', () => {
+    Fake.failStarts = 1
+    const { result } = listen()
+    act(() => result.current.start({ fromHold: true }))
+    act(() => result.current.release())
+    act(() => last().emitStart())
+    act(() => last().emitEnd())
+    act(() => result.current.start({ fromHold: true }))
+    act(() => last().emitStart())
+    act(() => result.current.release())
+    expect(Fake.instances).toHaveLength(3)
+    expect(last().abort).not.toHaveBeenCalled()
+    expect(result.current.listening).toBe(true)
   })
 
   it('soltar depois de um segurar que deu certo não abre outra escuta', () => {
