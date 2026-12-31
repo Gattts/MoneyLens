@@ -107,7 +107,6 @@ export function fixasInside(leftover: Leftover, asOf: string): PendingFixa[] {
 }
 
 export interface LeftoverStat {
-  title: string
   cents: number
   /** `result`: segue o sinal; `danger`: a falta, já sem sinal, sai como saída. */
   tone: 'result' | 'danger'
@@ -123,9 +122,10 @@ export interface LeftoverStat {
 }
 
 /**
- * O 4º número do Painel. Com saldo informado: "Vai sobrar/faltar até DD/MM" (o "faltar" sem sinal, em vermelho). A
- * dica é "Já está negativo" se o saldo de hoje já é negativo; senão "Fica negativo em DD/MM" se o fim é positivo mas
- * algum dia fica negativo; senão o resultado do mês. Sem projeção ou sem saldo, fica o "Resultado do mês" de antes.
+ * A frase do alto do Resumo e o 4º chip. Com saldo informado: "Vai sobrar/faltar R$ X até DD/MM." (o "faltar" sem
+ * sinal, em vermelho). O chip é "Já está negativo" se o saldo de hoje já é negativo; senão "Fica negativo em DD/MM" se
+ * o fim é positivo mas algum dia fica negativo; senão o resultado do mês. Sem projeção ou sem saldo, a frase é o
+ * resultado do mês ("Sobraram"/"Faltaram" num mês que passou), e o chip, o realizado até agora.
  */
 export function leftoverStat(
   leftover: Leftover | undefined,
@@ -145,7 +145,6 @@ export function leftoverStat(
           }
         : { before: 'Resultado do mês: ', after: '.', saysDirection: false }
     return {
-      title: 'Resultado do mês',
       cents: resultCents,
       tone: 'result',
       hint: 'Realizado até agora',
@@ -170,7 +169,6 @@ export function leftoverStat(
   }
   return end >= 0
     ? {
-        title: `Vai sobrar até ${until}`,
         cents: end,
         tone: 'result',
         hint,
@@ -179,7 +177,6 @@ export function leftoverStat(
         sentence: { before: 'Vai sobrar ', after: ` até ${until}.`, saysDirection: true },
       }
     : {
-        title: `Vai faltar até ${until}`,
         cents: -end,
         tone: 'danger',
         hint,

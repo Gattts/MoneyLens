@@ -1,7 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
 import { MASKED_AMOUNT, useValuesHidden } from '@/lib/hidden-values'
 import { directionOf, formatCentsVisible } from '@/lib/money'
 import { cn } from '@/lib/utils'
@@ -111,21 +110,6 @@ export function StatCard({ title, cents, hint, tone }: StatCardProps) {
         </CardTitle>
       </CardHeader>
       {hint && <CardContent className="text-xs text-muted-foreground">{masked(hint)}</CardContent>}
-    </Card>
-  )
-}
-
-/** O lugar de um `StatCard` enquanto o número dele não chega: mesmo tamanho, sem texto para o leitor de tela. */
-export function StatCardSkeleton() {
-  return (
-    <Card aria-hidden="true">
-      <CardHeader>
-        <Skeleton className="h-5 w-28" />
-        <Skeleton className="h-8 w-36" />
-      </CardHeader>
-      <CardContent>
-        <Skeleton className="h-4 w-44" />
-      </CardContent>
     </Card>
   )
 }

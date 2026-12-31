@@ -51,7 +51,7 @@ export function spendLevel(cents: number, max: number): SpendLevel {
 }
 
 /** A fatura de um cartão que vence no mês (a mesma do card Cartões do Resumo). */
-export interface MonthInvoice {
+interface MonthInvoice {
   card: Card
   invoice: Invoice
 }
