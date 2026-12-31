@@ -122,7 +122,7 @@ describe('MoneyCard', () => {
     await screen.findByText('Saldo de hoje')
     expect(screen.queryByText('Para resolver')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Confirmar/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Marcar como paga' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Marcar como paga/ })).not.toBeInTheDocument()
   })
 
   it('Lançados hoje mostra os 3 últimos e leva para Lançamentos', async () => {

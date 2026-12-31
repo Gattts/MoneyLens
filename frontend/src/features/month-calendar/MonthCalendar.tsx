@@ -61,11 +61,6 @@ function offsetOf(key: string, day: string): number | null {
 }
 
 /**
- * O calendário do mês no Resumo: cada dia com o tom do gasto e os pontos das contas, e o painel do dia escolhido. As
- * contas são as fixas a confirmar do mês (`pending`, do resumo do mês) e a fatura de cada cartão que vence no mês. A
- * grade é uma parada só no Tab; as setas andam sem escolher, e o clique, o Enter ou o Espaço escolhem.
- */
-/**
  * A marca de uma conta no dia: a vencer é um anel vazado; a vencida, o ponto vermelho cheio. A forma separa as duas
  * também para quem não distingue as cores (na Cobre, o tom da marca e o vermelho ficam quase iguais).
  */
@@ -82,6 +77,11 @@ function BillDot({ bill }: { bill: 'a-vencer' | 'vencida' }) {
   )
 }
 
+/**
+ * O calendário do mês no Resumo: cada dia com o tom do gasto e os pontos das contas, e o painel do dia escolhido. As
+ * contas são as fixas a confirmar do mês (`pending`, do resumo do mês) e a fatura de cada cartão que vence no mês. A
+ * grade é uma parada só no Tab; as setas andam sem escolher, e o clique, o Enter ou o Espaço escolhem.
+ */
 export function MonthCalendar({
   month,
   today,
