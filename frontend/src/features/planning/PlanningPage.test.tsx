@@ -115,6 +115,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  document.documentElement.style.removeProperty('scroll-padding-top')
+  document.documentElement.style.removeProperty('scroll-padding-bottom')
 })
 
 describe('PlanningPage', () => {
@@ -245,5 +247,63 @@ describe('PlanningPage', () => {
     renderPlanning('/planejamento#previsao')
     await waitFor(() => expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'start' }))
     expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao'))
+  })
+
+  it('chegando com #anual, a Previsão do mês por último (acima do Anual) não faz a página rolar antes', async () => {
+    const month = held<Forecast>()
+    vi.mocked(api.forecast.month).mockReturnValue(month.promise)
+    renderPlanning('/planejamento#anual')
+    expect(await screen.findByText(/Em 2026/)).toBeInTheDocument()
+    expect(await screen.findByText('Comida fora')).toBeInTheDocument()
+    await waitFor(() => expect(api.forecast.models).toHaveBeenCalled())
+    await act(async () => {})
+    expect(scrolled()).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).not.toHaveFocus()
+    await act(async () => month.release(forecast()))
+    await waitFor(() => expect(scrolled()).toHaveBeenCalledTimes(1))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('anual'))
+    expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).toHaveFocus()
+  })
+
+  it('chegando com #anual, o próprio Anual por último não faz a página rolar antes de ele chegar', async () => {
+    const year = held<YearSummary>()
+    vi.mocked(api.summary.year).mockReturnValue(year.promise)
+    renderPlanning('/planejamento#anual')
+    expect(await screen.findByText('Comida fora')).toBeInTheDocument()
+    expect(await screen.findByText('Este mês')).toBeInTheDocument()
+    await act(async () => {})
+    expect(scrolled()).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).not.toHaveFocus()
+    await act(async () => year.release(yearSummary()))
+    await waitFor(() => expect(scrolled()).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).toHaveFocus()
+  })
+
+  // A barra do topo e a de baixo ficam por cima da página: o scroll-padding do html diz quanto cada uma cobre.
+  it('com o título atrás da barra do topo, a seção vai para o alto da tela', async () => {
+    document.documentElement.style.setProperty('scroll-padding-top', '64px')
+    headingsAt(20)
+    renderPlanning('/planejamento#tetos')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Tetos' })).toHaveFocus())
+    expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'start' })
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('tetos'))
+  })
+
+  it('com o título atrás da barra de baixo, a seção vai para o alto da tela', async () => {
+    document.documentElement.style.setProperty('scroll-padding-bottom', '96px')
+    headingsAt(window.innerHeight - 60)
+    renderPlanning('/planejamento#previsao')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Previsão' })).toHaveFocus())
+    expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'start' })
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao'))
+  })
+
+  it('com as barras e o título entre elas, a página não rola', async () => {
+    document.documentElement.style.setProperty('scroll-padding-top', '64px')
+    document.documentElement.style.setProperty('scroll-padding-bottom', '96px')
+    headingsAt(64)
+    renderPlanning('/planejamento#tetos')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Tetos' })).toHaveFocus())
+    expect(scrolled()).not.toHaveBeenCalled()
   })
 })

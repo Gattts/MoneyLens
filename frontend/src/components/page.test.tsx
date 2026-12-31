@@ -36,6 +36,23 @@ describe('PageHeader', () => {
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
   })
 
+  // O título só recebe o foco pelo código (na chegada pelo #): com ou sem a frase (a seção em erro fica sem ela), ele
+  // não ganha o anel de foco. Um título sem headingId não muda.
+  it.each([
+    ['com a frase', 'Frase.'],
+    ['sem a frase', undefined],
+  ])('com headingId, %s, o título fica sem o anel de foco', (_, sentence) => {
+    render(<PageHeader title="Previsão" sentence={sentence} level={2} headingId="previsao-titulo" />)
+    expect(screen.getByRole('heading', { level: 2, name: 'Previsão' })).toHaveClass('outline-none')
+  })
+
+  it('sem headingId, o título não recebe o foco nem perde o anel', () => {
+    render(<PageHeader title="Lançamentos" sentence="Frase." />)
+    const heading = screen.getByRole('heading', { level: 1, name: 'Lançamentos' })
+    expect(heading).not.toHaveAttribute('tabindex')
+    expect(heading).not.toHaveClass('outline-none')
+  })
+
   it('mês de outro ano mostra o ano', () => {
     render(<PageHeader title="Lançamentos" month="2025-12" sentence="Frase." />)
     expect(screen.getByText('· dezembro de 2025')).toBeInTheDocument()

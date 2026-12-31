@@ -1,8 +1,9 @@
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setValuesHidden } from '@/lib/hidden-values'
-import type { Card, Category, Transaction } from '@/lib/types'
+import type { Card, Category, Goal, Transaction } from '@/lib/types'
 
 import { TransactionsByDay } from './TransactionsByDay'
 
@@ -42,16 +43,16 @@ function row(overrides: Partial<Transaction>): Transaction {
   }
 }
 
-function renderRows(rows: Transaction[]) {
+function renderRows(rows: Transaction[], { goals = [] as Goal[], onEdit = vi.fn(), onDelete = vi.fn() } = {}) {
   render(
     <TransactionsByDay
       rows={rows}
       categories={[CATEGORY]}
       cards={[CARD]}
-      goals={[]}
+      goals={goals}
       today={TODAY}
-      onEdit={vi.fn()}
-      onDelete={vi.fn()}
+      onEdit={onEdit}
+      onDelete={onDelete}
     />,
   )
 }
@@ -157,5 +158,58 @@ describe('TransactionsByDay, os dias', () => {
     const day = screen.getByRole('region', { name: 'Hoje' })
     expect(day).not.toHaveTextContent('57,90')
     expect(day).toHaveTextContent('valor oculto')
+  })
+})
+
+describe('TransactionsByDay, as marcas e os botões da linha', () => {
+  it('a parcela diz qual é ("2/3"), a fixa diz Fixa e o aporte numa meta diz a meta', () => {
+    const trip = { id: 4, name: 'Viagem', icon: '✈️' } as Goal
+    renderRows(
+      [
+        row({ id: 1, description: 'Geladeira', installment_group: 'g1', installment_number: 2, installment_total: 3 }),
+        row({ id: 2, description: 'Aluguel', recurring_rule_id: 9 }),
+        row({ id: 3, description: 'Guardar', bucket: 'savings', goal_id: 4 }),
+        row({ id: 4, description: 'Sem marca' }),
+      ],
+      { goals: [trip] },
+    )
+    expect(within(screen.getByText('Geladeira').closest('li')!).getByText('2/3')).toBeInTheDocument()
+    expect(within(screen.getByText('Aluguel').closest('li')!).getByText('Fixa')).toBeInTheDocument()
+    expect(within(screen.getByText('Guardar').closest('li')!).getByText('✈️ Viagem')).toBeInTheDocument()
+    const plain = screen.getByText('Sem marca').closest('li')!
+    expect(within(plain).queryByText('Fixa')).not.toBeInTheDocument()
+    expect(within(plain).queryByText(/\d\/\d/)).not.toBeInTheDocument()
+  })
+
+  it('uma categoria que não veio na lista sai como "—", sem deixar o pagamento sozinho', () => {
+    renderRows([row({ description: 'Sem categoria', category_id: 99 })])
+    expect(screen.getByText('Sem categoria').closest('li')).toHaveTextContent('— · Pix')
+  })
+
+  it('editar e excluir levam o lançamento da própria linha', async () => {
+    const onEdit = vi.fn()
+    const onDelete = vi.fn()
+    const lunch = row({ id: 1, description: 'Almoço', date: TODAY })
+    const bus = row({ id: 2, description: 'Ônibus', date: TODAY })
+    renderRows([lunch, bus], { onEdit, onDelete })
+    await userEvent.click(screen.getByRole('button', { name: 'Editar Ônibus' }))
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(bus)
+    expect(onDelete).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Excluir Almoço' }))
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith(lunch)
+    expect(onEdit).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('TransactionsByDay, o rodapé com os valores', () => {
+  it('as receitas e as despesas listadas somam as linhas de cada tipo, de todos os dias', () => {
+    renderRows([
+      row({ id: 1, description: 'Mercado', amount_cents: 10_000, date: TODAY }),
+      row({ id: 2, description: 'Padaria', amount_cents: 2_500, date: '2026-12-30' }),
+      row({ id: 3, description: 'Salário', kind: 'income', bucket: null, amount_cents: 720_000, date: '2026-12-05' }),
+      row({ id: 4, description: 'Reembolso', kind: 'income', bucket: null, amount_cents: 1_000, date: TODAY }),
+    ])
+    expect(listed()).toHaveTextContent(/Receitas listadas: entrada, ↑ R\$ 7\.210,00/)
+    expect(listed()).toHaveTextContent(/Despesas listadas: saída, ↓ R\$ 125,00/)
   })
 })

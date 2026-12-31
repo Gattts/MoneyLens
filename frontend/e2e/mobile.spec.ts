@@ -879,3 +879,22 @@ test('no celular de 360 × 740, o Ver previsão do Resumo leva à seção Previs
   await expect(heading).toBeFocused()
   await expect(heading).toBeInViewport()
 })
+
+test('no celular de 360 × 740, chegando pelo endereço antigo /previsao, o título da Previsão fica no alto da tela, logo abaixo da barra', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await loginAsNewUser(page)
+  // Quatro tetos deixam a seção Tetos mais alta que a tela: ao abrir, a Previsão começa abaixo da barra de baixo.
+  const categories: Array<{ id: number; kind: string }> = await (await page.request.get('/api/categories')).json()
+  for (const category of categories.filter((item) => item.kind === 'expense').slice(0, 4)) {
+    const created = await page.request.post('/api/limits', { data: { category_id: category.id, amount_cents: 20_000 } })
+    expect(created.ok()).toBe(true)
+  }
+  await page.goto('/previsao')
+  const heading = page.getByRole('heading', { level: 2, name: 'Previsão' })
+  await expect(heading).toBeFocused()
+  // A seção vai para o alto da tela (o `start` para na margem da barra do topo), não para o meio, como o foco faria.
+  const barTop = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop))
+  await expect.poll(async () => Math.abs((await heading.boundingBox())!.y - barTop)).toBeLessThanOrEqual(8)
+})

@@ -257,3 +257,36 @@ describe('olho fechado', () => {
     }
   })
 })
+
+// O "Hoje" é o dia do aparelho, no fuso dele: às 21h em São Paulo, o UTC já está no dia seguinte.
+describe('TransactionsPage, o Hoje e o Ontem no fuso de São Paulo', () => {
+  // O Node relê o TZ a cada troca: o teste vale igual com a suíte em UTC. O tsconfig do app não tem os tipos do Node.
+  const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env
+  const timezone = env.TZ
+  beforeEach(() => {
+    env.TZ = 'America/Sao_Paulo'
+    vi.mocked(api.transactions.list).mockResolvedValue([
+      { ...row(1, 'expense', 4500, 'Jantar'), date: '2026-12-31' },
+      { ...row(2, 'expense', 1200, 'Café'), date: '2026-12-30' },
+    ])
+  })
+  afterEach(() => {
+    if (timezone === undefined) delete env.TZ
+    else env.TZ = timezone
+  })
+
+  it('às 23h de 31/12 (2h de 1º/1 no UTC), o jantar do dia 31 está em Hoje e o café do dia 30 em Ontem', async () => {
+    vi.setSystemTime(new Date('2026-12-31T23:00:00-03:00'))
+    renderPage('/lancamentos?mes=2026-12')
+    expect(await screen.findByRole('region', { name: 'Hoje' })).toHaveTextContent('Jantar')
+    expect(screen.getByRole('region', { name: 'Ontem' })).toHaveTextContent('Café')
+  })
+
+  it('à 0h30 de 1º de janeiro, olhando dezembro, o dia 31 é Ontem e o dia 30 leva o nome do dia', async () => {
+    vi.setSystemTime(new Date('2027-01-01T00:30:00-03:00'))
+    renderPage('/lancamentos?mes=2026-12')
+    expect(await screen.findByRole('region', { name: 'Ontem' })).toHaveTextContent('Jantar')
+    expect(screen.getByRole('region', { name: 'Quarta-feira, 30 de dezembro' })).toHaveTextContent('Café')
+    expect(screen.queryByRole('region', { name: 'Hoje' })).not.toBeInTheDocument()
+  })
+})
