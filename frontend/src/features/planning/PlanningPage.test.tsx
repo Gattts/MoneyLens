@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
-import type { Forecast, SpendingLimit, YearSummary } from '@/lib/types'
+import type { Forecast, ForecastModelInfo, SpendingLimit, YearSummary } from '@/lib/types'
 import { MODELS, forecast } from '@/features/forecast/test-data'
 import { category, limit } from '@/features/limits/test-data'
 
@@ -169,6 +169,32 @@ describe('PlanningPage', () => {
     await waitFor(() => expect(scrolled()).toHaveBeenCalledTimes(1))
     expect(scrolled().mock.contexts[0]).toBe(document.getElementById('anual'))
     expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).toHaveFocus()
+  })
+
+  it('chegando com #anual, os Treinos do modelo por último (acima do Anual) não fazem a página rolar antes', async () => {
+    const models = held<ForecastModelInfo[]>()
+    vi.mocked(api.forecast.models).mockReturnValue(models.promise)
+    renderPlanning('/planejamento#anual')
+    expect(await screen.findByText(/Em 2026/)).toBeInTheDocument()
+    expect(await screen.findByText('Este mês')).toBeInTheDocument()
+    await waitFor(() => expect(api.limits.list).toHaveBeenCalled())
+    await act(async () => {})
+    expect(scrolled()).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).not.toHaveFocus()
+    await act(async () => models.release(MODELS))
+    await waitFor(() => expect(scrolled()).toHaveBeenCalledTimes(1))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('anual'))
+    expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).toHaveFocus()
+  })
+
+  it('trocar o ano no Anual mantém o ?mes= dos Tetos', async () => {
+    renderPlanning('/planejamento?mes=2026-10')
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Tetos' })
+    expect(heading.parentElement).toHaveTextContent('Tetos · outubro')
+    fireEvent.click(await screen.findByRole('button', { name: 'Próximo ano' }))
+    await waitFor(() => expect(api.summary.year).toHaveBeenCalledWith(2027))
+    expect(screen.getByRole('heading', { level: 2, name: 'Tetos' }).parentElement).toHaveTextContent('Tetos · outubro')
+    expect(api.limits.list).not.toHaveBeenCalledWith('2026-12')
   })
 
   it('com a previsão em erro, a chegada acontece do mesmo jeito', async () => {

@@ -24,6 +24,12 @@ export function useYearParam(): [number, (year: number) => void] {
   const [params, setParams] = useSearchParams()
   const raw = Number(params.get('ano'))
   const year = Number.isInteger(raw) && raw >= 2000 && raw <= 2100 ? raw : new Date().getFullYear()
-  const setYear = (next: number) => setParams({ ano: String(next) })
+  // Guarda os outros parâmetros: no Planejamento, o ?mes= dos Tetos e da pílula fica quando o Anual troca de ano.
+  const setYear = (next: number) =>
+    setParams((previous) => {
+      const updated = new URLSearchParams(previous)
+      updated.set('ano', String(next))
+      return updated
+    })
   return [year, setYear]
 }

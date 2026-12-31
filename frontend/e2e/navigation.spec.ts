@@ -263,6 +263,8 @@ test('o endereço antigo /tetos?mes=2026-10 abre o Planejamento nos tetos', asyn
   const heading = page.getByRole('heading', { level: 2, name: 'Tetos' })
   await expect(heading).toBeFocused()
   await expect(heading).toBeInViewport()
+  // Aberto sem toque, o foco pelo código conta como visível no Chrome: o título não ganha o anel, como pede o plano.
+  await expect(heading).toHaveCSS('outline-style', 'none')
 })
 
 test('o Importar fatura de Lançamentos abre as importações com a aba Lançamentos acesa', async ({ page }) => {

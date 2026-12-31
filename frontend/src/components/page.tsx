@@ -34,14 +34,16 @@ export function PageHeader({
   headingId?: string
 }) {
   const Heading = level === 2 ? 'h2' : 'h1'
+  // O título só recebe o foco pelo código, na chegada: não é interativo, então fica sem o anel.
   const focusable = headingId ? { id: headingId, tabIndex: -1 } : {}
+  const focusClass = headingId ? 'outline-none' : undefined
   return (
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex min-w-0 flex-col gap-1.5">
         {sentence ? (
           <>
             <div className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
-              <Heading className="inline" {...focusable}>
+              <Heading className={cn('inline', focusClass)} {...focusable}>
                 {title}
               </Heading>
               {month && <span> · {formatMonthName(month)}</span>}
@@ -50,7 +52,7 @@ export function PageHeader({
           </>
         ) : (
           <>
-            <Heading className="text-2xl font-extrabold tracking-tight md:text-3xl" {...focusable}>
+            <Heading className={cn('text-2xl font-extrabold tracking-tight md:text-3xl', focusClass)} {...focusable}>
               {title}
             </Heading>
             {description && (
