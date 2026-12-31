@@ -261,7 +261,7 @@ test('no celular de 360 px, cada dia do calendário e cada botão das Pendência
         ['Marcar como paga da fatura vencida', overdue],
         ['Confirmar da fixa de hoje', outstanding.getByRole('button', { name: 'Confirmar Fixa de hoje' })],
         ['Marcar como paga da fatura dos próximos dias', upcoming],
-        ['Ver mais', outstanding.getByRole('button', { name: 'Ver mais 1' })],
+        ['Ver mais', outstanding.getByRole('button', { name: 'Ver mais 1 pendência' })],
       ]),
     )
     .toEqual([])

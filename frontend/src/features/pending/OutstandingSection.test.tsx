@@ -474,9 +474,16 @@ describe('OutstandingSection', () => {
     const { user } = show()
     await screen.findByText('Fixa 1')
     expect(rows('Pendências')).toHaveLength(4)
-    await user.click(screen.getByRole('button', { name: 'Ver mais 2' }))
+    await user.click(screen.getByRole('button', { name: 'Ver mais 2 pendências' }))
     expect(rows('Pendências')).toHaveLength(6)
     expect(screen.queryByRole('button', { name: /Ver mais/ })).toBeNull()
+  })
+
+  it('com uma linha escondida, o Ver mais fala no singular', async () => {
+    const pending = [1, 2, 3, 4, 5].map((id) => fixa({ rule_id: id, description: `Fixa ${id}`, date: TODAY }))
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [], pending_until_today: pending }))
+    show()
+    expect(await screen.findByRole('button', { name: 'Ver mais 1 pendência' })).toBeInTheDocument()
   })
 
   it('na fatura paga por outra pessoa, o nome é Sua parte da fatura', async () => {

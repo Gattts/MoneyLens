@@ -281,7 +281,7 @@ describe('TodayPage', () => {
     show()
     const notice = await screen.findByRole('region', { name: 'Aviso' })
     expect(within(notice).getByText('Você tem 2 pendências')).toBeInTheDocument()
-    expect(within(notice).getByText('Confirme as fixas e pague as faturas em Finanças.')).toBeInTheDocument()
+    expect(within(notice).getByText('Confirme as fixas e marque as faturas pagas em Finanças.')).toBeInTheDocument()
     expect(within(notice).getByRole('link', { name: 'Ver pendências' })).toHaveAttribute('href', '/financas#pendencias')
   })
 

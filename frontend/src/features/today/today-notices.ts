@@ -50,7 +50,7 @@ export function pendingNotices(input: {
     notices.push({
       key: `pendencias:${pendingCount}`,
       title: pendingCount === 1 ? 'Você tem 1 pendência' : `Você tem ${pendingCount} pendências`,
-      text: 'Confirme as fixas e pague as faturas em Finanças.',
+      text: 'Confirme as fixas e marque as faturas pagas em Finanças.',
       actionLabel: 'Ver pendências',
       action: { kind: 'link', to: '/financas#pendencias' },
     })

@@ -2,7 +2,7 @@ import { isOverdueInvoice } from '@/features/dashboard/leftover-labels'
 import { addDays, formatDayMonth } from '@/lib/dates'
 import type { Bucket, Kind, Leftover, LeftoverItem, PendingFixa, PendingOccurrence } from '@/lib/types'
 
-/** As Pendências mostram até 4 linhas; o resto fica atrás de "Ver mais N". */
+/** As Pendências mostram até 4 linhas; o resto fica atrás de "Ver mais N pendências". */
 export const PENDING_ROWS = 4
 
 /** O valor com sinal: a saída fica negativa (`PendingOccurrence` guarda o valor positivo e o `kind`). */
@@ -42,8 +42,9 @@ export function cardFixasUntil(today: string, lists: PendingOccurrence[][]): Pen
  * O que resolver hoje: as fixas a confirmar até hoje (`pending_until_today`, que não depende do saldo), as fixas no
  * cartão até hoje (`cardFixas`, de `cardFixasUntil`), as faturas vencidas sem pagamento e as que o banco cobra nos
  * próximos 7 dias, contando o sétimo. Fatura já toda antecipada (nada a pagar) fica de fora. A fatura vencida vem
- * primeiro, porque cobra juros e não pode ficar atrás do "Ver mais"; depois, as fixas atrasadas; depois, por data. O `pending_until_today` não diz o grupo da fixa: `buckets` (de `bucketsOf`) o traz dos
- * resumos, para o aporte na Poupança sair na cor dela; sem a regra ali, a fixa fica sem grupo.
+ * primeiro, porque cobra juros e não pode ficar atrás do "Ver mais"; depois, as fixas atrasadas; depois, por data.
+ * O `pending_until_today` não diz o grupo da fixa: `buckets` (de `bucketsOf`) o traz dos resumos, para o aporte na
+ * Poupança sair na cor dela; sem a regra ali, a fixa fica sem grupo.
  */
 export function pendingRows(
   leftover: Leftover,
