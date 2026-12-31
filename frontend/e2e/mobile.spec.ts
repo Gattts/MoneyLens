@@ -191,7 +191,7 @@ async function withEveryPendingRow(page: Page) {
           { rule_id: 990_001, description: 'Fixa atrasada', date: dayFrom(-1), amount_cents: -4_500 },
           { rule_id: 990_002, description: 'Fixa de hoje', date: dayFrom(0), amount_cents: -4_500 },
         ],
-        // Na lista: a fixa atrasada, a fatura vencida, a fixa de hoje e a fatura de daqui a 3 dias, logo acima do Ver
+        // Na lista: a fatura vencida, a fixa atrasada, a fixa de hoje e a fatura de daqui a 3 dias, logo acima do Ver
         // mais; a de daqui a 5 dias fica escondida.
         items: [
           ...real.items,
@@ -245,19 +245,22 @@ test('no celular de 360 px, cada dia do calendário e cada botão das Pendência
   await navigate(page, 'Resumo')
 
   const outstanding = page.getByRole('region', { name: 'Pendências', exact: true })
-  const upcoming = outstanding
-    .getByRole('listitem')
-    .filter({ hasText: /vence \d/ })
-    .getByRole('button')
-  await expect(outstanding.getByRole('button', { name: /^Marcar como paga/ })).toBeVisible()
+  const pay = (detail: RegExp) =>
+    outstanding
+      .getByRole('listitem')
+      .filter({ hasText: detail })
+      .getByRole('button', { name: /^Marcar como paga/ })
+  const overdue = pay(/venceu/)
+  const upcoming = pay(/vence \d/)
+  await expect(overdue).toBeVisible()
   await expect(upcoming).toBeVisible()
   expect
     .soft(
       await smallTargets([
         ['Confirmar da fixa atrasada', outstanding.getByRole('button', { name: 'Confirmar Fixa atrasada' })],
-        ['Marcar como paga', outstanding.getByRole('button', { name: /^Marcar como paga/ })],
+        ['Marcar como paga da fatura vencida', overdue],
         ['Confirmar da fixa de hoje', outstanding.getByRole('button', { name: 'Confirmar Fixa de hoje' })],
-        ['fatura dos próximos dias', upcoming],
+        ['Marcar como paga da fatura dos próximos dias', upcoming],
         ['Ver mais', outstanding.getByRole('button', { name: 'Ver mais 1' })],
       ]),
     )
