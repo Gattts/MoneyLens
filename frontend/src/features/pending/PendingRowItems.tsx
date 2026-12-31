@@ -127,7 +127,8 @@ export function InvoiceRow({
   kind: 'overdue' | 'upcoming'
   item: LeftoverItem
   card: Card | undefined
-  onPay: (card: Card, month: string) => void
+  /** `opener` é o botão tocado: o foco volta a ele quando a janela fecha, mesmo no Safari, onde o toque não o foca. */
+  onPay: (card: Card, month: string, opener: HTMLElement) => void
 }) {
   const invoice = useInvoice(item.card_id ?? 0, { month: item.invoice_month ?? undefined })
   if (invoice.isPending) {
@@ -153,7 +154,11 @@ export function InvoiceRow({
     return (
       <li>
         {card && month ? (
-          <button type="button" className={`${row} w-[calc(100%+1rem)] text-left`} onClick={() => onPay(card, month)}>
+          <button
+            type="button"
+            className={`${row} w-[calc(100%+1rem)] text-left`}
+            onClick={(event) => onPay(card, month, event.currentTarget)}
+          >
             {text}
           </button>
         ) : (
@@ -173,7 +178,7 @@ export function InvoiceRow({
           variant="outline"
           className={`self-start ${TOUCH}`}
           aria-label={payInvoiceLabel(item.name, item.paid_by_other)}
-          onClick={() => onPay(card, month)}
+          onClick={(event) => onPay(card, month, event.currentTarget)}
         >
           Marcar como paga
         </Button>

@@ -132,8 +132,8 @@ export function OutstandingSection({
                     kind={row.kind}
                     item={row.item}
                     card={cards.data?.find((candidate) => candidate.id === row.item.card_id)}
-                    onPay={(card, month) => {
-                      payer.current = document.activeElement
+                    onPay={(card, month, opener) => {
+                      payer.current = opener
                       setPaying({ card, month })
                     }}
                   />

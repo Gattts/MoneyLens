@@ -255,6 +255,36 @@ describe('OutstandingSection', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Pendências' })).toHaveFocus())
   })
 
+  it('no Safari, o toque não foca o botão: pagar, a linha some, e no Esc o foco vai ao título, e não ao body', async () => {
+    let paid = false
+    vi.mocked(api.leftover.get).mockImplementation(() =>
+      Promise.resolve(leftover({ items: paid ? [] : [OVERDUE], pending_until_today: [fixa({})] })),
+    )
+    vi.mocked(api.cards.invoice).mockImplementation(() =>
+      Promise.resolve(
+        paid
+          ? invoice({ card_id: 1, status: 'paid', remaining_cents: 0 })
+          : invoice({ card_id: 1, due_date: '2026-11-25', shown_due_date: '2026-11-25', status: 'overdue' }),
+      ),
+    )
+    vi.mocked(api.cards.pay).mockImplementation(() => {
+      paid = true
+      return Promise.resolve(invoice({ card_id: 1, status: 'paid', remaining_cents: 0 }))
+    })
+    const { user } = show()
+    const section = await screen.findByRole('region', { name: 'Pendências' })
+    // O fireEvent clica sem pôr o foco no botão, como o toque no Safari: o foco fica no body.
+    fireEvent.click(await within(section).findByRole('button', { name: /^Marcar como paga/ }))
+    expect(document.activeElement).not.toBe(within(section).queryByRole('button', { name: /^Marcar como paga/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Fatura Nubank' })
+    await user.click(await within(dialog).findByRole('button', { name: 'Marcar como paga' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar pagamento' }))
+    await waitFor(() => expect(within(section).queryByText('Fatura do Nubank')).toBeNull())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Pendências' })).toHaveFocus())
+  })
+
   it('fechar a janela sem pagar devolve o foco ao Marcar como paga', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [OVERDUE], pending_until_today: [fixa({})] }))
     vi.mocked(api.cards.invoice).mockResolvedValue(
