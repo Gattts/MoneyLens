@@ -1,4 +1,4 @@
-import { monthOf } from '@/lib/dates'
+import { addDays, monthOf } from '@/lib/dates'
 import { entryTone, formatCentsVisible } from '@/lib/money'
 import type { Card, Invoice, PendingOccurrence, Transaction } from '@/lib/types'
 
@@ -122,4 +122,13 @@ export function dayLabel({
   if (coming > 0) parts.push(`${coming} a vencer`)
   if (late > 0) parts.push(late === 1 ? '1 vencida' : `${late} vencidas`)
   return parts.length > 0 ? `${name}: ${parts.join(', ')}` : name
+}
+
+/** O dia `days` dias depois de `day`, sem sair do mês: preso no primeiro ou no último dia (as setas do calendário). */
+export function moveWithinMonth(day: string, days: number): string {
+  const moved = addDays(day, days)
+  if (monthOf(moved) === monthOf(day)) return moved
+  const [year, month] = day.split('-').map(Number)
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return days < 0 ? `${monthOf(day)}-01` : `${monthOf(day)}-${pad(last)}`
 }

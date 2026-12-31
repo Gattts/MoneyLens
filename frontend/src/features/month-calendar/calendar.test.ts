@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { occurrence } from '@/features/dashboard/test-data'
 import { card, entry, invoice } from '@/features/today/test-data'
 
-import { type Bill, dayBills, dayLabel, daySpending, monthGrid, spendLevel } from './calendar'
+import { type Bill, dayBills, dayLabel, daySpending, monthGrid, moveWithinMonth, spendLevel } from './calendar'
 
 // formatCents separa "R$" do valor com espaço não separável.
 const plain = (text: string) => text.replace(/\u00a0/g, ' ')
@@ -185,5 +185,15 @@ describe('dayLabel', () => {
     expect(dayLabel({ ...base, day: '2026-12-14', spentCents: 0, bills: [] })).toBe('14 de dezembro')
     expect(dayLabel({ ...base, day: '2026-12-30', spentCents: 0, bills: [] })).toBe('30 de dezembro, hoje')
     expect(dayLabel({ ...base, day: '2026-12-01', spentCents: 0, bills: [] })).toBe('1 de dezembro')
+  })
+})
+
+describe('moveWithinMonth', () => {
+  it('anda dias e semanas sem sair do mês: preso no primeiro e no último dia', () => {
+    expect(moveWithinMonth('2026-12-30', -7)).toBe('2026-12-23')
+    expect(moveWithinMonth('2026-12-30', 7)).toBe('2026-12-31')
+    expect(moveWithinMonth('2026-12-31', 1)).toBe('2026-12-31')
+    expect(moveWithinMonth('2026-12-03', -7)).toBe('2026-12-01')
+    expect(moveWithinMonth('2026-02-27', 7)).toBe('2026-02-28')
   })
 })
