@@ -497,9 +497,11 @@ export function DashboardPage() {
           </Button>
         }
       />
-      {isCurrent && <AlertBanner />}
       {/* As Pendências não dependem do resumo do mês: com ele em erro, a lista que a Hoje anuncia continua aqui. */}
       {isCurrent && <OutstandingSection today={today} confirming={confirming} afterEmpty={calendarFocus} />}
+      {/* A caixa rosa dos avisos vem depois: ela repete contas das Pendências, sem o Confirmar, e no alto era lida como
+          a lista de pendências. */}
+      {isCurrent && <AlertBanner />}
       {summary.isError ? (
         <QueryError error={summary.error} onRetry={() => void summary.refetch()} />
       ) : summary.isPending ? (

@@ -33,6 +33,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       forecast: { month: vi.fn(), models: vi.fn() },
       recurring: { ...original.api.recurring, confirm: vi.fn() },
       transactions: { ...original.api.transactions, list: vi.fn() },
+      alerts: { ...original.api.alerts, list: vi.fn() },
+      notices: { ...original.api.notices, list: vi.fn() },
     },
   }
 })
@@ -114,6 +116,9 @@ beforeEach(() => {
   vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
   // O calendário do mês busca os lançamentos do mês.
   vi.mocked(api.transactions.list).mockReset().mockResolvedValue([])
+  // A caixa rosa do alto (os avisos do sino) começa vazia.
+  vi.mocked(api.alerts.list).mockReset().mockResolvedValue({ unread: 0, items: [] })
+  vi.mocked(api.notices.list).mockReset().mockResolvedValue({ unread: 0, items: [] })
 })
 
 function renderAt(path: string) {
@@ -681,6 +686,31 @@ describe('DashboardPage, quanto vai sobrar', () => {
     expect(within(outstanding).getByRole('button', { name: 'Confirmar Academia' })).toBeInTheDocument()
     const error = screen.getByText('Sem conexão com o servidor.')
     expect(outstanding.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('no mês atual, a caixa rosa dos avisos fica depois das Pendências, e não entre elas e a frase', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        pending_until_today: [{ rule_id: 4, description: 'Academia', date: todayIso(), amount_cents: -9_000 }],
+      }),
+    )
+    vi.mocked(api.notices.list).mockResolvedValue({
+      unread: 1,
+      items: [
+        {
+          id: 1,
+          kind: 'recurring_due_today',
+          data: { description: 'Academia', amount_cents: 9_000, due_date: todayIso() },
+          created_at: new Date().toISOString(),
+          read_at: null,
+          closed_at: null,
+        },
+      ],
+    })
+    renderAt(`/?mes=${currentMonth()}`)
+    const outstanding = await screen.findByRole('region', { name: 'Pendências' })
+    const banner = (await screen.findByRole('button', { name: 'Ver todos' })).parentElement!
+    expect(outstanding.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('em outro mês, Fixas a confirmar volta e Pendências some', async () => {
