@@ -421,14 +421,18 @@ describe('OutstandingSection', () => {
     expect(within(row).queryByRole('button', { name: /^Marcar como paga/ })).toBeNull()
   })
 
-  it('tocar na fatura dos próximos dias abre a janela dessa fatura', async () => {
+  it('a fatura dos próximos dias tem o mesmo "Marcar como paga" visível da vencida, e ele abre a janela dessa fatura', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [PICPAY] }))
     vi.mocked(api.cards.list).mockResolvedValue([NUBANK, card({ id: 2, name: 'PicPay' })])
     vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ card_id: 2, shown_due_date: '2026-12-07' }))
     const { user } = show()
-    const row = await screen.findByRole('button', { name: /Fatura do PicPay/ })
+    const pay = await screen.findByRole('button', { name: 'Marcar como paga a fatura do PicPay' })
+    expect(pay).toHaveTextContent('Marcar como paga')
+    const row = pay.closest('li')!
     expect(within(row).getByText('vence 07/12')).toBeInTheDocument()
-    await user.click(row)
+    // Só o botão abre a janela: a linha não é mais um botão inteiro.
+    expect(within(row).getAllByRole('button')).toEqual([pay])
+    await user.click(pay)
     expect(await screen.findByRole('dialog', { name: 'Fatura PicPay' })).toBeInTheDocument()
     expect(api.cards.invoice).toHaveBeenCalledWith(2, { month: '2026-11' })
   })
@@ -470,9 +474,16 @@ describe('OutstandingSection', () => {
     const { user } = show()
     await screen.findByText('Fixa 1')
     expect(rows('Pendências')).toHaveLength(4)
-    await user.click(screen.getByRole('button', { name: 'Ver mais 2' }))
+    await user.click(screen.getByRole('button', { name: 'Ver mais 2 pendências' }))
     expect(rows('Pendências')).toHaveLength(6)
     expect(screen.queryByRole('button', { name: /Ver mais/ })).toBeNull()
+  })
+
+  it('com uma linha escondida, o Ver mais fala no singular', async () => {
+    const pending = [1, 2, 3, 4, 5].map((id) => fixa({ rule_id: id, description: `Fixa ${id}`, date: TODAY }))
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [], pending_until_today: pending }))
+    show()
+    expect(await screen.findByRole('button', { name: 'Ver mais 1 pendência' })).toBeInTheDocument()
   })
 
   it('na fatura paga por outra pessoa, o nome é Sua parte da fatura', async () => {
@@ -561,7 +572,7 @@ describe('OutstandingSection', () => {
 
   it.each([
     ['vencida', OVERDUE, { name: 'Marcar como paga a fatura do Nubank' }],
-    ['dos próximos dias', { ...PICPAY, card_id: 1 }, { name: /Fatura do PicPay/ }],
+    ['dos próximos dias', { ...PICPAY, card_id: 1 }, { name: 'Marcar como paga a fatura do PicPay' }],
   ])('a fatura %s abre a janela no mês da linha, e não na fatura aberta do cartão', async (_, item, target) => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [item] }))
     vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ card_id: 1, status: 'overdue' }))

@@ -189,6 +189,15 @@ describe('dayLabel', () => {
     expect(dayLabel({ ...base, day: '2026-12-30', spentCents: 0, bills: [] })).toBe('30 de dezembro, hoje')
     expect(dayLabel({ ...base, day: '2026-12-01', spentCents: 0, bills: [] })).toBe('1 de dezembro')
   })
+
+  it('o dia escolhido diz ", escolhido", depois do "hoje" e antes do gasto', () => {
+    const base = { today: '2026-12-30', hidden: false, chosen: true }
+    expect(dayLabel({ ...base, day: '2026-12-14', spentCents: 0, bills: [] })).toBe('14 de dezembro, escolhido')
+    expect(dayLabel({ ...base, day: '2026-12-30', spentCents: 0, bills: [] })).toBe('30 de dezembro, hoje, escolhido')
+    expect(plain(dayLabel({ ...base, day: '2026-12-14', spentCents: 12_000, bills: [fixaBill(true)] }))).toBe(
+      '14 de dezembro, escolhido: R$ 120,00 em gastos, 1 conta vencida',
+    )
+  })
 })
 
 describe('moveWithinMonth', () => {

@@ -147,7 +147,7 @@ export function OutstandingSection({
                 className={`h-auto self-start p-0 ${MORE_TOUCH}`}
                 onClick={() => setExpanded(true)}
               >
-                Ver mais {more}
+                {more === 1 ? 'Ver mais 1 pendência' : `Ver mais ${more} pendências`}
               </Button>
             )}
           </CardContent>

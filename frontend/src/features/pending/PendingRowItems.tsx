@@ -115,8 +115,9 @@ export function CardFixaRow({
 
 /**
  * Uma fatura das Pendências. A data impressa vem da própria fatura, uma chamada por linha; até ela chegar, a
- * linha é um esqueleto, para o texto não trocar na frente da pessoa. A vencida tem "Marcar como paga"; a próxima
- * leva para Cartões.
+ * linha é um esqueleto, para o texto não trocar na frente da pessoa. A vencida e a dos próximos dias têm o mesmo
+ * "Marcar como paga" do painel do dia: a próxima quase sempre já fechou, e Cartões só mostra a fatura aberta. Sem o
+ * cartão carregado, a vencida fica sem o botão e a próxima leva para Cartões.
  */
 export function InvoiceRow({
   kind,
@@ -146,26 +147,16 @@ export function InvoiceRow({
     />
   )
   const month = item.invoice_month
-  if (kind === 'upcoming') {
-    // A que vence nos próximos dias quase sempre já fechou, e Cartões só mostra a fatura aberta: o toque abre a janela
-    // desta fatura, como o "Marcar como paga". Sem o cartão carregado, fica o caminho para Cartões.
-    const row =
-      '-mx-2 block rounded-lg px-2 py-2.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50'
+  if (kind === 'upcoming' && !(card && month)) {
+    // Sem o cartão carregado, a próxima fatura fica com o caminho para Cartões.
     return (
       <li>
-        {card && month ? (
-          <button
-            type="button"
-            className={`${row} w-[calc(100%+1rem)] text-left`}
-            onClick={(event) => onPay(card, month, event.currentTarget)}
-          >
-            {text}
-          </button>
-        ) : (
-          <Link to="/cartoes" className={row}>
-            {text}
-          </Link>
-        )}
+        <Link
+          to="/cartoes"
+          className="-mx-2 block rounded-lg px-2 py-2.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          {text}
+        </Link>
       </li>
     )
   }

@@ -27,7 +27,7 @@ const HIDE = 'Esconder aviso até amanhã'
 const pending = (count: number): PendingNotice => ({
   key: `pendencias:${count}`,
   title: `Você tem ${count} pendências`,
-  text: 'Confirme as fixas e pague as faturas em Finanças.',
+  text: 'Confirme as fixas e marque as faturas pagas em Finanças.',
   actionLabel: 'Ver pendências',
   action: { kind: 'link', to: '/financas#pendencias' },
 })

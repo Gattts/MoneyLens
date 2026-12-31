@@ -33,6 +33,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       forecast: { month: vi.fn(), models: vi.fn() },
       recurring: { ...original.api.recurring, confirm: vi.fn() },
       transactions: { ...original.api.transactions, list: vi.fn() },
+      alerts: { ...original.api.alerts, list: vi.fn() },
+      notices: { ...original.api.notices, list: vi.fn() },
     },
   }
 })
@@ -114,6 +116,9 @@ beforeEach(() => {
   vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
   // O calendário do mês busca os lançamentos do mês.
   vi.mocked(api.transactions.list).mockReset().mockResolvedValue([])
+  // A caixa rosa do alto (os avisos do sino) começa vazia.
+  vi.mocked(api.alerts.list).mockReset().mockResolvedValue({ unread: 0, items: [] })
+  vi.mocked(api.notices.list).mockReset().mockResolvedValue({ unread: 0, items: [] })
 })
 
 function renderAt(path: string) {
@@ -583,7 +588,7 @@ describe('DashboardPage, quanto vai sobrar', () => {
     expect(document.querySelector('header .animate-pulse')).toBeNull()
   })
 
-  it('os chips dizem quanto ainda é previsto', async () => {
+  it('os chips dizem quanto do valor ainda é previsto, com "dos quais" para não parecer uma soma', async () => {
     vi.mocked(api.summary.month).mockResolvedValue({
       ...SUMMARY,
       income: { realized_cents: 500_000, pending_cents: 0, total_cents: 500_000 },
@@ -593,8 +598,8 @@ describe('DashboardPage, quanto vai sobrar', () => {
     })
     renderAt('/financas?mes=2026-08')
     expect(plain((await chip(/^Receitas/)).textContent)).toBe('Receitas ↑ R$ 5.000,00')
-    expect(plain((await chip(/^Gastos/)).textContent)).toBe('Gastos ↓ R$ 420,00 · R$ 300,00 previsto')
-    expect(plain((await chip(/^Poupança/)).textContent)).toBe('Poupança R$ 200,00 · R$ 200,00 previsto')
+    expect(plain((await chip(/^Gastos/)).textContent)).toBe('Gastos ↓ R$ 420,00, dos quais R$ 300,00 previstos')
+    expect(plain((await chip(/^Poupança/)).textContent)).toBe('Poupança R$ 200,00, dos quais R$ 200,00 previstos')
   })
 
   it('o previsto das Receitas aparece, e o dos Gastos soma necessidades e desejos', async () => {
@@ -605,8 +610,8 @@ describe('DashboardPage, quanto vai sobrar', () => {
       wants: { realized_cents: 0, pending_cents: 5_000, total_cents: 5_000 },
     })
     renderAt('/financas?mes=2026-08')
-    expect(plain((await chip(/^Receitas/)).textContent)).toBe('Receitas ↑ R$ 5.000,00 · R$ 1.000,00 previsto')
-    expect(plain((await chip(/^Gastos/)).textContent)).toBe('Gastos ↓ R$ 450,00 · R$ 350,00 previsto')
+    expect(plain((await chip(/^Receitas/)).textContent)).toBe('Receitas ↑ R$ 5.000,00, dos quais R$ 1.000,00 previstos')
+    expect(plain((await chip(/^Gastos/)).textContent)).toBe('Gastos ↓ R$ 450,00, dos quais R$ 350,00 previstos')
   })
 
   it('na troca de mês, os chips somem até o resumo do mês novo chegar', async () => {
@@ -681,6 +686,31 @@ describe('DashboardPage, quanto vai sobrar', () => {
     expect(within(outstanding).getByRole('button', { name: 'Confirmar Academia' })).toBeInTheDocument()
     const error = screen.getByText('Sem conexão com o servidor.')
     expect(outstanding.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('no mês atual, a caixa rosa dos avisos fica depois das Pendências, e não entre elas e a frase', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        pending_until_today: [{ rule_id: 4, description: 'Academia', date: todayIso(), amount_cents: -9_000 }],
+      }),
+    )
+    vi.mocked(api.notices.list).mockResolvedValue({
+      unread: 1,
+      items: [
+        {
+          id: 1,
+          kind: 'recurring_due_today',
+          data: { description: 'Academia', amount_cents: 9_000, due_date: todayIso() },
+          created_at: new Date().toISOString(),
+          read_at: null,
+          closed_at: null,
+        },
+      ],
+    })
+    renderAt(`/?mes=${currentMonth()}`)
+    const outstanding = await screen.findByRole('region', { name: 'Pendências' })
+    const banner = (await screen.findByRole('button', { name: 'Ver todos' })).parentElement!
+    expect(outstanding.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('em outro mês, Fixas a confirmar volta e Pendências some', async () => {
@@ -864,7 +894,7 @@ describe('DashboardPage, mês de pagamento', () => {
       .mockResolvedValue({ ...SUMMARY, needs: pendingFlow })
     renderAt('/financas?mes=2026-08')
     const spending = await screen.findByText(/^Gastos/, { selector: '[data-slot="chip"]' })
-    expect(plain(spending.textContent)).toBe('Gastos ↓ R$ 300,00 · R$ 300,00 previsto')
+    expect(plain(spending.textContent)).toBe('Gastos ↓ R$ 300,00, dos quais R$ 300,00 previstos')
     expect(screen.getByText(/compras no cartão entram no mês em que a fatura vence/)).toBeInTheDocument()
   })
 })

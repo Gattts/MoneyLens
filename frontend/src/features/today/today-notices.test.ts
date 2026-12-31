@@ -35,7 +35,7 @@ describe('pendingNotices', () => {
     expect(notices[0]).toEqual({
       key: 'pendencias:3',
       title: 'Você tem 3 pendências',
-      text: 'Confirme as fixas e pague as faturas em Finanças.',
+      text: 'Confirme as fixas e marque as faturas pagas em Finanças.',
       actionLabel: 'Ver pendências',
       action: { kind: 'link', to: '/financas#pendencias' },
     })

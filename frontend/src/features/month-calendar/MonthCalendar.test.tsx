@@ -100,6 +100,22 @@ describe('MonthCalendar', () => {
     expect((await day(/^14 de dezembro/)).getAttribute('aria-label')).toBe('14 de dezembro: com gastos')
   })
 
+  it('com o olho fechado, todo dia com gasto tem o mesmo tom: o tom não mostra em que dia se gastou mais', async () => {
+    setValuesHidden(true)
+    vi.mocked(api.transactions.list).mockResolvedValue([
+      entry({ id: 1, description: 'Almoço', date: '2026-12-14', amount_cents: 12_000 }),
+      entry({ id: 2, description: 'Pão', date: '2026-12-15', amount_cents: 1_000 }),
+    ])
+    show()
+    const tone = async (name: RegExp) => (await day(name)).querySelector('[data-spend]')!.getAttribute('data-spend')
+    expect(await tone(/^14 de dezembro/)).toBe(await tone(/^15 de dezembro/))
+    expect(await tone(/^14 de dezembro/)).not.toBe('0')
+    expect(await tone(/^16 de dezembro/)).toBe('0')
+    // A legenda acompanha: um tom só não diz "Mais gasto".
+    expect(screen.queryByText('Mais gasto')).toBeNull()
+    expect(screen.getByText('Com gastos')).toBeInTheDocument()
+  })
+
   it('no mês de hoje, hoje vem escolhido e o painel mostra os lançamentos dele', async () => {
     vi.mocked(api.transactions.list).mockResolvedValue([
       entry({ id: 1, description: 'Café', date: TODAY, amount_cents: 750 }),
@@ -142,6 +158,16 @@ describe('MonthCalendar', () => {
       }
     },
   )
+
+  it('o leitor de tela ouve qual dia está escolhido, e só ele', async () => {
+    const { user } = show()
+    await user.click(await day(/^3 de dezembro/))
+    expect(screen.getByRole('button', { name: /^3 de dezembro, escolhido$/ })).toBeInTheDocument()
+    await user.click(await day(/^30 de dezembro/))
+    expect(screen.getByRole('button', { name: /^30 de dezembro, hoje, escolhido/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^3 de dezembro$/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /escolhido/ })).toHaveLength(1)
+  })
 
   it('as setas andam sem escolher; Enter escolhe; o Tab para uma vez só; não sai do mês', async () => {
     const { user } = show()
@@ -401,7 +427,9 @@ describe('MonthCalendar', () => {
       invoice({ card_id: 1, due_date: TODAY, shown_due_date: TODAY, status: 'closed', remaining_cents: 50_000 }),
     )
     show({ pending: [occurrence({ rule_id: 5, description: 'Internet', date: TODAY })] })
-    expect((await day(/^30 de dezembro/)).getAttribute('aria-label')).toBe('30 de dezembro, hoje: 2 contas a vencer')
+    expect((await day(/^30 de dezembro/)).getAttribute('aria-label')).toBe(
+      '30 de dezembro, hoje, escolhido: 2 contas a vencer',
+    )
     const fatura = within(panel()).getByText('Fatura do Nubank').closest('li')!
     expect(within(fatura).getByText('vence 30/12')).toBeInTheDocument()
     const internet = within(panel()).getByText('Internet').closest('li')!

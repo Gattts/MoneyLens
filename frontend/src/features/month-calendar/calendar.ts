@@ -97,8 +97,8 @@ export function dayBills(
 }
 
 /**
- * O nome do dia para o leitor de tela: "14 de dezembro, hoje: R$ 120,00 em gastos, 1 conta a vencer, 1 conta vencida".
- * Com o olho fechado (`hidden`), o valor sai e fica "com gastos".
+ * O nome do dia para o leitor de tela: "14 de dezembro, hoje, escolhido: R$ 120,00 em gastos, 1 conta a vencer,
+ * 1 conta vencida". Com o olho fechado (`hidden`), o valor sai e fica "com gastos".
  */
 export function dayLabel({
   day,
@@ -106,15 +106,18 @@ export function dayLabel({
   spentCents,
   bills,
   hidden,
+  chosen = false,
 }: {
   day: string
   today: string
   spentCents: number
   bills: Bill[]
   hidden: boolean
+  /** O dia aberto no painel: o leitor de tela ouve ", escolhido" (o aria-selected fica na célula, e o foco no botão). */
+  chosen?: boolean
 }): string {
   const [year, month, date] = day.split('-').map(Number)
-  const name = `${date} de ${monthName.format(new Date(Date.UTC(year, month - 1, 1)))}${day === today ? ', hoje' : ''}`
+  const name = `${date} de ${monthName.format(new Date(Date.UTC(year, month - 1, 1)))}${day === today ? ', hoje' : ''}${chosen ? ', escolhido' : ''}`
   const parts: string[] = []
   if (spentCents > 0) parts.push(hidden ? 'com gastos' : `${formatCentsVisible(spentCents)} em gastos`)
   const late = bills.filter((bill) => bill.overdue).length

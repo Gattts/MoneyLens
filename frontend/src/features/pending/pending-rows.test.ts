@@ -93,6 +93,20 @@ describe('pendingRows', () => {
       'fatura:2:2026-11',
     ])
   })
+
+  it('a fatura vencida vem antes das fixas atrasadas, mesmo com data depois delas: ela cobra juros', () => {
+    const late = ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13'].map((date, index) =>
+      fixa({ rule_id: 10 + index, date }),
+    )
+    // A fatura venceu em 25/11, depois das quatro fixas: sem a regra, ela ficaria atrás do "Ver mais".
+    expect(keysOf([OVERDUE], late)).toEqual([
+      'fatura:1:2026-11',
+      'fixa:10:2026-11-10',
+      'fixa:11:2026-11-11',
+      'fixa:12:2026-11-12',
+      'fixa:13:2026-11-13',
+    ])
+  })
 })
 
 describe('invoiceDetail', () => {

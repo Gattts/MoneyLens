@@ -57,13 +57,15 @@ function thermometerText({ status, spending_pct, limit_pct }: Thermometer): stri
   return `Necessidades e desejos somam ${pct}% da renda prevista. Seu plano é gastar até ${limit_pct}%.`
 }
 
-/** " · R$ 300,00 previsto", quando parte do valor do chip ainda é prevista. */
+/**
+ * ", dos quais R$ 300,00 previstos", quando parte do valor do chip ainda é prevista. O "dos quais" diz que é uma parte
+ * do valor: com o "·" de antes, o chip era lido como uma soma.
+ */
 function ForecastSuffix({ cents }: { cents: number }) {
   if (cents <= 0) return null
   return (
     <>
-      {' '}
-      · <Amount cents={cents} /> previsto
+      , dos quais <Amount cents={cents} /> previstos
     </>
   )
 }
@@ -497,9 +499,11 @@ export function DashboardPage() {
           </Button>
         }
       />
-      {isCurrent && <AlertBanner />}
       {/* As Pendências não dependem do resumo do mês: com ele em erro, a lista que a Hoje anuncia continua aqui. */}
       {isCurrent && <OutstandingSection today={today} confirming={confirming} afterEmpty={calendarFocus} />}
+      {/* A caixa rosa dos avisos vem depois: ela repete contas das Pendências, sem o Confirmar, e no alto era lida como
+          a lista de pendências. */}
+      {isCurrent && <AlertBanner />}
       {summary.isError ? (
         <QueryError error={summary.error} onRetry={() => void summary.refetch()} />
       ) : summary.isPending ? (

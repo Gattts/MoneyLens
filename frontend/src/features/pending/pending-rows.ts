@@ -2,7 +2,7 @@ import { isOverdueInvoice } from '@/features/dashboard/leftover-labels'
 import { addDays, formatDayMonth } from '@/lib/dates'
 import type { Bucket, Kind, Leftover, LeftoverItem, PendingFixa, PendingOccurrence } from '@/lib/types'
 
-/** As Pendências mostram até 4 linhas; o resto fica atrás de "Ver mais N". */
+/** As Pendências mostram até 4 linhas; o resto fica atrás de "Ver mais N pendências". */
 export const PENDING_ROWS = 4
 
 /** O valor com sinal: a saída fica negativa (`PendingOccurrence` guarda o valor positivo e o `kind`). */
@@ -41,9 +41,10 @@ export function cardFixasUntil(today: string, lists: PendingOccurrence[][]): Pen
 /**
  * O que resolver hoje: as fixas a confirmar até hoje (`pending_until_today`, que não depende do saldo), as fixas no
  * cartão até hoje (`cardFixas`, de `cardFixasUntil`), as faturas vencidas sem pagamento e as que o banco cobra nos
- * próximos 7 dias, contando o sétimo. Fatura já toda antecipada (nada a pagar) fica de fora. As atrasadas vêm
- * primeiro; depois, por data. O `pending_until_today` não diz o grupo da fixa: `buckets` (de `bucketsOf`) o traz dos
- * resumos, para o aporte na Poupança sair na cor dela; sem a regra ali, a fixa fica sem grupo.
+ * próximos 7 dias, contando o sétimo. Fatura já toda antecipada (nada a pagar) fica de fora. A fatura vencida vem
+ * primeiro, porque cobra juros e não pode ficar atrás do "Ver mais"; depois, as fixas atrasadas; depois, por data.
+ * O `pending_until_today` não diz o grupo da fixa: `buckets` (de `bucketsOf`) o traz dos resumos, para o aporte na
+ * Poupança sair na cor dela; sem a regra ali, a fixa fica sem grupo.
  */
 export function pendingRows(
   leftover: Leftover,
@@ -52,7 +53,8 @@ export function pendingRows(
   buckets: ReadonlyMap<number, Bucket | null> = new Map(),
 ): PendingRow[] {
   const until = addDays(today, 7)
-  const dated: { row: PendingRow; late: boolean; date: string }[] = []
+  // `rank`: 0 para a fatura vencida, 1 para a fixa atrasada, 2 para o resto.
+  const dated: { row: PendingRow; rank: number; date: string }[] = []
   for (const fixa of leftover.pending_until_today) {
     const late = fixa.date < today
     const row: PendingRow = {
@@ -62,23 +64,23 @@ export function pendingRows(
       bucket: buckets.get(fixa.rule_id) ?? null,
       late,
     }
-    dated.push({ row, late, date: fixa.date })
+    dated.push({ row, rank: late ? 1 : 2, date: fixa.date })
   }
   for (const occurrence of cardFixas) {
     const late = occurrence.date < today
     const key = `fixaCartao:${occurrence.rule_id}:${occurrence.date}`
-    dated.push({ row: { kind: 'cardFixa', key, occurrence, late }, late, date: occurrence.date })
+    dated.push({ row: { kind: 'cardFixa', key, occurrence, late }, rank: late ? 1 : 2, date: occurrence.date })
   }
   for (const item of leftover.items) {
     if (item.kind !== 'invoice' || !item.due_date) continue
     if (isOverdueInvoice(item)) {
-      dated.push({ row: { kind: 'overdue', key: invoiceKey(item), item }, late: true, date: item.due_date })
+      dated.push({ row: { kind: 'overdue', key: invoiceKey(item), item }, rank: 0, date: item.due_date })
     } else if (item.due_date >= today && item.due_date <= until && item.amount_cents !== 0) {
-      dated.push({ row: { kind: 'upcoming', key: invoiceKey(item), item }, late: false, date: item.due_date })
+      dated.push({ row: { kind: 'upcoming', key: invoiceKey(item), item }, rank: 2, date: item.due_date })
     }
   }
   // `sort` é estável: em data igual, fica a ordem de entrada.
-  return dated.sort((a, b) => Number(b.late) - Number(a.late) || a.date.localeCompare(b.date)).map(({ row }) => row)
+  return dated.sort((a, b) => a.rank - b.rank || a.date.localeCompare(b.date)).map(({ row }) => row)
 }
 
 /** "era para 20/11" na fixa atrasada; "hoje" na de hoje. */
