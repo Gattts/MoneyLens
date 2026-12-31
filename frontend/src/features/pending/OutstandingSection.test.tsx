@@ -301,6 +301,61 @@ describe('OutstandingSection', () => {
     await waitFor(() => expect(pay).toHaveFocus())
   })
 
+  it.each([
+    ['pelo teclado', 'teclado'],
+    ['no Safari, onde o toque não foca o botão,', 'toque'],
+  ])('%s pagar a próxima fatura e apertar Esc: a linha sumiu, e o foco vai ao título Pendências', async (_, how) => {
+    let paid = false
+    vi.mocked(api.leftover.get).mockImplementation(() =>
+      Promise.resolve(leftover({ items: paid ? [] : [PICPAY], pending_until_today: [fixa({})] })),
+    )
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK, card({ id: 2, name: 'PicPay' })])
+    vi.mocked(api.cards.invoice).mockImplementation(() =>
+      Promise.resolve(
+        paid
+          ? invoice({ card_id: 2, status: 'paid', remaining_cents: 0 })
+          : invoice({ card_id: 2, shown_due_date: '2026-12-07' }),
+      ),
+    )
+    vi.mocked(api.cards.pay).mockImplementation(() => {
+      paid = true
+      return Promise.resolve(invoice({ card_id: 2, status: 'paid', remaining_cents: 0 }))
+    })
+    const { user } = show()
+    const section = await screen.findByRole('region', { name: 'Pendências' })
+    const pay = await within(section).findByRole('button', { name: 'Marcar como paga a fatura do PicPay' })
+    if (how === 'teclado') {
+      pay.focus()
+      await user.keyboard('{Enter}')
+    } else {
+      // O fireEvent clica sem pôr o foco no botão, como o toque no Safari.
+      fireEvent.click(pay)
+      expect(document.activeElement).not.toBe(pay)
+    }
+    const dialog = await screen.findByRole('dialog', { name: 'Fatura PicPay' })
+    await user.click(await within(dialog).findByRole('button', { name: 'Marcar como paga' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar pagamento' }))
+    await waitFor(() => expect(within(section).queryByText('Fatura do PicPay')).toBeNull())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Pendências' })).toHaveFocus())
+  })
+
+  it('fechar a janela da próxima fatura sem pagar devolve o foco ao Marcar como paga dela', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [PICPAY], pending_until_today: [fixa({})] }))
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK, card({ id: 2, name: 'PicPay' })])
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ card_id: 2, shown_due_date: '2026-12-07' }))
+    const { user } = show()
+    const section = await screen.findByRole('region', { name: 'Pendências' })
+    const pay = await within(section).findByRole('button', { name: 'Marcar como paga a fatura do PicPay' })
+    pay.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('dialog', { name: 'Fatura PicPay' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(pay).toHaveFocus())
+  })
+
   it('fixa de entrada atrasada pede o dia em que o dinheiro entrou', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(
       leftover({
@@ -490,6 +545,19 @@ describe('OutstandingSection', () => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [{ ...PICPAY, paid_by_other: true }] }))
     show()
     expect(await screen.findByText('Sua parte da fatura do PicPay')).toBeInTheDocument()
+  })
+
+  it('na próxima fatura paga por outra pessoa, o Marcar como paga diz "a sua parte da fatura"', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [{ ...PICPAY, paid_by_other: true }] }))
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK, card({ id: 2, name: 'PicPay' })])
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ card_id: 2, shown_due_date: '2026-12-07' }))
+    show()
+    const section = await screen.findByRole('region', { name: 'Pendências' })
+    const button = await within(section).findByRole('button', {
+      name: 'Marcar como paga a sua parte da fatura do PicPay',
+    })
+    expect(button).toHaveTextContent(/^Marcar como paga$/)
+    expect(within(button.closest('li')!).getByText('Sua parte da fatura do PicPay')).toBeInTheDocument()
   })
 
   it.each([

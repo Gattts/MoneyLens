@@ -116,6 +116,33 @@ describe('MonthCalendar', () => {
     expect(screen.getByText('Com gastos')).toBeInTheDocument()
   })
 
+  it('o olho abre e fecha com o calendário na tela: o tom, o nome do dia e a legenda acompanham', async () => {
+    vi.mocked(api.transactions.list).mockResolvedValue([
+      entry({ id: 1, date: '2026-12-14', amount_cents: 12_000 }),
+      entry({ id: 2, date: '2026-12-15', amount_cents: 1_000 }),
+    ])
+    show()
+    const spot = async (name: RegExp) => (await day(name)).querySelector<HTMLElement>('[data-spend]')!
+    const tones = async () =>
+      Promise.all(
+        [/^14 de dezembro/, /^15 de dezembro/, /^16 de dezembro/].map(async (name) => (await spot(name)).dataset.spend),
+      )
+    // A amostra da legenda: o círculo antes do texto.
+    const swatch = (text: string) => screen.getByText(text).querySelector<HTMLElement>('span')!.style.backgroundColor
+    expect(await tones()).toEqual(['3', '1', '0'])
+    act(() => setValuesHidden(true))
+    // O tom do meio em todo dia com gasto, e a amostra da legenda no mesmo tom.
+    expect(await tones()).toEqual(['2', '2', '0'])
+    expect((await day(/^14 de dezembro/)).getAttribute('aria-label')).toBe('14 de dezembro: com gastos')
+    expect(swatch('Com gastos')).toBe((await spot(/^14 de dezembro/)).style.backgroundColor)
+    expect(screen.queryByText('Mais gasto')).toBeNull()
+    act(() => setValuesHidden(false))
+    expect(await tones()).toEqual(['3', '1', '0'])
+    expect(plain((await day(/^14 de dezembro/)).getAttribute('aria-label'))).toBe('14 de dezembro: R$ 120,00 em gastos')
+    expect(swatch('Mais gasto')).toBe((await spot(/^14 de dezembro/)).style.backgroundColor)
+    expect(screen.queryByText('Com gastos')).toBeNull()
+  })
+
   it('no mês de hoje, hoje vem escolhido e o painel mostra os lançamentos dele', async () => {
     vi.mocked(api.transactions.list).mockResolvedValue([
       entry({ id: 1, description: 'Café', date: TODAY, amount_cents: 750 }),
@@ -167,6 +194,30 @@ describe('MonthCalendar', () => {
     expect(screen.getByRole('button', { name: /^30 de dezembro, hoje, escolhido/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^3 de dezembro$/ })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /escolhido/ })).toHaveLength(1)
+  })
+
+  it('as setas andam sem dizer "escolhido": só o dia do painel o diz, até o Enter', async () => {
+    const { user } = show()
+    await day(/^30 de dezembro/)
+    await user.tab()
+    await user.keyboard('{ArrowUp}')
+    expect(document.activeElement).toHaveAccessibleName('23 de dezembro')
+    expect(screen.getAllByRole('button', { name: /escolhido/ })).toEqual([
+      screen.getByRole('button', { name: '30 de dezembro, hoje, escolhido' }),
+    ])
+    await user.keyboard('{Enter}')
+    expect(document.activeElement).toHaveAccessibleName('23 de dezembro, escolhido')
+    expect(screen.getByRole('button', { name: /^30 de dezembro/ })).toHaveAccessibleName('30 de dezembro, hoje')
+  })
+
+  it('em outro mês, nenhum dia diz "escolhido" até o toque, e depois só o tocado', async () => {
+    const { user } = show({ month: '2026-11' })
+    await day(/^3 de novembro/)
+    expect(screen.queryAllByRole('button', { name: /escolhido/ })).toEqual([])
+    await user.click(await day(/^3 de novembro/))
+    expect(screen.getAllByRole('button', { name: /escolhido/ })).toEqual([
+      screen.getByRole('button', { name: '3 de novembro, escolhido' }),
+    ])
   })
 
   it('as setas andam sem escolher; Enter escolhe; o Tab para uma vez só; não sai do mês', async () => {

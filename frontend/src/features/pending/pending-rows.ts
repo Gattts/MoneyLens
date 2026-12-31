@@ -79,7 +79,7 @@ export function pendingRows(
       dated.push({ row: { kind: 'upcoming', key: invoiceKey(item), item }, rank: 2, date: item.due_date })
     }
   }
-  // `sort` é estável: em data igual, fica a ordem de entrada.
+  // `sort` é estável: no mesmo grupo e na mesma data, fica a ordem de entrada.
   return dated.sort((a, b) => a.rank - b.rank || a.date.localeCompare(b.date)).map(({ row }) => row)
 }
 

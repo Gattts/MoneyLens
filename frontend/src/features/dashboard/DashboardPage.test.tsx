@@ -11,7 +11,7 @@ import type { Card, Invoice, MonthSummary, Transaction } from '@/lib/types'
 
 import { forecast } from '../forecast/test-data'
 import { entry } from '../today/test-data'
-import { addMonths, currentMonth, formatDayMonth, todayIso } from '@/lib/dates'
+import { addMonths, currentMonth, formatDayMonth, formatMonthLabel, todayIso } from '@/lib/dates'
 import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { DashboardPage } from './DashboardPage'
@@ -116,7 +116,7 @@ beforeEach(() => {
   vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
   // O calendário do mês busca os lançamentos do mês.
   vi.mocked(api.transactions.list).mockReset().mockResolvedValue([])
-  // A caixa rosa do alto (os avisos do sino) começa vazia.
+  // A caixa rosa dos avisos do sino, depois das Pendências, começa vazia.
   vi.mocked(api.alerts.list).mockReset().mockResolvedValue({ unread: 0, items: [] })
   vi.mocked(api.notices.list).mockReset().mockResolvedValue({ unread: 0, items: [] })
 })
@@ -711,6 +711,47 @@ describe('DashboardPage, quanto vai sobrar', () => {
     const outstanding = await screen.findByRole('region', { name: 'Pendências' })
     const banner = (await screen.findByRole('button', { name: 'Ver todos' })).parentElement!
     expect(outstanding.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('em outro mês, a caixa rosa dos avisos não aparece, nem com um aviso de hoje não lido', async () => {
+    vi.mocked(api.notices.list).mockResolvedValue({
+      unread: 1,
+      items: [
+        {
+          id: 1,
+          kind: 'recurring_due_today',
+          data: { description: 'Academia', amount_cents: 9_000, due_date: todayIso() },
+          created_at: new Date().toISOString(),
+          read_at: null,
+          closed_at: null,
+        },
+      ],
+    })
+    const before = addMonths(currentMonth(), -1)
+    renderAt(`/?mes=${before}`)
+    await screen.findByRole('grid', { name: `Dias de ${formatMonthLabel(before)}` })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('button', { name: 'Ver todos' })).toBeNull()
+  })
+
+  it('na troca de mês, só um dia diz "escolhido": nenhum no outro mês até o toque, e hoje de novo na volta', async () => {
+    const user = userEvent.setup()
+    renderAt(`/?mes=${currentMonth()}`)
+    const chosen = () =>
+      screen.queryAllByRole('button', { name: /, escolhido/ }).map((button) => button.getAttribute('aria-label'))
+    await screen.findByRole('grid', { name: `Dias de ${formatMonthLabel(currentMonth())}` })
+    expect(chosen()).toEqual([expect.stringMatching(/, hoje, escolhido$/)])
+    await user.click(screen.getByRole('button', { name: 'Mês anterior' }))
+    const before = await screen.findByRole('grid', {
+      name: `Dias de ${formatMonthLabel(addMonths(currentMonth(), -1))}`,
+    })
+    expect(chosen()).toEqual([])
+    await user.click(within(before).getByRole('button', { name: /^3 de / }))
+    expect(chosen()).toEqual([expect.stringMatching(/^3 de \p{L}+, escolhido$/u)])
+    // De volta ao mês atual, hoje vem escolhido de novo, e o 3 do mês anterior não fica escolhido em lugar nenhum.
+    await user.click(screen.getByRole('button', { name: 'Próximo mês' }))
+    await screen.findByRole('grid', { name: `Dias de ${formatMonthLabel(currentMonth())}` })
+    expect(chosen()).toEqual([expect.stringMatching(/, hoje, escolhido$/)])
   })
 
   it('em outro mês, Fixas a confirmar volta e Pendências some', async () => {
