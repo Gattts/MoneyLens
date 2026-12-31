@@ -44,9 +44,10 @@ export function DayPanel({
   const entriesHeading = useId()
   const billsHeading = useId()
   const [paying, setPaying] = useState<{ card: Card; month: string } | null>(null)
-  // O que abriu a janela da fatura. Pagar tira a linha; ao fechar a janela, sem o botão para onde voltar, o foco
-  // cairia no body e vai para o título do dia, como depois de confirmar.
-  const payer = useRef<Element | null>(null)
+  // O botão que abriu a janela da fatura: ao fechar, o foco volta para ele (`returnFocusTo`). Se ele saiu da tela (a
+  // fatura foi paga), o foco volta a quem o tinha quando a janela abriu, se ainda estiver na tela; se não, vai para o
+  // título do dia, como depois de confirmar.
+  const payer = useRef<HTMLElement | null>(null)
   // Confirmar tira a linha da lista, e o foco do teclado cairia no body. Quando a lista nova chega, ele vai para o
   // título do dia, como nas Pendências; só se o foco se perdeu.
   const title = useRef<HTMLHeadingElement>(null)
@@ -145,7 +146,7 @@ export function DayPanel({
         <InvoiceDialog
           card={paying.card}
           month={paying.month}
-          returnFocus
+          returnFocusTo={payer}
           onClose={() => {
             if (!payer.current?.isConnected) refocus.current = true
             setPaying(null)

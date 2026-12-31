@@ -2,7 +2,7 @@ import { currentMonth, formatDayMonth, formatMonthName } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
 import type { Leftover, LeftoverItem, PendingFixa } from '@/lib/types'
 
-/** O card mostra até 10 linhas; o resto fica atrás de "Ver mais N". */
+/** O card mostra até 10 linhas; o resto fica atrás de "Ver mais N contas". */
 export const VISIBLE_ROWS = 10
 
 export function cycleTitle(leftover: Leftover): string {

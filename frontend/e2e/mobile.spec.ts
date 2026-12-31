@@ -325,6 +325,13 @@ test('no celular de 360 px, cada dia do calendário e cada botão das Pendência
     )
     .toEqual([])
 
+  // As divisórias entre as linhas ficam retas: a linha não é arredondada, e o anel do foco fica num pseudo-elemento
+  // (banca 24, R24-3).
+  const radii = await outstanding
+    .getByRole('listitem')
+    .evaluateAll((items) => items.map((item) => getComputedStyle(item).borderBottomLeftRadius))
+  expect(new Set(radii)).toEqual(new Set(['0px']))
+
   // O `all()` não espera: a grade pode ainda ser o esqueleto (os lançamentos e as faturas do mês chegando).
   const grid = page.getByRole('grid', { name: /^Dias de / })
   await expect(grid.getByRole('button', { name: /, hoje/ })).toBeVisible()
@@ -337,16 +344,26 @@ test('no celular de 360 px, cada dia do calendário e cada botão das Pendência
 
 // No celular pequeno, as Pendências ficam abaixo da frase e dos chips, e a caixa rosa dos avisos (aqui com três) vem
 // depois delas e alonga a página: o "Ver pendências" da Hoje leva até elas. O Resumo herda a rolagem da Hoje, por isso
-// a Hoje começa no topo.
-for (const viewport of [
-  { width: 360, height: 740 },
-  { width: 375, height: 667 },
+// a Hoje começa no topo. Com `slowBell`, os alertas do sino só chegam depois do toque, quando as Pendências já tiraram o
+// # do endereço (banca 24, R24-2).
+for (const { viewport, slowBell } of [
+  { viewport: { width: 360, height: 740 }, slowBell: false },
+  { viewport: { width: 375, height: 667 }, slowBell: false },
+  { viewport: { width: 375, height: 667 }, slowBell: true },
 ]) {
-  test(`no celular de ${viewport.width} × ${viewport.height}, o Ver pendências da Hoje põe o título e o 1º botão das Pendências à vista`, async ({
+  test(`no celular de ${viewport.width} × ${viewport.height}${slowBell ? ', com o sino atrasado' : ''}, o Ver pendências da Hoje põe o título e o 1º botão das Pendências à vista`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport)
     await loginAsNewUser(page)
+    let releaseBell = () => {}
+    const bellHeld = new Promise<void>((resolve) => (releaseBell = resolve))
+    if (slowBell) {
+      await page.route('**/api/alerts', async (route) => {
+        if (route.request().method() === 'GET') await bellHeld
+        await route.fallback()
+      })
+    }
     await page.route('**/api/notices', async (route) => {
       if (route.request().method() !== 'GET') return route.fallback()
       const reminder = (id: number, kind: string, description: string, due: string) => ({
@@ -378,12 +395,30 @@ for (const viewport of [
     const arrow = notice.getByRole('link', { name: 'Ver pendências' })
     await expect(arrow).toBeInViewport({ ratio: 1 })
     const box = (await arrow.boundingBox())!
+    // Guarda todo aviso rápido que aparecer daqui em diante.
+    await page.evaluate(() => {
+      const seen: string[] = []
+      ;(window as unknown as { seenToasts: string[] }).seenToasts = seen
+      new MutationObserver(() => {
+        for (const toast of document.querySelectorAll('[data-sonner-toast]')) seen.push(toast.textContent ?? '')
+      }).observe(document.body, { childList: true, subtree: true, characterData: true })
+    })
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
     await expect(page.getByText('Conta de luz', { exact: false }).first()).toBeVisible()
     const title = page.getByRole('heading', { name: 'Pendências', exact: true })
     await expect(title).toBeFocused()
     await expect(title).toBeInViewport()
     await expect.poll(() => new URL(page.url()).hash).toBe('')
+    if (slowBell) {
+      const bell = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/alerts')
+      releaseBell()
+      await bell
+    }
+    // Q-38: a contagem do sino ("Você tem N avisos") não aparece na chegada, nem por um instante: ela cobriria a 1ª
+    // pendência. O `toHaveCount(0)` não serve: ele espera, e o aviso some sozinho em 4 s.
+    await page.waitForTimeout(500)
+    const toasts = await page.evaluate(() => (window as unknown as { seenToasts: string[] }).seenToasts)
+    expect(toasts.filter((text) => /^Você tem \d+ avisos?$/.test(text))).toEqual([])
     const first = page.getByRole('region', { name: 'Pendências', exact: true }).getByRole('button').first()
     expect(await hiddenByBars([title, first])).toEqual([])
   })

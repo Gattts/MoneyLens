@@ -260,7 +260,8 @@ describe('MonthCalendar', () => {
     const { user } = show({ pending })
     const second = await day(/^2 de dezembro/)
     expect(second.getAttribute('aria-label')).toBe('2 de dezembro: 2 contas vencidas')
-    expect((await day(/^31 de dezembro/)).getAttribute('aria-label')).toBe('31 de dezembro: 1 conta a vencer')
+    // O salário não é conta: é entrada a receber (Q-41).
+    expect((await day(/^31 de dezembro/)).getAttribute('aria-label')).toBe('31 de dezembro: 1 entrada a receber')
     await user.click(second)
     await user.click(within(panel()).getByRole('button', { name: 'Confirmar Streaming' }))
     expect(api.recurring.confirm).toHaveBeenCalledExactlyOnceWith(7, { month: '2026-12' })
@@ -404,6 +405,62 @@ describe('MonthCalendar', () => {
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(pay).toHaveFocus())
+  })
+
+  it('no Safari, onde o toque não foca o botão, fechar a janela do painel sem pagar devolve o foco ao Marcar como paga', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK])
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({
+        card_id: 1,
+        month: '2026-11',
+        due_date: '2026-12-10',
+        shown_due_date: '2026-12-10',
+        status: 'overdue',
+        remaining_cents: 50_000,
+      }),
+    )
+    const { user } = show()
+    await user.click(await day(/^10 de dezembro/))
+    const pay = within(panel()).getByRole('button', { name: /^Marcar como paga/ })
+    // O fireEvent clica sem pôr o foco no botão, como o toque no Safari.
+    fireEvent.click(pay)
+    expect(document.activeElement).not.toBe(pay)
+    await screen.findByRole('dialog', { name: 'Fatura Nubank' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(pay).toHaveFocus())
+  })
+
+  it('no Safari, onde o toque não foca o botão, pagar a fatura do painel e apertar Esc: a linha sumiu, e o foco vai ao título do dia', async () => {
+    let paid = false
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK])
+    const due = { card_id: 1, month: '2026-11', due_date: '2026-12-10', shown_due_date: '2026-12-10' }
+    vi.mocked(api.cards.invoice).mockImplementation(() =>
+      Promise.resolve(
+        paid
+          ? invoice({ ...due, status: 'paid', remaining_cents: 0 })
+          : invoice({ ...due, status: 'overdue', remaining_cents: 50_000 }),
+      ),
+    )
+    vi.mocked(api.cards.pay).mockImplementation(() => {
+      paid = true
+      return Promise.resolve(invoice({ ...due, status: 'paid', remaining_cents: 0 }))
+    })
+    const { user } = show()
+    // O fireEvent toca sem pôr o foco, como no Safari: nem o dia nem o botão ficam com ele, e a janela guarda o body.
+    fireEvent.click(await day(/^10 de dezembro/))
+    const dayPanel = panel() // com a janela aberta, o resto da página sai da árvore de acessibilidade
+    const pay = within(dayPanel).getByRole('button', { name: /^Marcar como paga/ })
+    expect(document.activeElement).toBe(document.body)
+    fireEvent.click(pay)
+    expect(document.activeElement).not.toBe(pay)
+    const dialog = await screen.findByRole('dialog', { name: 'Fatura Nubank' })
+    await user.click(await within(dialog).findByRole('button', { name: 'Marcar como paga' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar pagamento' }))
+    await waitFor(() => expect(within(dayPanel).queryByText('Fatura do Nubank')).toBeNull())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(within(panel()).getByRole('heading', { level: 3 })).toHaveFocus())
   })
 
   it('um cartão sem fatura no mês (404) não impede o calendário', async () => {

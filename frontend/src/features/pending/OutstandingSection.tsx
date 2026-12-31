@@ -35,10 +35,18 @@ export function OutstandingSection({
   const pending = usePendingRows(today)
   const cards = useCards()
   const [expanded, setExpanded] = useState(false)
+  // Depois do "Ver mais", o botão some e o foco cairia no body: ele vai para a 1ª linha nova, a que estava escondida.
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    if (!expanded) return
+    const first = list.current?.children[PENDING_ROWS]
+    if (first instanceof HTMLElement) first.focus()
+  }, [expanded])
   const [paying, setPaying] = useState<{ card: CardType; month: string } | null>(null)
-  // O que abriu a janela da fatura. Pagar tira a linha da lista; ao fechar a janela, sem o botão para onde voltar, o
-  // foco cairia no body e vai para o título, como depois de confirmar.
-  const payer = useRef<Element | null>(null)
+  // O botão que abriu a janela da fatura: ao fechar, o foco volta para ele (`returnFocusTo`). Se ele saiu da tela (a
+  // fatura foi paga), o foco volta a quem o tinha quando a janela abriu, se ainda estiver na tela; se não, vai para o
+  // título, como depois de confirmar.
+  const payer = useRef<HTMLElement | null>(null)
   // Confirmar tira a linha da lista, e o foco do teclado cairia no body. Quando a lista nova chega, ele vai para o
   // título "Pendências", ou para `afterEmpty` quando a lista acabou; só se o foco se perdeu.
   const title = useRef<HTMLHeadingElement>(null)
@@ -91,7 +99,7 @@ export function OutstandingSection({
             </h2>
           </CardHeader>
           <CardContent className="flex flex-col gap-1">
-            <ul aria-labelledby={heading} className="flex flex-col divide-y">
+            <ul ref={list} aria-labelledby={heading} className="flex flex-col divide-y">
               {shown.map((row) => {
                 if (row.kind === 'fixa') {
                   const { fixa } = row
@@ -163,7 +171,7 @@ export function OutstandingSection({
         <InvoiceDialog
           card={paying.card}
           month={paying.month}
-          returnFocus
+          returnFocusTo={payer}
           onClose={() => {
             if (!payer.current?.isConnected) refocus.current = true
             setPaying(null)

@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useRef, useState } from 'react'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,6 +13,12 @@ interface FormDialogProps {
    * janela aberta por fora (sem gatilho do Radix) deixa o foco no começo da página.
    */
   returnFocus?: boolean
+  /**
+   * Ao fechar, o foco volta a este elemento, se ele ainda estiver na tela; se ele saiu, volta a quem tinha o foco quando
+   * a janela abriu, como no `returnFocus`. É para quem guarda o botão tocado: no Safari, o toque não foca o botão, e o
+   * que tinha o foco quando a janela abriu é o `body`.
+   */
+  returnFocusTo?: RefObject<HTMLElement | null>
   children: ReactNode
 }
 
@@ -20,7 +26,15 @@ interface FormDialogProps {
  * Janela para formulários. Clique fora não fecha, e Esc ou o "X" perguntam antes de descartar o que foi
  * digitado. Os botões Cancelar e Salvar dos formulários fecham direto (são escolhas explícitas).
  */
-export function FormDialog({ open, onOpenChange, title, description, returnFocus, children }: FormDialogProps) {
+export function FormDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  returnFocus,
+  returnFocusTo,
+  children,
+}: FormDialogProps) {
   const edited = useRef(false)
   /** O que tinha o foco quando a janela abriu. */
   const opener = useRef<HTMLElement | null>(null)
@@ -42,9 +56,10 @@ export function FormDialog({ open, onOpenChange, title, description, returnFocus
             opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
           }}
           onCloseAutoFocus={(event) => {
-            const target = opener.current
+            const chosen = returnFocusTo?.current
+            const target = chosen?.isConnected ? chosen : opener.current
             opener.current = null
-            if (!returnFocus || !target?.isConnected) return
+            if (!(returnFocus || returnFocusTo) || !target?.isConnected) return
             event.preventDefault()
             target.focus()
           }}
