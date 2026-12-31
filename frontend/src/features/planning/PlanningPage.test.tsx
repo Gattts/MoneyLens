@@ -73,6 +73,21 @@ function held<T>() {
 
 const scrolled = () => vi.mocked(Element.prototype.scrollIntoView)
 
+/** O jsdom não mede nada: põe os títulos das seções abaixo da tela (ou à vista), como na chegada de verdade. */
+function headingsAt(top: number) {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    top,
+    bottom: top + 24,
+    left: 0,
+    right: 100,
+    width: 100,
+    height: 24,
+    x: 0,
+    y: top,
+    toJSON: () => ({}),
+  })
+}
+
 beforeAll(() => {
   // O gráfico do Anual mede o espaço com ResizeObserver, que o jsdom não tem.
   globalThis.ResizeObserver ??= class {
@@ -95,8 +110,12 @@ beforeEach(() => {
   vi.mocked(api.forecast.models).mockReset().mockResolvedValue(MODELS)
   vi.mocked(api.summary.year).mockReset().mockResolvedValue(yearSummary())
   Element.prototype.scrollIntoView = vi.fn()
+  headingsAt(2000)
 })
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('PlanningPage', () => {
   it('mostra Planejamento e as seções Tetos, Previsão e Anual, nessa ordem', async () => {
@@ -134,7 +153,7 @@ describe('PlanningPage', () => {
       year.release(yearSummary())
     })
     await waitFor(() => expect(scrolled()).toHaveBeenCalled())
-    expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+    expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'start' })
     expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao'))
     expect(screen.getByRole('heading', { level: 2, name: 'Previsão' })).toHaveFocus()
   })
@@ -184,5 +203,21 @@ describe('PlanningPage', () => {
     await waitFor(() => expect(api.limits.list).toHaveBeenCalledTimes(2))
     expect(button).toHaveFocus()
     expect(scrolled()).toHaveBeenCalledTimes(1)
+  })
+
+  // Vindo do Resumo rolado até o "Ver previsão", a tela pode cair no meio da seção Previsão, mais alta que ela: o
+  // `nearest` acha a seção à vista e não rola, e o título fica acima da tela. O que vale é o título estar à vista.
+  it('com o título já à vista entre as barras, o foco vai a ele e a página não rola', async () => {
+    headingsAt(120)
+    renderPlanning('/planejamento#tetos')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Tetos' })).toHaveFocus())
+    expect(scrolled()).not.toHaveBeenCalled()
+  })
+
+  it('com o título acima da tela (a tela no meio da seção), a seção vai para o alto da tela', async () => {
+    headingsAt(-300)
+    renderPlanning('/planejamento#previsao')
+    await waitFor(() => expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'start' }))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao'))
   })
 })
