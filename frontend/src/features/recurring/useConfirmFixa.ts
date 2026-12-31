@@ -37,3 +37,6 @@ export function useConfirmFixa(): {
   )
   return { pending, confirm }
 }
+
+/** O que `useConfirmFixa` devolve: o Resumo passa UMA instância às Pendências e ao calendário. */
+export type ConfirmFixaState = ReturnType<typeof useConfirmFixa>

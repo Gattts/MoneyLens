@@ -1,4 +1,4 @@
-import type { Leftover, LeftoverItem, PendingOccurrence } from '@/lib/types'
+import type { Leftover, LeftoverItem, MonthSummary, PendingOccurrence } from '@/lib/types'
 
 /**
  * O critério de sucesso da spec, com dados inventados. Hoje é 30/11/2026; o salário cai em 25/12; o saldo é R$ 600,00;
@@ -94,6 +94,27 @@ export function occurrence(overrides: Partial<PendingOccurrence> = {}): PendingO
     payment_method: 'pix',
     card_id: null,
     payment_month: '2026-11',
+    ...overrides,
+  }
+}
+
+const FLOW = { realized_cents: 0, pending_cents: 0, total_cents: 0 }
+
+/** Um resumo do mês vazio: sem receitas, gastos, fixas a confirmar nem compras para depois. */
+export function monthSummary(overrides: Partial<MonthSummary> = {}): MonthSummary {
+  return {
+    month: '2026-11',
+    income: FLOW,
+    needs: FLOW,
+    wants: FLOW,
+    savings: FLOW,
+    balance_cents: 0,
+    realized_balance_cents: 0,
+    budget: [],
+    thermometer: { status: 'no_data', spending_pct: null, limit_pct: 80 },
+    by_category: [],
+    pending: [],
+    deferred: [],
     ...overrides,
   }
 }

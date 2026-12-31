@@ -1,0 +1,363 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useRef } from 'react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { leftover, leftoverItem, monthSummary, occurrence, PICPAY } from '@/features/dashboard/test-data'
+import { useConfirmFixa } from '@/features/recurring/useConfirmFixa'
+import { card, invoice } from '@/features/today/test-data'
+import { api } from '@/lib/api'
+import type { Invoice, PendingFixa, Transaction } from '@/lib/types'
+
+import { OutstandingSection } from './OutstandingSection'
+
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }))
+vi.mock('@/lib/api', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/api')>()
+  return {
+    ...original,
+    api: {
+      ...original.api,
+      leftover: { get: vi.fn() },
+      summary: { ...original.api.summary, month: vi.fn() },
+      cards: { ...original.api.cards, list: vi.fn(), invoice: vi.fn() },
+      recurring: { ...original.api.recurring, confirm: vi.fn() },
+    },
+  }
+})
+
+// formatCents separa "R$" do valor com espaço não separável.
+const plain = (text: string | null | undefined) => (text ?? '').replace(/\u00a0/g, ' ')
+
+const TODAY = '2026-11-30'
+const NUBANK = card({ id: 1, name: 'Nubank' })
+const OVERDUE = leftoverItem({
+  date: TODAY,
+  kind: 'invoice',
+  name: 'Nubank',
+  amount_cents: -50_000,
+  card_id: 1,
+  invoice_month: '2026-11',
+  paid_by_other: false,
+  status: 'overdue',
+  due_date: '2026-11-25',
+  closing_date: '2026-11-18',
+  prepaid_cents: 0,
+})
+const fixa = (overrides: Partial<PendingFixa>): PendingFixa => ({
+  rule_id: 3,
+  description: 'Internet',
+  date: '2026-11-20',
+  amount_cents: -9_990,
+  ...overrides,
+})
+
+/** O bloco como o Resumo usa: um só `useConfirmFixa`, e o "Depois" faz o papel do calendário. */
+function Harness() {
+  const confirming = useConfirmFixa()
+  const after = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <OutstandingSection today={TODAY} confirming={confirming} afterEmpty={after} />
+      <button ref={after} type="button">
+        Depois
+      </button>
+    </>
+  )
+}
+
+function show() {
+  const user = userEvent.setup({ advanceTimers: () => {} })
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <Harness />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return { user }
+}
+
+const rows = (title: string) => within(screen.getByRole('list', { name: title })).getAllByRole('listitem')
+
+describe('OutstandingSection', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-30T12:00:00'))
+    vi.mocked(api.leftover.get)
+      .mockReset()
+      .mockResolvedValue(leftover({ items: [] }))
+    vi.mocked(api.summary.month)
+      .mockReset()
+      .mockImplementation((month: string) => Promise.resolve(monthSummary({ month })))
+    vi.mocked(api.cards.list).mockReset().mockResolvedValue([NUBANK])
+    vi.mocked(api.cards.invoice).mockReset().mockResolvedValue(invoice())
+    vi.mocked(api.recurring.confirm)
+      .mockReset()
+      .mockResolvedValue({} as Transaction)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('fixa atrasada pede a data, e a de hoje confirma direto', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        items: [],
+        pending_until_today: [fixa({}), fixa({ rule_id: 4, description: 'Academia', date: TODAY })],
+      }),
+    )
+    const { user } = show()
+    const [late, today] = await screen.findAllByRole('listitem')
+    expect(within(late).getByText('era para 20/11')).toBeInTheDocument()
+    expect(within(today).getByText('hoje')).toBeInTheDocument()
+    await user.click(within(today).getByRole('button', { name: 'Confirmar Academia' }))
+    expect(api.recurring.confirm).toHaveBeenCalledExactlyOnceWith(4, { month: '2026-11' })
+    await user.click(within(late).getByRole('button', { name: 'Confirmar Internet' }))
+    expect(within(late).getByLabelText('Dia em que o dinheiro saiu')).toHaveValue('2026-11-20')
+    await user.click(within(late).getByRole('button', { name: 'Confirmar Internet' }))
+    expect(api.recurring.confirm).toHaveBeenLastCalledWith(3, { month: '2026-11', date: '2026-11-20' })
+  })
+
+  it('fatura vencida tem Marcar como paga, que abre a janela da fatura', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [OVERDUE] }))
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({ card_id: 1, due_date: '2026-11-25', shown_due_date: '2026-11-25', status: 'overdue' }),
+    )
+    const { user } = show()
+    const [row] = await screen.findAllByRole('listitem')
+    expect(await within(row).findByText('venceu em 25/11, sem pagamento registrado')).toBeInTheDocument()
+    expect(within(row).getByText('Fatura do Nubank')).toBeInTheDocument()
+    expect(api.cards.invoice).toHaveBeenCalledWith(1, { month: '2026-11' })
+    await user.click(await within(row).findByRole('button', { name: 'Marcar como paga' }))
+    expect(await screen.findByRole('dialog', { name: 'Fatura Nubank' })).toBeInTheDocument()
+  })
+
+  it('fixa de entrada atrasada pede o dia em que o dinheiro entrou', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        items: [],
+        pending_until_today: [fixa({ rule_id: 5, description: 'Salário', amount_cents: 300_000 })],
+      }),
+    )
+    const { user } = show()
+    const [row] = await screen.findAllByRole('listitem')
+    await user.click(within(row).getByRole('button', { name: 'Confirmar Salário' }))
+    expect(within(row).getByLabelText('Dia em que o dinheiro entrou')).toHaveValue('2026-11-20')
+  })
+
+  it('enquanto uma fixa confirma, os outros Confirmar ficam desligados', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        items: [],
+        pending_until_today: [
+          fixa({ rule_id: 4, description: 'Academia', date: TODAY }),
+          fixa({ rule_id: 6, description: 'Seguro', date: TODAY }),
+        ],
+      }),
+    )
+    vi.mocked(api.recurring.confirm).mockImplementation(() => new Promise<Transaction>(() => {}))
+    const { user } = show()
+    await user.click(await screen.findByRole('button', { name: 'Confirmar Academia' }))
+    expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeDisabled()
+  })
+
+  it('enquanto a lista nova não chega, os Confirmar seguem desligados', async () => {
+    const both = [
+      fixa({ rule_id: 4, description: 'Academia', date: TODAY }),
+      fixa({ rule_id: 6, description: 'Seguro', date: TODAY }),
+    ]
+    let release: () => void = () => {}
+    vi.mocked(api.leftover.get)
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve(leftover({ items: [], pending_until_today: both.slice(1) }))
+          }),
+      )
+      .mockResolvedValueOnce(leftover({ items: [], pending_until_today: both }))
+    const { user } = show()
+    await user.click(await screen.findByRole('button', { name: 'Confirmar Academia' }))
+    expect(api.recurring.confirm).toHaveBeenCalledOnce()
+    // O POST já respondeu; a lista nova ainda não voltou.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeDisabled()
+    await act(async () => release())
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Confirmar Academia' })).toBeNull())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeEnabled())
+  })
+
+  it('depois de confirmar pelo teclado, o foco vai para Pendências, e para o afterEmpty quando a lista acaba', async () => {
+    const both = [
+      fixa({ rule_id: 4, description: 'Academia', date: TODAY }),
+      fixa({ rule_id: 6, description: 'Seguro', date: TODAY }),
+    ]
+    vi.mocked(api.leftover.get)
+      .mockResolvedValue(leftover({ items: [], pending_until_today: [] }))
+      .mockResolvedValueOnce(leftover({ items: [], pending_until_today: both }))
+      .mockResolvedValueOnce(leftover({ items: [], pending_until_today: both.slice(1) }))
+    const { user } = show()
+    ;(await screen.findByRole('button', { name: 'Confirmar Academia' })).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Confirmar Academia' })).toBeNull())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Pendências' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeEnabled())
+    screen.getByRole('button', { name: 'Confirmar Seguro' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Pendências' })).toBeNull())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Depois' })).toHaveFocus())
+  })
+
+  it('o 2º clique de um clique duplo não confirma a fixa que subiu para o lugar', async () => {
+    const both = [
+      fixa({ rule_id: 4, description: 'Academia', date: TODAY }),
+      fixa({ rule_id: 6, description: 'Seguro', date: TODAY }),
+    ]
+    vi.mocked(api.leftover.get)
+      .mockResolvedValue(leftover({ items: [], pending_until_today: both.slice(1) }))
+      .mockResolvedValueOnce(leftover({ items: [], pending_until_today: both }))
+    const { user } = show()
+    await user.click(await screen.findByRole('button', { name: 'Confirmar Academia' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Confirmar Academia' })).toBeNull())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeEnabled())
+    // O 2º clique do mesmo gesto chega com detail 2, no botão que subiu para o lugar do primeiro.
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar Seguro' }), { detail: 2 })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(api.recurring.confirm).toHaveBeenCalledExactlyOnceWith(4, { month: '2026-11' })
+    // Controle: um clique novo, de propósito, confirma a de baixo.
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar Seguro' }), { detail: 1 })
+    await waitFor(() => expect(api.recurring.confirm).toHaveBeenLastCalledWith(6, { month: '2026-11' }))
+  })
+
+  it('Marcar como paga abre a fatura do cartão da linha, e não a do primeiro da lista', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [OVERDUE] }))
+    vi.mocked(api.cards.list).mockResolvedValue([card({ id: 9, name: 'Inter' }), NUBANK])
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({ card_id: 1, due_date: '2026-11-25', shown_due_date: '2026-11-25', status: 'overdue' }),
+    )
+    const { user } = show()
+    const [row] = await screen.findAllByRole('listitem')
+    await user.click(await within(row).findByRole('button', { name: 'Marcar como paga' }))
+    expect(await screen.findByRole('dialog', { name: 'Fatura Nubank' })).toBeInTheDocument()
+  })
+
+  it('sem o cartão carregado, a fatura vencida fica sem o Marcar como paga', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [OVERDUE] }))
+    vi.mocked(api.cards.list).mockRejectedValue(new Error('fora do ar'))
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({ card_id: 1, due_date: '2026-11-25', shown_due_date: '2026-11-25', status: 'overdue' }),
+    )
+    show()
+    const [row] = await screen.findAllByRole('listitem')
+    expect(await within(row).findByText('venceu em 25/11, sem pagamento registrado')).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: 'Marcar como paga' })).toBeNull()
+  })
+
+  it('tocar na fatura dos próximos dias abre a janela dessa fatura', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [PICPAY] }))
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK, card({ id: 2, name: 'PicPay' })])
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ card_id: 2, shown_due_date: '2026-12-07' }))
+    const { user } = show()
+    const row = await screen.findByRole('button', { name: /Fatura do PicPay/ })
+    expect(within(row).getByText('vence 07/12')).toBeInTheDocument()
+    await user.click(row)
+    expect(await screen.findByRole('dialog', { name: 'Fatura PicPay' })).toBeInTheDocument()
+    expect(api.cards.invoice).toHaveBeenCalledWith(2, { month: '2026-11' })
+  })
+
+  // Sem o cartão do PicPay na lista (só o Nubank está carregado), a linha continua levando para Cartões.
+  it.each([
+    ['2026-12-06', 'vence 06/12 · o banco cobra em 07/12'],
+    ['2026-12-07', 'vence 07/12'],
+  ])(
+    'fatura dos próximos 7 dias mostra a data impressa (%s), e o dia do banco só quando difere',
+    async (shown, detail) => {
+      vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [PICPAY] }))
+      vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ shown_due_date: shown }))
+      show()
+      const link = await screen.findByRole('link', { name: /Fatura do PicPay/ })
+      expect(link).toHaveAttribute('href', '/cartoes')
+      expect(within(link).getByText(detail)).toBeInTheDocument()
+      expect(plain(within(link).getByText(/R\$/).textContent)).toBe('R$ 300,00')
+      expect(within(link).queryByRole('button')).toBeNull()
+    },
+  )
+
+  it('enquanto a data impressa não chega, a linha é um esqueleto; se a chamada falha, fica o dia do banco', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [PICPAY] }))
+    let fail: (reason: Error) => void = () => {}
+    vi.mocked(api.cards.invoice).mockImplementation(() => new Promise<Invoice>((_, reject) => (fail = reject)))
+    show()
+    const [row] = await screen.findAllByRole('listitem')
+    expect(row.querySelector('[data-slot="skeleton"]')).not.toBeNull()
+    expect(within(row).queryByText(/PicPay/)).toBeNull()
+    fail(new Error('fora do ar'))
+    expect(await screen.findByText('o banco cobra em 07/12')).toBeInTheDocument()
+    expect(screen.getByText('Fatura do PicPay')).toBeInTheDocument()
+  })
+
+  it('até 4 linhas, e o Ver mais abre o resto ali mesmo', async () => {
+    const pending = [1, 2, 3, 4, 5, 6].map((id) => fixa({ rule_id: id, description: `Fixa ${id}`, date: TODAY }))
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [], pending_until_today: pending }))
+    const { user } = show()
+    await screen.findByText('Fixa 1')
+    expect(rows('Pendências')).toHaveLength(4)
+    await user.click(screen.getByRole('button', { name: 'Ver mais 2' }))
+    expect(rows('Pendências')).toHaveLength(6)
+    expect(screen.queryByRole('button', { name: /Ver mais/ })).toBeNull()
+  })
+
+  it('na fatura paga por outra pessoa, o nome é Sua parte da fatura', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [{ ...PICPAY, paid_by_other: true }] }))
+    show()
+    expect(await screen.findByText('Sua parte da fatura do PicPay')).toBeInTheDocument()
+  })
+
+  it('a fixa no cartão do mês anterior confirma num clique, sem perguntar o dia', async () => {
+    const streaming = occurrence({
+      rule_id: 7,
+      description: 'Streaming',
+      date: '2026-10-31',
+      payment_method: 'credit_card',
+      card_id: 1,
+      payment_month: '2026-11',
+    })
+    vi.mocked(api.summary.month).mockImplementation((month: string) =>
+      Promise.resolve(monthSummary({ month, pending: month === '2026-10' ? [streaming] : [] })),
+    )
+    const { user } = show()
+    const region = await screen.findByRole('region', { name: 'Pendências' })
+    expect(within(region).getByText('era para 31/10')).toBeInTheDocument()
+    expect(plain(within(region).getByText(/R\$/).textContent)).toBe('R$ 45,90')
+    await user.click(within(region).getByRole('button', { name: 'Confirmar Streaming' }))
+    expect(api.recurring.confirm).toHaveBeenCalledExactlyOnceWith(7, { month: '2026-10' })
+    expect(within(region).queryByLabelText(/Dia em que o dinheiro/)).toBeNull()
+  })
+
+  it('sem pendência, o bloco não aparece', async () => {
+    show()
+    await waitFor(() => expect(api.leftover.get).toHaveBeenCalled())
+    await waitFor(() => expect(api.summary.month).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('region', { name: 'Pendências' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Pendências' })).not.toBeInTheDocument()
+  })
+
+  it('se o resumo do mês falha, as linhas do Vai sobrar aparecem mesmo assim', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({ items: [], pending_until_today: [fixa({ description: 'Aluguel' })] }),
+    )
+    vi.mocked(api.summary.month).mockRejectedValue(new Error('falhou'))
+    show()
+    expect(await screen.findByRole('button', { name: 'Confirmar Aluguel' })).toBeInTheDocument()
+  })
+
+  it('com erro no Vai sobrar, Tentar de novo busca outra vez', async () => {
+    vi.mocked(api.leftover.get)
+      .mockRejectedValueOnce(new Error('falhou'))
+      .mockResolvedValue(leftover({ items: [], pending_until_today: [fixa({})] }))
+    const { user } = show()
+    await user.click(await screen.findByRole('button', { name: 'Não deu para carregar as pendências. Tentar de novo' }))
+    expect(api.leftover.get).toHaveBeenCalledTimes(2)
+    expect(await screen.findByRole('button', { name: 'Confirmar Internet' })).toBeInTheDocument()
+  })
+})
