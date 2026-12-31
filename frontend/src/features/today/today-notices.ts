@@ -122,6 +122,15 @@ export function dismissedKeys(username: string, today: string): Set<string> {
   return new Set(entry.keys.filter((key): key is string => typeof key === 'string'))
 }
 
+/**
+ * Os escondidos depois de esconder `key`. O "N pendências" de outro número sai: o aviso volta quando o número muda, e
+ * voltaria a não aparecer se o número repetisse um já escondido (6, depois 5, e 6 de novo).
+ */
+export function withDismissed(keys: Set<string>, key: string): Set<string> {
+  const pending = (item: string) => item.startsWith('pendencias:')
+  return new Set([...[...keys].filter((item) => !(pending(key) && pending(item))), key])
+}
+
 /** Esconde o aviso até o dia seguinte. A escrita que falha (modo privado, cota cheia) é ignorada. */
 export function dismissNotice(username: string, key: string, today: string): void {
   // Guarda só o que ainda vale: as entradas de hoje, de qualquer conta. As de outros dias não escondem mais nada, e
@@ -131,8 +140,7 @@ export function dismissNotice(username: string, key: string, today: string): voi
       ([, entry]) => entry !== null && typeof entry === 'object' && entry.day === today,
     ),
   )
-  const keys = dismissedKeys(username, today)
-  keys.add(key)
+  const keys = withDismissed(dismissedKeys(username, today), key)
   try {
     localStorage.setItem(NOTICES_KEY, JSON.stringify({ ...current, [username]: { day: today, keys: [...keys] } }))
   } catch {

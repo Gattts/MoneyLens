@@ -170,6 +170,13 @@ describe('os avisos escondidos no navegador', () => {
     })
   })
 
+  it('esconder um "N pendências" tira o de outro número, e os outros avisos ficam', () => {
+    dismissNotice('ana', 'pendencias:6', '2026-11-30')
+    dismissNotice('ana', 'salario', '2026-11-30')
+    dismissNotice('ana', 'pendencias:5', '2026-11-30')
+    expect(dismissedKeys('ana', '2026-11-30')).toEqual(new Set(['salario', 'pendencias:5']))
+  })
+
   it('dois X no mesmo dia guardam os dois avisos', () => {
     dismissNotice('ana', 'saldo:2026-11-20', '2026-11-30')
     dismissNotice('ana', 'salario', '2026-11-30')
