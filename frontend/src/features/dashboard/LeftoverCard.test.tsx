@@ -238,15 +238,24 @@ describe('LeftoverCard', () => {
     expect(screen.queryByRole('button', { name: 'Marcar como paga' })).not.toBeInTheDocument()
   })
 
-  it('mais de 10 linhas mostra 10 e Ver mais 2', async () => {
+  it('mais de 10 linhas mostra 10 e Ver mais 2 contas', async () => {
     const items = Array.from({ length: 12 }, (_, index) =>
       leftoverItem({ date: `2026-12-${String(index + 1).padStart(2, '0')}`, name: `Conta ${index + 1}` }),
     )
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items }))
     const user = renderCard()
     expect(await screen.findAllByRole('listitem')).toHaveLength(10)
-    await user.click(screen.getByRole('button', { name: 'Ver mais 2' }))
+    await user.click(screen.getByRole('button', { name: 'Ver mais 2 contas' }))
     expect(screen.getAllByRole('listitem')).toHaveLength(12)
+  })
+
+  it('com 11 linhas, o Ver mais fala no singular', async () => {
+    const items = Array.from({ length: 11 }, (_, index) =>
+      leftoverItem({ date: `2026-12-${String(index + 1).padStart(2, '0')}`, name: `Conta ${index + 1}` }),
+    )
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items }))
+    renderCard()
+    expect(await screen.findByRole('button', { name: 'Ver mais 1 conta' })).toBeInTheDocument()
   })
 
   it('com exatamente 10 linhas não há Ver mais', async () => {

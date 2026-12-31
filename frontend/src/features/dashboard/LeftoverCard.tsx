@@ -160,7 +160,7 @@ export function LeftoverCard() {
             </ul>
             {hidden > 0 && (
               <Button variant="link" size="sm" className="h-auto self-start p-0" onClick={() => setExpanded(true)}>
-                Ver mais {hidden}
+                {hidden === 1 ? 'Ver mais 1 conta' : `Ver mais ${hidden} contas`}
               </Button>
             )}
           </>
