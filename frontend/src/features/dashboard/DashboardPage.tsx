@@ -68,8 +68,11 @@ function Pending({ cents }: { cents: number }) {
   )
 }
 
-/** Os chips do alto do Resumo: o mês em números e, no 4º, o rodapé do "Vai sobrar" (ou o Resultado do mês). */
-function SummaryChips({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat | null }) {
+/**
+ * Os chips do alto do Resumo: o mês em números e, no 4º, o rodapé do "Vai sobrar" (ou o Resultado do mês). Entram
+ * juntos, com a frase: um chip que chegasse depois empurraria a página.
+ */
+function SummaryChips({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat }) {
   const spending = summary.needs.total_cents + summary.wants.total_cents
   const spendingPending = summary.needs.pending_cents + summary.wants.pending_cents
   return (
@@ -91,16 +94,14 @@ function SummaryChips({ summary, stat }: { summary: MonthSummary; stat: Leftover
         Poupança <Amount cents={summary.savings.total_cents} tone="savings" spoken={false} />
         <Pending cents={summary.savings.pending_cents} />
       </Chip>
-      {stat && (
-        <Chip tone={stat.hintDanger ? 'expense' : undefined}>
-          {stat.hint}
-          {stat.hintCents !== null && (
-            <>
-              : <Amount cents={stat.hintCents} tone={directionOf(stat.hintCents)} />
-            </>
-          )}
-        </Chip>
-      )}
+      <Chip tone={stat.hintDanger ? 'expense' : undefined}>
+        {stat.hint}
+        {stat.hintCents !== null && (
+          <>
+            : <Amount cents={stat.hintCents} tone={directionOf(stat.hintCents)} />
+          </>
+        )}
+      </Chip>
     </>
   )
 }
@@ -489,7 +490,7 @@ export function DashboardPage() {
             <SentenceSkeleton />
           )
         }
-        chips={current && <SummaryChips summary={current} stat={stat} />}
+        chips={current && stat && <SummaryChips summary={current} stat={stat} />}
         actions={
           <Button onClick={() => setCreating(true)}>
             <PlusIcon /> Novo lançamento

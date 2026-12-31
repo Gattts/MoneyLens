@@ -555,17 +555,19 @@ describe('DashboardPage, quanto vai sobrar', () => {
     expect(plain((await chip(/^Realizado até agora/)).textContent)).toBe('Realizado até agora: entrada, ↑ R$ 500,00')
   })
 
-  it('no mês atual, a frase e o 4º chip esperam o "Vai sobrar"', async () => {
+  it('no mês atual, a frase e os chips esperam o "Vai sobrar", e os quatro chips entram juntos', async () => {
     let release!: (value: Awaited<ReturnType<typeof api.leftover.get>>) => void
     vi.mocked(api.leftover.get).mockReturnValue(new Promise((done) => (release = done)))
     renderAt(`/?mes=${currentMonth()}`)
-    await chip(/^Receitas/)
-    expect(screen.queryAllByText(/Resultado do mês|Realizado até agora/)).toHaveLength(0)
-    expect(screen.queryByText(/^(Sobram|Sobraram|Faltam|Faltaram)/)).not.toBeInTheDocument()
+    // O resumo do mês já chegou (o Orçamento é dele), e o "Vai sobrar" ainda não.
+    await screen.findByText('Orçamento do mês')
+    expect(document.querySelectorAll('[data-slot="chip"]')).toHaveLength(0)
+    expect(screen.queryByText(/^Vai (sobrar|faltar)/)).not.toBeInTheDocument()
     expect(document.querySelector('header .animate-pulse')).not.toBeNull()
 
     release(leftover({ end_cents: 5_000, first_negative: null }))
     expect(await chip(/^Resultado do mês/)).toBeInTheDocument()
+    expect(document.querySelectorAll('[data-slot="chip"]')).toHaveLength(4)
     expect(document.querySelector('header .animate-pulse')).toBeNull()
   })
 
