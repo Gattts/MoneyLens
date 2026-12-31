@@ -378,12 +378,25 @@ for (const viewport of [
     const arrow = notice.getByRole('link', { name: 'Ver pendências' })
     await expect(arrow).toBeInViewport({ ratio: 1 })
     const box = (await arrow.boundingBox())!
+    // Guarda todo aviso rápido que aparecer daqui em diante.
+    await page.evaluate(() => {
+      const seen: string[] = []
+      ;(window as unknown as { seenToasts: string[] }).seenToasts = seen
+      new MutationObserver(() => {
+        for (const toast of document.querySelectorAll('[data-sonner-toast]')) seen.push(toast.textContent ?? '')
+      }).observe(document.body, { childList: true, subtree: true, characterData: true })
+    })
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
     await expect(page.getByText('Conta de luz', { exact: false }).first()).toBeVisible()
     const title = page.getByRole('heading', { name: 'Pendências', exact: true })
     await expect(title).toBeFocused()
     await expect(title).toBeInViewport()
     await expect.poll(() => new URL(page.url()).hash).toBe('')
+    // Q-38: a contagem do sino ("Você tem N avisos") não aparece na chegada, nem por um instante: ela cobriria a 1ª
+    // pendência. O `toHaveCount(0)` não serve: ele espera, e o aviso some sozinho em 4 s.
+    await page.waitForTimeout(500)
+    const toasts = await page.evaluate(() => (window as unknown as { seenToasts: string[] }).seenToasts)
+    expect(toasts.filter((text) => /^Você tem \d+ avisos?$/.test(text))).toEqual([])
     const first = page.getByRole('region', { name: 'Pendências', exact: true }).getByRole('button').first()
     expect(await hiddenByBars([title, first])).toEqual([])
   })

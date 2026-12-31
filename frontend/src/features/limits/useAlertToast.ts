@@ -32,8 +32,11 @@ function markWarned(): void {
  * Com `onToday`, a contagem de quando a sessão começa espera a primeira página fora da Hoje: lá ela falaria de outra
  * coisa que o aviso da própria Hoje e, no celular, cobriria a data e a saudação. O sino continua com o número, e o
  * aviso de um item novo aparece em qualquer página.
+ *
+ * Com `fromPendingNotice` (a chegada ao Resumo pelo "Ver pendências" da Hoje), a contagem conta como dada e não
+ * aparece: o aviso da Hoje já falou do que há para resolver, e ela cobriria a 1ª pendência, a fatura vencida.
  */
-export function useAlertToast(onToday = false): void {
+export function useAlertToast(onToday = false, fromPendingNotice = false): void {
   const { highlighted, ready } = useBellItems()
   const seen = useRef<Set<string> | null>(null)
   const countPending = useRef(false)
@@ -53,6 +56,7 @@ export function useAlertToast(onToday = false): void {
     if (!countPending.current || onToday) return
     countPending.current = false
     markWarned()
+    if (fromPendingNotice) return
     toast(highlighted.length === 1 ? 'Você tem 1 aviso' : `Você tem ${highlighted.length} avisos`)
-  }, [highlighted, ready, onToday])
+  }, [highlighted, ready, onToday, fromPendingNotice])
 }
