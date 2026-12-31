@@ -116,7 +116,7 @@ beforeEach(() => {
   vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
   // O calendário do mês busca os lançamentos do mês.
   vi.mocked(api.transactions.list).mockReset().mockResolvedValue([])
-  // A caixa rosa do alto (os avisos do sino) começa vazia.
+  // A caixa rosa dos avisos do sino, depois das Pendências, começa vazia.
   vi.mocked(api.alerts.list).mockReset().mockResolvedValue({ unread: 0, items: [] })
   vi.mocked(api.notices.list).mockReset().mockResolvedValue({ unread: 0, items: [] })
 })

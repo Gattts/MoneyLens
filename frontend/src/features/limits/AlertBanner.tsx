@@ -7,7 +7,10 @@ import { bellMessage, useBellItems } from './bell-items'
 
 const SHOWN = 3
 
-/** Aviso no topo do Painel: alertas de teto e lembretes de hoje ou vencidos ainda não lidos. */
+/**
+ * Aviso do Resumo do mês atual, logo depois das Pendências: alertas de teto e lembretes de hoje ou vencidos ainda não
+ * lidos.
+ */
 export function AlertBanner() {
   const panel = useAlertsPanel()
   const unread = useBellItems().highlighted.slice(0, SHOWN)

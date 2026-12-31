@@ -32,10 +32,10 @@ const WEEKDAYS = [
   ['S', 'sábado'],
 ] as const
 
-/** O tom do dia: a cor de saída a SPEND_MIX por cima do card (a mesma conta do teste de contraste). */
 /** O tom de todo dia com gasto quando o olho está fechado: o do meio, que não diz se o dia gastou muito ou pouco. */
 const HIDDEN_LEVEL: SpendLevel = 2
 
+/** O tom do dia: a cor de saída a SPEND_MIX por cima do card (a mesma conta do teste de contraste). */
 function toneStyle(level: SpendLevel) {
   return level === 0
     ? undefined

@@ -335,8 +335,9 @@ test('no celular de 360 px, cada dia do calendário e cada botão das Pendência
   expect(overflow).toBeLessThanOrEqual(0)
 })
 
-// No celular pequeno, as Pendências ficam abaixo da frase, dos chips e da caixa rosa dos avisos (aqui com três): o "Ver
-// pendências" da Hoje leva até elas. O Resumo herda a rolagem da Hoje, por isso a Hoje começa no topo.
+// No celular pequeno, as Pendências ficam abaixo da frase e dos chips, e a caixa rosa dos avisos (aqui com três) vem
+// depois delas e alonga a página: o "Ver pendências" da Hoje leva até elas. O Resumo herda a rolagem da Hoje, por isso
+// a Hoje começa no topo.
 for (const viewport of [
   { width: 360, height: 740 },
   { width: 375, height: 667 },
