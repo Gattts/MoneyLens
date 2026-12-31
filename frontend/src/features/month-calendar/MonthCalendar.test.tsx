@@ -431,6 +431,38 @@ describe('MonthCalendar', () => {
     await waitFor(() => expect(pay).toHaveFocus())
   })
 
+  it('no Safari, onde o toque não foca o botão, pagar a fatura do painel e apertar Esc: a linha sumiu, e o foco vai ao título do dia', async () => {
+    let paid = false
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK])
+    const due = { card_id: 1, month: '2026-11', due_date: '2026-12-10', shown_due_date: '2026-12-10' }
+    vi.mocked(api.cards.invoice).mockImplementation(() =>
+      Promise.resolve(
+        paid
+          ? invoice({ ...due, status: 'paid', remaining_cents: 0 })
+          : invoice({ ...due, status: 'overdue', remaining_cents: 50_000 }),
+      ),
+    )
+    vi.mocked(api.cards.pay).mockImplementation(() => {
+      paid = true
+      return Promise.resolve(invoice({ ...due, status: 'paid', remaining_cents: 0 }))
+    })
+    const { user } = show()
+    // O fireEvent toca sem pôr o foco, como no Safari: nem o dia nem o botão ficam com ele, e a janela guarda o body.
+    fireEvent.click(await day(/^10 de dezembro/))
+    const dayPanel = panel() // com a janela aberta, o resto da página sai da árvore de acessibilidade
+    const pay = within(dayPanel).getByRole('button', { name: /^Marcar como paga/ })
+    expect(document.activeElement).toBe(document.body)
+    fireEvent.click(pay)
+    expect(document.activeElement).not.toBe(pay)
+    const dialog = await screen.findByRole('dialog', { name: 'Fatura Nubank' })
+    await user.click(await within(dialog).findByRole('button', { name: 'Marcar como paga' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar pagamento' }))
+    await waitFor(() => expect(within(dayPanel).queryByText('Fatura do Nubank')).toBeNull())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(within(panel()).getByRole('heading', { level: 3 })).toHaveFocus())
+  })
+
   it('um cartão sem fatura no mês (404) não impede o calendário', async () => {
     vi.mocked(api.cards.list).mockResolvedValue([NUBANK, INTER])
     vi.mocked(api.cards.invoice).mockImplementation((id: number) =>

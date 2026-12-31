@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -225,6 +225,47 @@ describe('AppLayout', () => {
       cleanup()
       renderLayout(false, '/financas')
       await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Você tem 1 aviso'))
+    } finally {
+      vi.mocked(api.alerts.list).mockResolvedValue({ unread: 0, items: [] })
+      sessionStorage.clear()
+    }
+  })
+
+  it('pelo Ver pendências da Hoje (o #pendencias), a contagem do sino não aparece na chegada nem na página seguinte', async () => {
+    sessionStorage.clear()
+    vi.mocked(toast).mockClear()
+    vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert({ id: 1 })]))
+    try {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter initialEntries={['/']}>
+            <AuthContext.Provider
+              value={{
+                user: { username: 'ana', is_admin: false, palette: 'cobre', theme_mode: 'auto' },
+                logout: vi.fn(),
+              }}
+            >
+              <Routes>
+                <Route element={<AppLayout />}>
+                  <Route path="/" element={<Link to="/financas#pendencias">Ver pendências</Link>} />
+                  <Route path="/financas" element={<Link to="/lancamentos">Página Resumo</Link>} />
+                  <Route path="/lancamentos" element={<p>Página Lançamentos</p>} />
+                </Route>
+              </Routes>
+            </AuthContext.Provider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+      await vi.waitFor(() => expect(api.alerts.list).toHaveBeenCalled())
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+      await userEvent.click(screen.getByRole('link', { name: 'Ver pendências' }))
+      await screen.findByRole('link', { name: 'Página Resumo' })
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(toast).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('link', { name: 'Página Resumo' }))
+      await screen.findByText('Página Lançamentos')
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(toast).not.toHaveBeenCalled()
     } finally {
       vi.mocked(api.alerts.list).mockResolvedValue({ unread: 0, items: [] })
       sessionStorage.clear()

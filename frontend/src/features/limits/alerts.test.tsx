@@ -264,6 +264,56 @@ describe('sino de avisos', () => {
     expect(vi.mocked(toast)).not.toHaveBeenCalled()
   })
 
+  it('chegando da Hoje pelo aviso das pendências, a contagem conta como dada: depois de recarregar, ela não aparece', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = (onToday: boolean, fromNotice: boolean) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <AlertsProvider>
+            <ToastProbe onToday={onToday} fromNotice={fromNotice} />
+          </AlertsProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender, unmount } = render(view(true, false))
+    await vi.waitFor(() => expect(vi.mocked(api.alerts.list)).toHaveBeenCalled())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    rerender(view(false, true))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    unmount()
+    // Recarregar a página na mesma aba começa o app de novo, com o mesmo sessionStorage.
+    renderWith(<ToastProbe />)
+    await vi.waitFor(() => expect(vi.mocked(api.alerts.list)).toHaveBeenCalledTimes(2))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(vi.mocked(toast)).not.toHaveBeenCalled()
+  })
+
+  it('chegando da Hoje pelo aviso das pendências, um alerta novo ainda aparece num aviso rápido com o texto dele', async () => {
+    vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert({ id: 1 })]))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = (onToday: boolean, fromNotice: boolean) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <AlertsProvider>
+            <ToastProbe onToday={onToday} fromNotice={fromNotice} />
+          </AlertsProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view(true, false))
+    await vi.waitFor(() => expect(vi.mocked(api.alerts.list)).toHaveBeenCalled())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    rerender(view(false, true))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    vi.mocked(api.alerts.list).mockResolvedValue(
+      alerts([alert({ id: 2, kind: 'reached_100', spent_cents: 31_500 }), alert({ id: 1 })]),
+    )
+    await act(() => client.invalidateQueries({ queryKey: keys.alerts }))
+    await vi.waitFor(() => expect(vi.mocked(toast)).toHaveBeenCalledOnce())
+    const content = render(<>{vi.mocked(toast).mock.calls[0][0] as ReactNode}</>).container
+    expect(plain(content.textContent)).toBe('Comida fora passou do teto: R$ 315,00 de R$ 300,00.')
+  })
+
   it('o aviso ao entrar fala no singular com um alerta', async () => {
     vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert()]))
     renderWith(<ToastProbe />)

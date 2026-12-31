@@ -575,6 +575,128 @@ describe('OutstandingSection', () => {
     expect(within(fifth).getByRole('button', { name: 'Confirmar Fixa 5' })).toHaveFocus()
   })
 
+  it.each([
+    ['com o cartão carregado, ela tem o Marcar como paga', true],
+    ['sem o cartão carregado, ela leva para Cartões', false],
+  ])(
+    'depois do Ver mais, a 1ª linha nova é uma fatura que ainda carrega: o foco vai ao esqueleto e fica na linha quando a data chega (%s)',
+    async (_, withCard) => {
+      const pending = [1, 2, 3, 4].map((id) => fixa({ rule_id: id, description: `Fixa ${id}`, date: TODAY }))
+      vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [PICPAY], pending_until_today: pending }))
+      if (withCard) vi.mocked(api.cards.list).mockResolvedValue([NUBANK, card({ id: 2, name: 'PicPay' })])
+      let arrive: (value: Invoice) => void = () => {}
+      vi.mocked(api.cards.invoice).mockImplementation(() => new Promise<Invoice>((resolve) => (arrive = resolve)))
+      const { user } = show()
+      const more = await screen.findByRole('button', { name: 'Ver mais 1 pendência' })
+      more.focus()
+      await user.keyboard('{Enter}')
+      // A fatura escondida só busca a data impressa quando aparece: a 1ª linha nova entra como esqueleto.
+      const fifth = rows('Pendências')[4]
+      expect(fifth.querySelector('[data-slot="skeleton"]')).not.toBeNull()
+      await waitFor(() => expect(fifth).toHaveFocus())
+      await act(async () => arrive(invoice({ card_id: 2, shown_due_date: '2026-12-07' })))
+      expect(await within(fifth).findByText('Fatura do PicPay')).toBeInTheDocument()
+      // A linha é a mesma, e o foco fica nela. O navegador tira o foco de quem deixa de ser focável, e o jsdom não:
+      // por isso, o tabindex também.
+      expect(fifth).toHaveFocus()
+      expect(fifth).toHaveAttribute('tabindex', '-1')
+      await user.tab()
+      expect(
+        withCard
+          ? within(fifth).getByRole('button', { name: 'Marcar como paga a fatura do PicPay' })
+          : within(fifth).getByRole('link', { name: /Fatura do PicPay/ }),
+      ).toHaveFocus()
+    },
+  )
+
+  it('depois do Ver mais, quando a 1ª linha nova é uma fixa no cartão, o foco vai para ela', async () => {
+    const pending = [1, 2, 3, 4].map((id) => fixa({ rule_id: id, description: `Fixa ${id}`, date: TODAY }))
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [], pending_until_today: pending }))
+    vi.mocked(api.summary.month).mockImplementation((month: string) =>
+      Promise.resolve(
+        monthSummary({
+          month,
+          pending:
+            month === '2026-11'
+              ? [
+                  occurrence({
+                    rule_id: 7,
+                    description: 'Streaming',
+                    date: TODAY,
+                    payment_method: 'credit_card',
+                    card_id: 1,
+                  }),
+                ]
+              : [],
+        }),
+      ),
+    )
+    const { user } = show()
+    const more = await screen.findByRole('button', { name: 'Ver mais 1 pendência' })
+    more.focus()
+    await user.keyboard('{Enter}')
+    const fifth = screen.getByText('Streaming').closest('li')!
+    expect(rows('Pendências').indexOf(fifth)).toBe(4)
+    await waitFor(() => expect(fifth).toHaveFocus())
+  })
+
+  it('depois do Ver mais, confirmar pelo teclado uma linha nova leva o foco ao título, e não de volta à 1ª linha nova', async () => {
+    const pending = [1, 2, 3, 4, 5, 6].map((id) => fixa({ rule_id: id, description: `Fixa ${id}`, date: TODAY }))
+    vi.mocked(api.leftover.get)
+      .mockResolvedValue(leftover({ items: [], pending_until_today: pending.slice(0, 5) }))
+      .mockResolvedValueOnce(leftover({ items: [], pending_until_today: pending }))
+    const { user } = show()
+    const more = await screen.findByRole('button', { name: 'Ver mais 2 pendências' })
+    more.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.getByText('Fixa 5').closest('li')).toHaveFocus())
+    screen.getByRole('button', { name: 'Confirmar Fixa 6' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Confirmar Fixa 6' })).toBeNull())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Pendências' })).toHaveFocus())
+  })
+
+  it('as linhas recebem o foco só por código: o Tab passa pelos botões e links delas, e nunca por uma linha', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({ items: [OVERDUE, PICPAY], pending_until_today: [fixa({})] }),
+    )
+    vi.mocked(api.summary.month).mockImplementation((month: string) =>
+      Promise.resolve(
+        monthSummary({
+          month,
+          pending:
+            month === '2026-11'
+              ? [
+                  occurrence({
+                    rule_id: 7,
+                    description: 'Streaming',
+                    date: TODAY,
+                    payment_method: 'credit_card',
+                    card_id: 1,
+                  }),
+                ]
+              : [],
+        }),
+      ),
+    )
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({ card_id: 1, due_date: '2026-11-25', shown_due_date: '2026-11-25', status: 'overdue' }),
+    )
+    const { user } = show()
+    const section = await screen.findByRole('region', { name: 'Pendências' })
+    // A fatura vencida, a fixa atrasada, a fixa no cartão e a próxima fatura sem o cartão (o link para Cartões).
+    await within(section).findByRole('button', { name: 'Marcar como paga a fatura do Nubank' })
+    await within(section).findByRole('link', { name: /Fatura do PicPay/ })
+    expect(rows('Pendências')).toHaveLength(4)
+    screen.getByRole('heading', { name: 'Pendências' }).focus()
+    const stops: string[] = []
+    for (let stop = 0; stop < 4; stop += 1) {
+      await user.tab()
+      stops.push(document.activeElement?.tagName ?? '')
+    }
+    expect(stops).toEqual(['BUTTON', 'BUTTON', 'BUTTON', 'A'])
+  })
+
   it('com uma linha escondida, o Ver mais fala no singular', async () => {
     const pending = [1, 2, 3, 4, 5].map((id) => fixa({ rule_id: id, description: `Fixa ${id}`, date: TODAY }))
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [], pending_until_today: pending }))

@@ -206,6 +206,14 @@ describe('dayLabel', () => {
     )
   })
 
+  it('com as quatro contagens no mesmo dia, as contas vêm antes das entradas, e a do dia antes da atrasada', () => {
+    const base = { today: '2026-12-10', hidden: false, day: '2026-12-14', spentCents: 0 }
+    const bills = [fixaBill(true, 4, 'income'), fixaBill(false, 3, 'income'), fixaBill(true, 2), fixaBill(false, 1)]
+    expect(dayLabel({ ...base, bills })).toBe(
+      '14 de dezembro: 1 conta a vencer, 1 conta vencida, 1 entrada a receber, 1 entrada atrasada',
+    )
+  })
+
   it('o dia escolhido diz ", escolhido", depois do "hoje" e antes do gasto', () => {
     const base = { today: '2026-12-30', hidden: false, chosen: true }
     expect(dayLabel({ ...base, day: '2026-12-14', spentCents: 0, bills: [] })).toBe('14 de dezembro, escolhido')
