@@ -65,6 +65,23 @@ function offsetOf(key: string, day: string): number | null {
  * contas são as fixas a confirmar do mês (`pending`, do resumo do mês) e a fatura de cada cartão que vence no mês. A
  * grade é uma parada só no Tab; as setas andam sem escolher, e o clique, o Enter ou o Espaço escolhem.
  */
+/**
+ * A marca de uma conta no dia: a vencer é um anel vazado; a vencida, o ponto vermelho cheio. A forma separa as duas
+ * também para quem não distingue as cores (na Cobre, o tom da marca e o vermelho ficam quase iguais).
+ */
+function BillDot({ bill }: { bill: 'a-vencer' | 'vencida' }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-bill={bill}
+      className={cn(
+        'size-2 shrink-0 rounded-full',
+        bill === 'vencida' ? 'bg-expense' : 'border-[1.5px] border-muted-foreground',
+      )}
+    />
+  )
+}
+
 export function MonthCalendar({
   month,
   today,
@@ -190,9 +207,9 @@ export function MonthCalendar({
                         >
                           {Number(day.slice(8))}
                         </span>
-                        <span aria-hidden="true" className="flex h-1.5 gap-0.5">
-                          {coming && <span className="size-1.5 rounded-full bg-primary" />}
-                          {late && <span className="size-1.5 rounded-full bg-expense" />}
+                        <span aria-hidden="true" className="flex h-2 gap-0.5">
+                          {coming && <BillDot bill="a-vencer" />}
+                          {late && <BillDot bill="vencida" />}
                         </span>
                       </button>
                     </td>
@@ -204,10 +221,10 @@ export function MonthCalendar({
         </table>
         <ul className="flex flex-wrap gap-x-4 gap-y-1 px-2 text-xs text-muted-foreground">
           <li className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />A vencer
+            <BillDot bill="a-vencer" />A vencer
           </li>
           <li className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-expense" />
+            <BillDot bill="vencida" />
             Vencida
           </li>
           <li className="flex items-center gap-1.5">

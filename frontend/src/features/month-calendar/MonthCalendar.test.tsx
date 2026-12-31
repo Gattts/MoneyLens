@@ -306,13 +306,13 @@ describe('MonthCalendar', () => {
     expect(await tone(/^14 de dezembro/)).toContain(`var(--expense) ${SPEND_MIX[2] * 100}%`)
     expect(await tone(/^15 de dezembro/)).toContain(`var(--expense) ${SPEND_MIX[0] * 100}%`)
     expect(await tone(/^16 de dezembro/)).toBe('')
-    // Os pontos ficam escondidos do leitor de tela (o nome do dia já diz as contas); a cor diz qual é qual.
+    // Os pontos ficam escondidos do leitor de tela (o nome do dia já diz as contas); a forma diz qual é qual.
     const dots = async (name: RegExp) =>
-      Array.from((await day(name)).querySelectorAll('[aria-hidden="true"] > span'), (dot) =>
-        dot.classList.contains('bg-expense') ? 'vencida' : dot.classList.contains('bg-primary') ? 'a vencer' : '?',
+      Array.from((await day(name)).querySelectorAll('[aria-hidden="true"] > [data-bill]'), (dot) =>
+        dot.getAttribute('data-bill'),
       )
     expect(await dots(/^2 de dezembro/)).toEqual(['vencida'])
-    expect(await dots(/^31 de dezembro/)).toEqual(['a vencer'])
+    expect(await dots(/^31 de dezembro/)).toEqual(['a-vencer'])
     expect(await dots(/^16 de dezembro/)).toEqual([])
   })
 
@@ -417,6 +417,24 @@ describe('MonthCalendar', () => {
     const today = await day(/^30 de dezembro/)
     expect(fireEvent.keyDown(today, { key: 'ArrowDown' })).toBe(false)
     expect(fireEvent.keyDown(today, { key: 'Home' })).toBe(false)
+  })
+
+  it('a conta a vencer e a vencida se distinguem pela forma, e não só pela cor', async () => {
+    show({
+      pending: [
+        occurrence({ rule_id: 5, description: 'Internet', date: '2026-12-02' }),
+        occurrence({ rule_id: 6, description: 'Seguro', date: '2026-12-31' }),
+      ],
+    })
+    const coming = (await day(/^31 de dezembro/)).querySelector('[data-bill="a-vencer"]')!
+    const late = (await day(/^2 de dezembro/)).querySelector('[data-bill="vencida"]')!
+    // A conta a vencer é um anel vazado, sem fundo; a vencida, o ponto cheio na cor de saída.
+    expect([...coming.classList].some((name) => name.startsWith('bg-'))).toBe(false)
+    expect(coming.className).toMatch(/\bborder\b|\bborder-\[/)
+    expect(late).toHaveClass('bg-expense')
+    // A legenda repete as duas formas.
+    expect(screen.getByText('A vencer').closest('li')!.querySelector('[data-bill="a-vencer"]')).not.toBeNull()
+    expect(screen.getByText('Vencida').closest('li')!.querySelector('[data-bill="vencida"]')).not.toBeNull()
   })
 
   it('a legenda explica o ponto, o ponto vermelho e o tom', async () => {
