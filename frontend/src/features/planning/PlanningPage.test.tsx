@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
-import type { YearSummary } from '@/lib/types'
+import type { Forecast, SpendingLimit, YearSummary } from '@/lib/types'
 import { MODELS, forecast } from '@/features/forecast/test-data'
 import { category, limit } from '@/features/limits/test-data'
 
@@ -60,6 +60,19 @@ function renderPlanning(path = '/planejamento', client = new QueryClient()) {
   return client
 }
 
+/** Uma resposta presa: só chega quando o teste solta. */
+function held<T>() {
+  let release!: (value: T) => void
+  let fail!: (error: unknown) => void
+  const promise = new Promise<T>((resolve, reject) => {
+    release = resolve
+    fail = reject
+  })
+  return { promise, release, fail }
+}
+
+const scrolled = () => vi.mocked(Element.prototype.scrollIntoView)
+
 beforeAll(() => {
   // O gráfico do Anual mede o espaço com ResizeObserver, que o jsdom não tem.
   globalThis.ResizeObserver ??= class {
@@ -81,6 +94,7 @@ beforeEach(() => {
   vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
   vi.mocked(api.forecast.models).mockReset().mockResolvedValue(MODELS)
   vi.mocked(api.summary.year).mockReset().mockResolvedValue(yearSummary())
+  Element.prototype.scrollIntoView = vi.fn()
 })
 afterEach(() => vi.useRealTimers())
 
@@ -102,5 +116,73 @@ describe('PlanningPage', () => {
     renderPlanning('/planejamento?mes=2026-10')
     const heading = await screen.findByRole('heading', { level: 2, name: 'Tetos' })
     expect(heading.parentElement).toHaveTextContent('Tetos · outubro')
+  })
+
+  it('chegando com #previsao, só quando as três seções terminam de carregar, o título Previsão recebe o foco e a seção vem para a tela', async () => {
+    const limits = held<SpendingLimit[]>()
+    const month = held<Forecast>()
+    const year = held<YearSummary>()
+    vi.mocked(api.limits.list).mockReturnValue(limits.promise)
+    vi.mocked(api.forecast.month).mockReturnValue(month.promise)
+    vi.mocked(api.summary.year).mockReturnValue(year.promise)
+    renderPlanning('/planejamento#previsao')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Planejamento' })).toBeInTheDocument()
+    expect(scrolled()).not.toHaveBeenCalled()
+    await act(async () => {
+      limits.release([limit({ category_id: 1 })])
+      month.release(forecast())
+      year.release(yearSummary())
+    })
+    await waitFor(() => expect(scrolled()).toHaveBeenCalled())
+    expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao'))
+    expect(screen.getByRole('heading', { level: 2, name: 'Previsão' })).toHaveFocus()
+  })
+
+  it('chegando com #anual, os Tetos carregarem por último não fazem a página rolar antes', async () => {
+    const limits = held<SpendingLimit[]>()
+    vi.mocked(api.limits.list).mockReturnValue(limits.promise)
+    renderPlanning('/planejamento#anual')
+    await waitFor(() => expect(api.summary.year).toHaveBeenCalled())
+    expect(await screen.findByText(/Em 2026/)).toBeInTheDocument()
+    expect(scrolled()).not.toHaveBeenCalled()
+    await act(async () => limits.release([limit({ category_id: 1 })]))
+    await waitFor(() => expect(scrolled()).toHaveBeenCalledTimes(1))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('anual'))
+    expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).toHaveFocus()
+  })
+
+  it('com a previsão em erro, a chegada acontece do mesmo jeito', async () => {
+    vi.mocked(api.forecast.month).mockRejectedValue(new Error('Falhou.'))
+    renderPlanning('/planejamento#previsao')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Previsão' })).toHaveFocus())
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao'))
+  })
+
+  it('sem tetos cadastrados, chegando com #tetos, o título Tetos recebe o foco', async () => {
+    vi.mocked(api.limits.list).mockResolvedValue([])
+    renderPlanning('/planejamento#tetos')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Tetos' })).toHaveFocus())
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('tetos'))
+  })
+
+  it('sem #, nada recebe o foco e a página não rola', async () => {
+    renderPlanning()
+    expect(await screen.findByText(/Em 2026/)).toBeInTheDocument()
+    await waitFor(() => expect(api.limits.list).toHaveBeenCalled())
+    expect(await screen.findByText('Comida fora')).toBeInTheDocument()
+    expect(scrolled()).not.toHaveBeenCalled()
+    expect(document.body).toHaveFocus()
+  })
+
+  it('a chegada acontece uma vez: quando os dados carregam de novo, o foco não volta', async () => {
+    const client = renderPlanning('/planejamento#tetos')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Tetos' })).toHaveFocus())
+    const button = screen.getAllByRole('button', { name: /Novo teto/ })[0]
+    button.focus()
+    await act(() => client.invalidateQueries())
+    await waitFor(() => expect(api.limits.list).toHaveBeenCalledTimes(2))
+    expect(button).toHaveFocus()
+    expect(scrolled()).toHaveBeenCalledTimes(1)
   })
 })

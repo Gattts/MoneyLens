@@ -242,3 +242,16 @@ test('com a janela aberta, a lente fica fora do alcance', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Novo lançamento' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Criar' })).toHaveCount(0)
 })
+
+test('o endereço antigo /tetos?mes=2026-10 abre o Planejamento nos tetos', async ({ page }) => {
+  await login(page)
+  await page.goto('/tetos?mes=2026-10')
+  const where = () => {
+    const url = new URL(page.url())
+    return url.pathname + url.search + url.hash
+  }
+  await expect.poll(where).toBe('/planejamento?mes=2026-10#tetos')
+  const heading = page.getByRole('heading', { level: 2, name: 'Tetos' })
+  await expect(heading).toBeFocused()
+  await expect(heading).toBeInViewport()
+})

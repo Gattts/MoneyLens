@@ -860,3 +860,14 @@ test.describe('num celular de 360 px', () => {
     }
   })
 })
+
+test('no celular de 360 × 740, o Ver previsão do Resumo leva à seção Previsão', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await login(page)
+  await page.goto('/financas')
+  await page.getByRole('link', { name: 'Ver previsão' }).click()
+  await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).hash).toBe('/planejamento#previsao')
+  const heading = page.getByRole('heading', { level: 2, name: 'Previsão' })
+  await expect(heading).toBeFocused()
+  await expect(heading).toBeInViewport()
+})
