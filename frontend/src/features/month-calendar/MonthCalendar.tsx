@@ -130,7 +130,9 @@ export function MonthCalendar({
 
   return card(
     <div className="grid gap-4 lg:grid-cols-[minmax(0,24rem)_1fr] lg:items-start">
-      <div className="flex flex-col gap-3 max-sm:-mx-2">
+      {/* No celular de 360 px, 1/7 do card dá 42 px: a grade avança na margem do card e os dias ficam sem espaço
+          entre eles, para cada um ter os 44 px de toque. */}
+      <div className="flex flex-col gap-3 max-sm:-mx-3">
         <table
           role="grid"
           aria-label={`Dias de ${formatMonthLabel(month)}`}
@@ -158,7 +160,7 @@ export function MonthCalendar({
                   const late = dayBillList.some((bill) => bill.overdue)
                   const coming = dayBillList.some((bill) => !bill.overdue)
                   return (
-                    <td key={day} role="gridcell" aria-selected={day === chosen} className="p-0.5">
+                    <td key={day} role="gridcell" aria-selected={day === chosen} className="p-0.5 max-sm:p-0">
                       <button
                         ref={(node) => {
                           if (node) buttons.current.set(day, node)

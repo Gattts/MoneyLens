@@ -12,8 +12,8 @@ test('informar o saldo e ver o card', async ({ page }) => {
   await dialog.getByLabel('Valor').fill('1.234,56')
   await dialog.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByText(/Saldo de hoje: R\$\s1\.234,56/)).toBeVisible()
-  // Sem fixa de receita, a conta vai até o fim do mês.
-  await expect(page.getByText(/^Vai sobrar até \d\d\/\d\d$/)).toBeVisible()
+  // Sem fixa de receita, a conta vai até o fim do mês; a frase do alto do Resumo diz quanto sobra.
+  await expect(page.locator('main header').getByText(/^Vai sobrar ↑ R\$\s1\.234,56 até \d\d\/\d\d\.$/)).toBeVisible()
   await expect(page.getByText('Até o fim do mês')).toBeVisible()
 })
 

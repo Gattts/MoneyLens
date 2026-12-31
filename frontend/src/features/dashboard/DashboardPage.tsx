@@ -4,8 +4,8 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
-import { Amount, MaskedText, ProgressBar, StatCard, StatCardSkeleton } from '@/components/money-display'
-import { PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
+import { Amount, MaskedText, ProgressBar } from '@/components/money-display'
+import { Chip, PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -15,21 +15,24 @@ import { ruleText } from '@/features/cards/rule-text'
 import { ForecastCard } from '@/features/forecast/ForecastCard'
 import { AlertBanner } from '@/features/limits/AlertBanner'
 import { LimitsCard } from '@/features/limits/LimitsCard'
+import { MonthCalendar } from '@/features/month-calendar/MonthCalendar'
+import { OutstandingSection } from '@/features/pending/OutstandingSection'
 import { ConfirmFixa } from '@/features/recurring/ConfirmFixa'
+import { useConfirmFixa } from '@/features/recurring/useConfirmFixa'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 import { useMonthParam } from '@/hooks/usePeriodParams'
 import { api, ApiError } from '@/lib/api'
 import {
-  addMonths,
   currentMonth,
   formatDate,
   formatDayMonth,
   formatMonthLabel,
   formatMonthShort,
   monthOf,
+  todayIso,
 } from '@/lib/dates'
 import { BUCKET_LABELS, DATE_SOURCE_LABELS, THERMOMETER_LABELS } from '@/lib/labels'
-import { directionOf, entryTone, formatCents } from '@/lib/money'
+import { directionOf, entryTone } from '@/lib/money'
 import { useCards, useInvoice, useInvoiceImports, useLeftover, useMonthSummary, useRefreshData } from '@/lib/queries'
 import type { Card, DateSource, InvoiceSummary, MonthSummary, PendingOccurrence, Thermometer } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -54,53 +57,51 @@ function thermometerText({ status, spending_pct, limit_pct }: Thermometer): stri
   return `Necessidades e desejos somam ${pct}% da renda prevista. Seu plano é gastar até ${limit_pct}%.`
 }
 
-function pendingHint(pendingCents: number, reason: string) {
-  return pendingCents > 0 ? `${formatCents(pendingCents)} ainda previsto (${reason})` : 'Tudo confirmado'
+/** " · R$ 300,00 previsto", quando parte do valor do chip ainda é prevista. */
+function Pending({ cents }: { cents: number }) {
+  if (cents <= 0) return null
+  return (
+    <>
+      {' '}
+      · <Amount cents={cents} /> previsto
+    </>
+  )
 }
 
-function Overview({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat | null }) {
+/** Os chips do alto do Resumo: o mês em números e, no 4º, o rodapé do "Vai sobrar" (ou o Resultado do mês). */
+function SummaryChips({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat | null }) {
   const spending = summary.needs.total_cents + summary.wants.total_cents
   const spendingPending = summary.needs.pending_cents + summary.wants.pending_cents
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <StatCard
-        title="Receitas"
-        cents={summary.income.total_cents}
-        tone="income"
-        hint={pendingHint(summary.income.pending_cents, 'fixas a confirmar')}
-      />
-      <StatCard
-        title="Gastos"
-        cents={spending}
-        tone="expense"
-        hint={pendingHint(spendingPending, 'faturas a pagar e fixas a confirmar')}
-      />
-      <StatCard
-        title="Poupança"
-        cents={summary.savings.total_cents}
-        tone="savings"
-        hint={pendingHint(summary.savings.pending_cents, 'fixas a confirmar')}
-      />
-      {stat === null ? (
-        <StatCardSkeleton />
-      ) : (
-        <StatCard
-          title={stat.title}
-          cents={stat.cents}
-          tone={stat.tone}
-          hint={
-            <span className={cn(stat.hintDanger && 'text-expense')}>
-              {stat.hint}
-              {stat.hintCents !== null && (
-                <>
-                  : <Amount cents={stat.hintCents} tone={directionOf(stat.hintCents)} />
-                </>
-              )}
-            </span>
-          }
+    <>
+      <Chip>
+        Receitas{' '}
+        <Amount
+          cents={summary.income.total_cents}
+          tone={summary.income.total_cents > 0 ? 'income' : undefined}
+          spoken={false}
         />
+        <Pending cents={summary.income.pending_cents} />
+      </Chip>
+      <Chip>
+        Gastos <Amount cents={spending} tone={spending > 0 ? 'expense' : undefined} spoken={false} />
+        <Pending cents={spendingPending} />
+      </Chip>
+      <Chip>
+        Poupança <Amount cents={summary.savings.total_cents} tone="savings" spoken={false} />
+        <Pending cents={summary.savings.pending_cents} />
+      </Chip>
+      {stat && (
+        <Chip tone={stat.hintDanger ? 'expense' : undefined}>
+          {stat.hint}
+          {stat.hintCents !== null && (
+            <>
+              : <Amount cents={stat.hintCents} tone={directionOf(stat.hintCents)} />
+            </>
+          )}
+        </Chip>
       )}
-    </div>
+    </>
   )
 }
 
@@ -156,13 +157,13 @@ function BudgetSection({ summary }: { summary: MonthSummary }) {
   )
 }
 
-/** Uma ocorrência é a fixa num mês: o mesmo salário pode estar atrasado no anterior e a confirmar neste. */
+/** Uma ocorrência é a fixa num mês. */
 const occurrenceKey = (occurrence: PendingOccurrence) => `${occurrence.rule_id}-${occurrence.date}`
 
-function PendingSection({ pending, late }: { pending: PendingOccurrence[]; late: PendingOccurrence[] }) {
+/** As fixas a confirmar de um mês que não é o atual (no mês atual, elas ficam nas Pendências e no calendário). */
+function PendingSection({ pending }: { pending: PendingOccurrence[] }) {
   const refresh = useRefreshData()
   const confirm = useMutation({
-    // O mês da confirmação é o da ocorrência (a do mês anterior aparece junto no mês atual).
     mutationFn: ({ occurrence, date }: { occurrence: PendingOccurrence; date?: string }) => {
       const month = monthOf(occurrence.date)
       return api.recurring.confirm(occurrence.rule_id, date ? { month, date } : { month })
@@ -183,24 +184,19 @@ function PendingSection({ pending, late }: { pending: PendingOccurrence[]; late:
     confirm.mutate({ occurrence, date })
   }
 
-  const rows = [
-    ...late.map((occurrence) => ({ occurrence, late: true })),
-    ...pending.map((occurrence) => ({ occurrence, late: false })),
-  ]
   return (
     <SectionCard title="Fixas a confirmar" description="Entram como previstas; confirme quando pagar ou receber.">
-      {rows.length === 0 ? (
+      {pending.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhuma fixa pendente neste mês.</p>
       ) : (
         <ul className="flex flex-col divide-y">
-          {rows.map(({ occurrence, late: fromLastMonth }) => (
+          {pending.map((occurrence) => (
             <li key={occurrenceKey(occurrence)} className="flex flex-wrap items-center justify-between gap-3 py-2">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{occurrence.description}</p>
                 <p className="text-xs text-muted-foreground">
                   {formatDate(occurrence.date)} ·{' '}
                   <Amount cents={occurrence.amount_cents} tone={entryTone(occurrence)} />
-                  {fromLastMonth && ` · de ${formatMonthLabel(monthOf(occurrence.date))}`}
                   {occurrence.payment_month !== monthOf(occurrence.date) &&
                     ` · entra em ${formatMonthShort(occurrence.payment_month)}`}
                 </p>
@@ -448,23 +444,30 @@ function StandbyNotice() {
 export function DashboardPage() {
   const [month] = useMonthParam()
   const summary = useMonthSummary(month)
-  // No mês atual, as fixas do mês anterior ainda a confirmar também aparecem: o salário atrasado que caiu
-  // depois da virada do mês só se confirma por aqui ou pelo card do saldo.
   const isCurrent = month === currentMonth()
-  const previous = useMonthSummary(addMonths(month, -1), isCurrent)
-  const late = isCurrent ? (previous.data?.pending ?? []) : []
+  const today = todayIso()
   const [creating, setCreating] = useState(false)
-  // No mês atual, com saldo informado, o 4º número diz quanto vai sobrar até a véspera do salário; a frase do título
-  // repete esse número. Enquanto o resumo do mês novo não chega (o da tela ainda é o do mês anterior), fica o esqueleto;
-  // se ele falha, o título fica simples. No mês atual, a frase e o 4º número esperam também o "Vai sobrar", para não
-  // mostrar o "Resultado do mês" e trocar logo depois; se ele falha, fica o "Resultado do mês".
+  // Um só "Confirmar" para a página: a fixa de hoje aparece nas Pendências e no painel do dia, e os dois botões
+  // ficam desligados juntos enquanto ela confirma.
+  const confirming = useConfirmFixa()
+  // Quando o "Confirmar" tira a última pendência, o foco vai para o dia do calendário que recebe o Tab.
+  const calendarFocus = useRef<HTMLButtonElement>(null)
+  // No mês atual, com saldo informado, a frase diz quanto vai sobrar até a véspera do salário, e o 4º chip traz o
+  // Resultado do mês. Enquanto o resumo do mês novo não chega (o da tela ainda é o do mês anterior), fica o esqueleto
+  // da frase e os chips somem; se ele falha, o título fica simples. No mês atual, a frase e o 4º chip esperam também o
+  // "Vai sobrar", para não mostrar o "Resultado do mês" e trocar logo depois; se ele falha, fica o "Resultado do mês".
   const leftover = useLeftover(isCurrent)
   const waiting = isCurrent && leftover.isPending
-  const statOf = (data: MonthSummary) =>
-    waiting
-      ? null
-      : leftoverStat(isCurrent ? leftover.data : undefined, data.balance_cents, data.realized_balance_cents, month)
-  const stat = summary.data && !summary.isPlaceholderData ? statOf(summary.data) : null
+  const current = summary.data && !summary.isPlaceholderData ? summary.data : undefined
+  const stat =
+    current && !waiting
+      ? leftoverStat(
+          isCurrent ? leftover.data : undefined,
+          current.balance_cents,
+          current.realized_balance_cents,
+          month,
+        )
+      : null
 
   return (
     <>
@@ -486,21 +489,30 @@ export function DashboardPage() {
             <SentenceSkeleton />
           )
         }
+        chips={current && <SummaryChips summary={current} stat={stat} />}
         actions={
           <Button onClick={() => setCreating(true)}>
             <PlusIcon /> Novo lançamento
           </Button>
         }
       />
-      {month === currentMonth() && <AlertBanner />}
+      {isCurrent && <AlertBanner />}
       {summary.isError ? (
         <QueryError error={summary.error} onRetry={() => void summary.refetch()} />
       ) : summary.isPending ? (
         <LoadingBlock rows={6} />
       ) : (
         <>
-          <Overview summary={summary.data} stat={statOf(summary.data)} />
+          {isCurrent && <OutstandingSection today={today} confirming={confirming} afterEmpty={calendarFocus} />}
           <StandbyNotice />
+          <MonthCalendar
+            key={month}
+            month={month}
+            today={today}
+            pending={summary.data.pending}
+            confirming={confirming}
+            focusRef={calendarFocus}
+          />
           {/* Duas colunas independentes: cada card cola no de cima, sem buraco quando as alturas diferem. */}
           <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
             <div className="flex flex-col gap-4">
@@ -508,14 +520,13 @@ export function DashboardPage() {
               <CategoriesSection summary={summary.data} />
             </div>
             <div data-dashboard-column className="flex flex-col gap-4">
-              {month === currentMonth() && <LeftoverCard />}
-              <PendingSection pending={summary.data.pending} late={late} />
-              {month === currentMonth() && <ForecastCard />}
+              {isCurrent ? <LeftoverCard /> : <PendingSection pending={summary.data.pending} />}
+              {isCurrent && <ForecastCard />}
               <CardsSection month={month} />
               <DeferredSection deferred={summary.data.deferred} />
             </div>
           </div>
-          {month === currentMonth() && <LimitsCard />}
+          {isCurrent && <LimitsCard />}
         </>
       )}
       <TransactionDialog open={creating} onOpenChange={setCreating} month={month} />

@@ -146,13 +146,12 @@ async function smallTargets(targets: Array<[string, Locator]>) {
   return small
 }
 
-// Spec 8.11: no celular, alvos de toque de pelo menos 44px, também dentro do card Dinheiro. Para ter todos os tipos de
-// linha de "Para resolver" em qualquer dia do mês, a fixa atrasada e as faturas entram na resposta de verdade do
-// /api/leftover; a fatura vencida e as próximas são de um cartão de verdade, e a janela delas abre com dados reais.
-test('no celular, cada botão e link do card Dinheiro tem alvo de toque de pelo menos 44 × 44, sem cobrir o vizinho', async ({
-  page,
-}) => {
-  await loginAsNewUser(page) // sem saldo: o card mostra o Informar saldo
+/**
+ * Todos os tipos de linha a resolver em qualquer dia do mês: a fixa atrasada e as faturas entram na resposta de verdade
+ * do /api/leftover; a fatura vencida e as próximas são de um cartão de verdade, e a janela delas abre com dados reais.
+ * Há também um café de hoje, para o "Lançados hoje" e o calendário.
+ */
+async function withEveryPendingRow(page: Page) {
   const name = unique('Toque')
   const card = await (
     await page.request.post('/api/cards', { data: { name, limit_cents: 300_000, closing_day: 10, due_day: 20 } })
@@ -203,6 +202,14 @@ test('no celular, cada botão e link do card Dinheiro tem alvo de toque de pelo 
     })
   })
   await page.reload() // os dados criados pela API não estão no cache da tela
+}
+
+// Spec 8.11: no celular, alvos de toque de pelo menos 44px, também dentro do card Dinheiro.
+test('no celular, cada botão e link do card Dinheiro tem alvo de toque de pelo menos 44 × 44, sem cobrir o vizinho', async ({
+  page,
+}) => {
+  await loginAsNewUser(page) // sem saldo: o card mostra o Informar saldo
+  await withEveryPendingRow(page)
 
   const money = page.getByRole('region', { name: 'Dinheiro', exact: true })
   const upcoming = money
@@ -235,6 +242,44 @@ test('no celular, cada botão e link do card Dinheiro tem alvo de toque de pelo 
       ['Cancelar', money.getByRole('button', { name: 'Cancelar' })],
     ]),
   ).toEqual([])
+})
+
+// O mais estreito dos celulares comuns: cada dia do calendário tem só 1/7 da largura do card.
+test('no celular de 360 px, cada dia do calendário e cada botão das Pendências tem alvo de pelo menos 44 × 44', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await loginAsNewUser(page)
+  await withEveryPendingRow(page)
+  await navigate(page, 'Resumo')
+
+  const outstanding = page.getByRole('region', { name: 'Pendências', exact: true })
+  const upcoming = outstanding
+    .getByRole('listitem')
+    .filter({ hasText: /vence \d/ })
+    .getByRole('button')
+  await expect(outstanding.getByRole('button', { name: 'Marcar como paga' })).toBeVisible()
+  await expect(upcoming).toBeVisible()
+  expect
+    .soft(
+      await smallTargets([
+        ['Confirmar da fixa atrasada', outstanding.getByRole('button', { name: 'Confirmar Fixa atrasada' })],
+        ['Marcar como paga', outstanding.getByRole('button', { name: 'Marcar como paga' })],
+        ['Confirmar da fixa de hoje', outstanding.getByRole('button', { name: 'Confirmar Fixa de hoje' })],
+        ['fatura dos próximos dias', upcoming],
+        ['Ver mais', outstanding.getByRole('button', { name: 'Ver mais 1' })],
+      ]),
+    )
+    .toEqual([])
+
+  const days = await page
+    .getByRole('grid', { name: /^Dias de / })
+    .getByRole('button')
+    .all()
+  expect(days.length).toBeGreaterThanOrEqual(28)
+  expect.soft(await smallTargets(days.map((day, index): [string, Locator] => [`dia ${index + 1}`, day]))).toEqual([])
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
 })
 
 test('no celular, o Tentar de novo do card Dinheiro tem alvo de toque de pelo menos 44 × 44', async ({ page }) => {
