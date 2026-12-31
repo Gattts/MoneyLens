@@ -34,13 +34,19 @@ function markWarned(): void {
  * aviso de um item novo aparece em qualquer página.
  *
  * Com `fromPendingNotice` (a chegada ao Resumo pelo "Ver pendências" da Hoje), a contagem conta como dada e não
- * aparece: o aviso da Hoje já falou do que há para resolver, e ela cobriria a 1ª pendência, a fatura vencida.
+ * aparece: o aviso da Hoje já falou do que há para resolver, e ela cobriria a 1ª pendência, a fatura vencida. A chegada
+ * fica guardada, mesmo que o sino fique pronto depois de as Pendências tirarem o #; e só vale vinda da Hoje: um
+ * #pendencias aberto de fora (um link, um favorito) não cala a contagem.
  */
 export function useAlertToast(onToday = false, fromPendingNotice = false): void {
   const { highlighted, ready } = useBellItems()
   const seen = useRef<Set<string> | null>(null)
   const countPending = useRef(false)
+  const wasOnToday = useRef(false)
+  const arrivedFromNotice = useRef(false)
   useEffect(() => {
+    if (fromPendingNotice && wasOnToday.current) arrivedFromNotice.current = true
+    wasOnToday.current = onToday
     if (!ready) return
     const before = seen.current
     seen.current = new Set(highlighted.map((item) => item.key))
@@ -56,7 +62,7 @@ export function useAlertToast(onToday = false, fromPendingNotice = false): void 
     if (!countPending.current || onToday) return
     countPending.current = false
     markWarned()
-    if (fromPendingNotice) return
+    if (arrivedFromNotice.current) return
     toast(highlighted.length === 1 ? 'Você tem 1 aviso' : `Você tem ${highlighted.length} avisos`)
   }, [highlighted, ready, onToday, fromPendingNotice])
 }

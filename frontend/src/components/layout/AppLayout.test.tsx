@@ -272,6 +272,22 @@ describe('AppLayout', () => {
     }
   })
 
+  it.each(['/financas#pendencias', '/lancamentos#pendencias'])(
+    'abrir %s sem ter passado pela Hoje (um link de fora) mostra a contagem do sino',
+    async (path) => {
+      sessionStorage.clear()
+      vi.mocked(toast).mockClear()
+      vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert({ id: 1 })]))
+      try {
+        renderLayout(false, path)
+        await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Você tem 1 aviso'))
+      } finally {
+        vi.mocked(api.alerts.list).mockResolvedValue({ unread: 0, items: [] })
+        sessionStorage.clear()
+      }
+    },
+  )
+
   it('a marca do app é MoneyLens', () => {
     renderLayout(false)
     expect(screen.getAllByText('MoneyLens').length).toBeGreaterThan(0)

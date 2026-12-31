@@ -314,6 +314,36 @@ describe('sino de avisos', () => {
     expect(plain(content.textContent)).toBe('Comida fora passou do teto: R$ 315,00 de R$ 300,00.')
   })
 
+  it('chegando da Hoje pelo aviso das pendências com o sino ainda carregando, a contagem não aparece quando ele chega', async () => {
+    let release: (value: Awaited<ReturnType<typeof api.alerts.list>>) => void = () => {}
+    vi.mocked(api.alerts.list).mockReturnValue(new Promise((resolve) => (release = resolve)))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = (onToday: boolean, fromNotice: boolean) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <AlertsProvider>
+            <ToastProbe onToday={onToday} fromNotice={fromNotice} />
+          </AlertsProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view(true, false))
+    await vi.waitFor(() => expect(vi.mocked(api.alerts.list)).toHaveBeenCalled())
+    // O toque no "Ver pendências": as linhas já estão no cache, e as Pendências tiram o # antes de o sino chegar.
+    rerender(view(false, true))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    rerender(view(false, false))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    await act(async () => release(alerts(FOUR.slice(0, 2))))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(vi.mocked(toast)).not.toHaveBeenCalled()
+  })
+
+  it('um #pendencias sem ter passado pela Hoje (um link de fora) não cala a contagem', async () => {
+    renderWith(<ToastProbe fromNotice />)
+    await vi.waitFor(() => expect(vi.mocked(toast)).toHaveBeenCalledWith('Você tem 2 avisos'))
+  })
+
   it('o aviso ao entrar fala no singular com um alerta', async () => {
     vi.mocked(api.alerts.list).mockResolvedValue(alerts([alert()]))
     renderWith(<ToastProbe />)
