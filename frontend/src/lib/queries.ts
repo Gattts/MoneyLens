@@ -87,8 +87,7 @@ const isNotFound = (error: unknown) => error instanceof ApiError && error.status
 /**
  * A fatura que vence no mês de cada cartão não arquivado, com a MESMA chave e a MESMA função de `useInvoice(card.id,
  * { paidIn: month })`: o cache é o do card Cartões do Resumo. O 404 quer dizer "nenhuma vence" e fica de fora; outro
- * erro vira `isError`, e o `refetch` busca só o que falhou. Os dados de outro mês (`isPlaceholderData`) contam como
- * ainda carregando.
+ * erro vira `isError`, e o `refetch` busca só o que falhou.
  */
 export function useMonthInvoices(
   month: string,
@@ -105,11 +104,10 @@ export function useMonthInvoices(
     queries: active.map((card) => ({
       queryKey: keys.invoice(card.id, { paidIn: month }),
       queryFn: () => api.cards.invoice(card.id, { paidIn: month }),
-      placeholderData: keepPreviousData,
     })),
   })
   const failed = results.filter((result) => result.isError && !isNotFound(result.error))
-  const waiting = results.some((result) => result.isPending || result.isPlaceholderData)
+  const waiting = results.some((result) => result.isPending)
   const isPending = cards === undefined || waiting
   return {
     data: isPending
