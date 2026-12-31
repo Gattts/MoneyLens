@@ -4,6 +4,7 @@ import {
   createTransaction,
   expenseCategory,
   focusCoveredByBars,
+  hiddenByBars,
   iso,
   login,
   loginAsNewUser,
@@ -146,13 +147,12 @@ async function smallTargets(targets: Array<[string, Locator]>) {
   return small
 }
 
-// Spec 8.11: no celular, alvos de toque de pelo menos 44px, também dentro do card Dinheiro. Para ter todos os tipos de
-// linha de "Para resolver" em qualquer dia do mês, a fixa atrasada e as faturas entram na resposta de verdade do
-// /api/leftover; a fatura vencida e as próximas são de um cartão de verdade, e a janela delas abre com dados reais.
-test('no celular, cada botão e link do card Dinheiro tem alvo de toque de pelo menos 44 × 44, sem cobrir o vizinho', async ({
-  page,
-}) => {
-  await loginAsNewUser(page) // sem saldo: o card mostra o Informar saldo
+/**
+ * Todos os tipos de linha a resolver em qualquer dia do mês: a fixa atrasada e as faturas entram na resposta de verdade
+ * do /api/leftover; a fatura vencida e as próximas são de um cartão de verdade, e a janela delas abre com dados reais.
+ * Há também um café de hoje, para o calendário.
+ */
+async function withEveryPendingRow(page: Page) {
   const name = unique('Toque')
   const card = await (
     await page.request.post('/api/cards', { data: { name, limit_cents: 300_000, closing_day: 10, due_day: 20 } })
@@ -203,39 +203,128 @@ test('no celular, cada botão e link do card Dinheiro tem alvo de toque de pelo 
     })
   })
   await page.reload() // os dados criados pela API não estão no cache da tela
+}
+
+// Spec 8.11: no celular, alvos de toque de pelo menos 44px, também dentro do card Dinheiro. As linhas a resolver
+// ficam nas Pendências do Resumo (o teste de 360 px, logo abaixo).
+test('no celular, cada botão e link do card Dinheiro tem alvo de toque de pelo menos 44 × 44, sem cobrir o vizinho', async ({
+  page,
+}) => {
+  await loginAsNewUser(page) // sem saldo: o card mostra o Informar saldo
+  const spent = await page.request.post('/api/transactions', {
+    data: {
+      description: 'Café',
+      kind: 'expense',
+      amount_cents: 750,
+      date: dayFrom(0),
+      category_id: await expenseCategory(page),
+      payment_method: 'pix',
+    },
+  })
+  expect(spent.ok()).toBe(true)
+  await page.reload() // o lançamento criado pela API não está no cache da tela
 
   const money = page.getByRole('region', { name: 'Dinheiro', exact: true })
-  const upcoming = money
+  await expect(money.getByRole('link', { name: 'Ver todos' })).toBeVisible()
+  expect(
+    await smallTargets([
+      ['Finanças →', money.getByRole('link', { name: 'Finanças', exact: true })],
+      ['Informar saldo', money.getByRole('button', { name: 'Informar saldo' })],
+      ['Ver todos', money.getByRole('link', { name: 'Ver todos' })],
+    ]),
+  ).toEqual([])
+})
+
+// O mais estreito dos celulares comuns: cada dia do calendário tem só 1/7 da largura do card.
+test('no celular de 360 px, cada dia do calendário e cada botão das Pendências tem alvo de pelo menos 44 × 44', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await loginAsNewUser(page)
+  await withEveryPendingRow(page)
+  await navigate(page, 'Resumo')
+
+  const outstanding = page.getByRole('region', { name: 'Pendências', exact: true })
+  const upcoming = outstanding
     .getByRole('listitem')
     .filter({ hasText: /vence \d/ })
     .getByRole('button')
-  await expect(money.getByRole('button', { name: 'Marcar como paga' })).toBeVisible()
+  await expect(outstanding.getByRole('button', { name: /^Marcar como paga/ })).toBeVisible()
   await expect(upcoming).toBeVisible()
   expect
     .soft(
       await smallTargets([
-        ['Finanças →', money.getByRole('link', { name: 'Finanças', exact: true })],
-        ['Informar saldo', money.getByRole('button', { name: 'Informar saldo' })],
-        ['Confirmar da fixa atrasada', money.getByRole('button', { name: 'Confirmar Fixa atrasada' })],
-        ['Marcar como paga', money.getByRole('button', { name: 'Marcar como paga' })],
-        ['Confirmar da fixa de hoje', money.getByRole('button', { name: 'Confirmar Fixa de hoje' })],
+        ['Confirmar da fixa atrasada', outstanding.getByRole('button', { name: 'Confirmar Fixa atrasada' })],
+        ['Marcar como paga', outstanding.getByRole('button', { name: /^Marcar como paga/ })],
+        ['Confirmar da fixa de hoje', outstanding.getByRole('button', { name: 'Confirmar Fixa de hoje' })],
         ['fatura dos próximos dias', upcoming],
-        ['Ver mais', money.getByRole('button', { name: 'Ver mais 1' })],
-        ['Ver todos', money.getByRole('link', { name: 'Ver todos' })],
+        ['Ver mais', outstanding.getByRole('button', { name: 'Ver mais 1' })],
       ]),
     )
     .toEqual([])
 
-  // A fixa atrasada pergunta o dia: o campo e os dois botões também.
-  await money.getByRole('button', { name: 'Confirmar Fixa atrasada' }).click()
-  expect(
-    await smallTargets([
-      ['dia da fixa atrasada', money.getByLabel('Dia em que o dinheiro saiu')],
-      ['Confirmar com o dia', money.getByRole('button', { name: 'Confirmar Fixa atrasada' })],
-      ['Cancelar', money.getByRole('button', { name: 'Cancelar' })],
-    ]),
-  ).toEqual([])
+  // O `all()` não espera: a grade pode ainda ser o esqueleto (os lançamentos e as faturas do mês chegando).
+  const grid = page.getByRole('grid', { name: /^Dias de / })
+  await expect(grid.getByRole('button', { name: /, hoje/ })).toBeVisible()
+  const days = await grid.getByRole('button').all()
+  expect(days.length).toBeGreaterThanOrEqual(28)
+  expect.soft(await smallTargets(days.map((day, index): [string, Locator] => [`dia ${index + 1}`, day]))).toEqual([])
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
 })
+
+// No celular pequeno, as Pendências ficam abaixo da frase, dos chips e da caixa rosa dos avisos (aqui com três): o "Ver
+// pendências" da Hoje leva até elas. O Resumo herda a rolagem da Hoje, por isso a Hoje começa no topo.
+for (const viewport of [
+  { width: 360, height: 740 },
+  { width: 375, height: 667 },
+]) {
+  test(`no celular de ${viewport.width} × ${viewport.height}, o Ver pendências da Hoje põe o título e o 1º botão das Pendências à vista`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    await loginAsNewUser(page)
+    await page.route('**/api/notices', async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const reminder = (id: number, kind: string, description: string, due: string) => ({
+        id,
+        kind,
+        data: { description, amount_cents: 9_990, due_date: due },
+        created_at: new Date().toISOString(),
+        read_at: null,
+        closed_at: null,
+      })
+      await route.fulfill({
+        json: {
+          unread: 3,
+          items: [
+            reminder(990_101, 'recurring_due_today', 'Conta de luz', dayFrom(0)),
+            reminder(990_102, 'recurring_overdue', 'Academia', dayFrom(-1)),
+            reminder(990_103, 'recurring_due_today', 'Internet', dayFrom(0)),
+          ],
+        },
+      })
+    })
+    await withEveryPendingRow(page)
+    const notice = page.getByRole('region', { name: 'Aviso', exact: true })
+    await expect(notice).toContainText(/Você tem \d+ pendências/)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+
+    // O toque vai na seta onde ela está: o `tap()` do Playwright rolaria a Hoje antes, e o Resumo herdaria a rolagem.
+    const arrow = notice.getByRole('link', { name: 'Ver pendências' })
+    await expect(arrow).toBeInViewport({ ratio: 1 })
+    const box = (await arrow.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(page.getByText('Conta de luz', { exact: false }).first()).toBeVisible()
+    const title = page.getByRole('heading', { name: 'Pendências', exact: true })
+    await expect(title).toBeFocused()
+    await expect(title).toBeInViewport()
+    await expect.poll(() => new URL(page.url()).hash).toBe('')
+    const first = page.getByRole('region', { name: 'Pendências', exact: true }).getByRole('button').first()
+    expect(await hiddenByBars([title, first])).toEqual([])
+  })
+}
 
 test('no celular, o Tentar de novo do card Dinheiro tem alvo de toque de pelo menos 44 × 44', async ({ page }) => {
   await loginAsNewUser(page)

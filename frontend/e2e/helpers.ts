@@ -138,6 +138,27 @@ export async function loginAsNewUser(
 }
 
 /**
+ * Roda na página: se o elemento está atrás da barra do topo (presa) ou da barra flutuante de baixo, o nome dele e onde
+ * ele fica; se não, null. Um elemento de dentro de uma das barras não conta.
+ */
+function behindBars(node: Element | null): string | null {
+  if (!(node instanceof HTMLElement) || node === document.body) return null
+  const topBar = Array.from(document.querySelectorAll('header')).find(
+    (header) => getComputedStyle(header).position === 'sticky',
+  )
+  const dock = document.querySelector('nav[aria-label="Principal"]')?.parentElement
+  const bars = [topBar, dock].filter((bar): bar is HTMLElement => bar instanceof HTMLElement)
+  if (bars.some((bar) => bar.contains(node))) return null
+  const box = node.getBoundingClientRect()
+  const behind = bars.some((bar) => {
+    const area = bar.getBoundingClientRect()
+    return box.left < area.right && box.right > area.left && box.top < area.bottom && box.bottom > area.top
+  })
+  const name = node.getAttribute('aria-label') ?? node.textContent?.trim().slice(0, 30)
+  return behind ? `${name} (${Math.round(box.top)}–${Math.round(box.bottom)})` : null
+}
+
+/**
  * Passa o foco pela página com Tab e volta com Shift+Tab. Devolve os elementos que, ao receber o foco, ficaram atrás
  * da barra do topo (presa) ou da barra flutuante: a pessoa que navega pelo teclado não veria onde está.
  */
@@ -148,27 +169,26 @@ export async function focusCoveredByBars(page: Page, presses = 40): Promise<stri
   for (const key of ['Tab', 'Shift+Tab']) {
     for (let i = 0; i < presses; i++) {
       await page.keyboard.press(key)
-      const hit = await page.evaluate(() => {
-        const focused = document.activeElement
-        if (!(focused instanceof HTMLElement) || focused === document.body) return null
-        const topBar = Array.from(document.querySelectorAll('header')).find(
-          (header) => getComputedStyle(header).position === 'sticky',
-        )
-        const dock = document.querySelector('nav[aria-label="Principal"]')?.parentElement
-        const bars = [topBar, dock].filter((bar): bar is HTMLElement => bar instanceof HTMLElement)
-        if (bars.some((bar) => bar.contains(focused))) return null
-        const box = focused.getBoundingClientRect()
-        const behind = bars.some((bar) => {
-          const area = bar.getBoundingClientRect()
-          return box.left < area.right && box.right > area.left && box.top < area.bottom && box.bottom > area.top
-        })
-        const name = focused.getAttribute('aria-label') ?? focused.textContent?.trim().slice(0, 30)
-        return behind ? `${name} (${Math.round(box.top)}–${Math.round(box.bottom)})` : null
-      })
+      const focused = await page.evaluateHandle(() => document.activeElement)
+      const hit = await focused.evaluate(behindBars)
+      await focused.dispose()
       if (hit) covered.push(`${key}: ${hit}`)
     }
   }
   return covered
+}
+
+/** Os elementos que não aparecem inteiros na janela, ou que ficam atrás de uma das barras: o nome de cada um e onde. */
+export async function hiddenByBars(targets: Locator[]): Promise<string[]> {
+  const hidden: string[] = []
+  for (const target of targets) {
+    const box = await target.boundingBox()
+    const view = target.page().viewportSize()
+    const inside = box && view && box.y >= 0 && box.y + box.height <= view.height
+    const hit = inside ? await target.evaluate(behindBars) : `${await target.textContent()} (fora da janela)`
+    if (hit) hidden.push(hit)
+  }
+  return hidden
 }
 
 /**

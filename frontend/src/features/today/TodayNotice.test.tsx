@@ -24,6 +24,13 @@ const stale = (asOf: string, title: string): PendingNotice => ({
 })
 const STALE = stale('2026-11-20', 'Seu saldo é de 20/11')
 const HIDE = 'Esconder aviso até amanhã'
+const pending = (count: number): PendingNotice => ({
+  key: `pendencias:${count}`,
+  title: `Você tem ${count} pendências`,
+  text: 'Confirme as fixas e pague as faturas em Finanças.',
+  actionLabel: 'Ver pendências',
+  action: { kind: 'link', to: '/financas#pendencias' },
+})
 
 function show(notices: PendingNotice[], today = '2026-11-30') {
   const onAction = vi.fn()
@@ -85,6 +92,41 @@ describe('TodayNotice', () => {
     show([STALE, SALARY])
     await userEvent.click(screen.getByRole('button', { name: HIDE }))
     expect(notice()).toHaveTextContent('Cadastre seu salário como fixa')
+  })
+
+  it.each([
+    ['guardado no navegador', () => {}],
+    [
+      'só na tela aberta, com o localStorage quebrado',
+      () => {
+        vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+          throw new Error('bloqueado')
+        })
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+          throw new Error('cheio')
+        })
+      },
+    ],
+  ])('esconder 6 pendências, depois 5, e voltar a 6: o aviso aparece de novo (%s)', async (_, setup) => {
+    setup()
+    const { rerender } = show([pending(6)])
+    await userEvent.click(screen.getByRole('button', { name: HIDE }))
+    rerender([pending(5)], '2026-11-30')
+    await userEvent.click(screen.getByRole('button', { name: HIDE }))
+    expect(notice()).toBeNull()
+    rerender([pending(6)], '2026-11-30')
+    expect(notice()).toHaveTextContent('Você tem 6 pendências')
+  })
+
+  it('no navegador, fica guardado um "N pendências" só: o último escondido', async () => {
+    const { rerender } = show([pending(6), SALARY])
+    await userEvent.click(screen.getByRole('button', { name: HIDE }))
+    await userEvent.click(screen.getByRole('button', { name: HIDE }))
+    rerender([pending(5)], '2026-11-30')
+    await userEvent.click(screen.getByRole('button', { name: HIDE }))
+    expect(JSON.parse(localStorage.getItem(NOTICES_KEY)!)).toEqual({
+      ana: { day: '2026-11-30', keys: ['salario', 'pendencias:5'] },
+    })
   })
 
   it('depois do X, o foco vai para a seta do próximo aviso', async () => {

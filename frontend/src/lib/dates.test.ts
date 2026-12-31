@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   addMonths,
@@ -9,6 +9,7 @@ import {
   formatMonthLabel,
   formatMonthName,
   formatMonthShort,
+  formatWeekdayDayMonth,
   monthOf,
   parseMonthInput,
   todayIso,
@@ -38,6 +39,26 @@ describe('meses', () => {
 describe('formatação', () => {
   it('formata datas no padrão brasileiro sem deslocar o dia pelo fuso', () => {
     expect(formatDate('2026-10-01')).toBe('01/10/2026')
+  })
+
+  it('escreve o dia da semana, o dia e o mês, com a primeira letra maiúscula e sem deslocar pelo fuso', () => {
+    expect(formatWeekdayDayMonth('2026-12-14')).toBe('Segunda-feira, 14 de dezembro')
+    expect(formatWeekdayDayMonth('2026-12-30')).toBe('Quarta-feira, 30 de dezembro')
+    expect(formatWeekdayDayMonth('2026-02-01')).toBe('Domingo, 1 de fevereiro')
+  })
+
+  // O CI roda em UTC, onde o formato sem `timeZone: 'UTC'` também acertaria: aqui o fuso é o do Brasil, onde a
+  // meia-noite UTC ainda é o dia anterior. O módulo é importado de novo para o formato nascer já nesse fuso.
+  it('o título do dia não volta um dia no fuso de São Paulo', async () => {
+    vi.stubEnv('TZ', 'America/Sao_Paulo')
+    try {
+      vi.resetModules()
+      const fresh = await import('./dates')
+      expect(fresh.formatWeekdayDayMonth('2026-12-14')).toBe('Segunda-feira, 14 de dezembro')
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
   })
 
   it('escreve o mês por extenso', () => {

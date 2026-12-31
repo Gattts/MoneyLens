@@ -1,8 +1,8 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 
-import { api } from './api'
-import type { Me, TransactionFilters } from './types'
+import { api, ApiError } from './api'
+import type { Card, Invoice, Me, TransactionFilters } from './types'
 
 /** Qual fatura: a que fecha em `month`, a que vence em `paidIn` ou, sem nenhum, a aberta. */
 export interface InvoiceWhich {
@@ -81,6 +81,44 @@ export const useInvoiceMonth = (cardId: number | undefined, day: string) =>
     queryFn: () => api.cards.invoiceMonth(cardId!, day),
     enabled: cardId !== undefined,
   })
+
+const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404
+
+/**
+ * A fatura que vence no mês de cada cartão não arquivado, com a MESMA chave e a MESMA função de `useInvoice(card.id,
+ * { paidIn: month })`: o cache é o do card Cartões do Resumo. O 404 quer dizer "nenhuma vence" e fica de fora; outro
+ * erro vira `isError`, e o `refetch` busca só o que falhou.
+ */
+export function useMonthInvoices(
+  month: string,
+  cards: Card[] | undefined,
+): {
+  data: { card: Card; invoice: Invoice }[] | undefined
+  isPending: boolean
+  isError: boolean
+  error: unknown
+  refetch: () => void
+} {
+  const active = (cards ?? []).filter((card) => !card.archived)
+  const results = useQueries({
+    queries: active.map((card) => ({
+      queryKey: keys.invoice(card.id, { paidIn: month }),
+      queryFn: () => api.cards.invoice(card.id, { paidIn: month }),
+    })),
+  })
+  const failed = results.filter((result) => result.isError && !isNotFound(result.error))
+  const waiting = results.some((result) => result.isPending)
+  const isPending = cards === undefined || waiting
+  return {
+    data: isPending
+      ? undefined
+      : results.flatMap((result, index) => (result.data ? [{ card: active[index], invoice: result.data }] : [])),
+    isPending,
+    isError: failed.length > 0,
+    error: failed[0]?.error,
+    refetch: () => failed.forEach((result) => void result.refetch()),
+  }
+}
 
 export const useTransactions = (filters: TransactionFilters) =>
   useQuery({

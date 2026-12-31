@@ -1,6 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test'
 
-import { expenseCategory, iso, loginAsNewUser, touchArea, unique } from './helpers'
+import { iso, loginAsNewUser, touchArea } from './helpers'
 
 // Cada teste entra como uma pessoa nova: o saldo, as fixas e os avisos escondidos dela não mexem nos dos outros.
 
@@ -75,26 +75,37 @@ test('o foco do teclado na seta do aviso, no Novo lançamento e na frase aparece
   }
 })
 
-test('confirmar uma fixa de hoje pelo card Dinheiro', async ({ page }) => {
+test('com uma fixa atrasada, a Hoje avisa 1 pendência e a seta leva às Pendências do Resumo', async ({ page }) => {
   await loginAsNewUser(page)
-  const description = unique('Fixa')
-  const created = await page.request.post('/api/recurring', {
-    data: {
-      description,
-      kind: 'expense',
-      amount_cents: 4500,
-      category_id: await expenseCategory(page),
-      day_of_month: new Date().getDate(),
-      payment_method: 'pix',
-      start_month: iso(new Date()).slice(0, 7),
-    },
+  const now = new Date()
+  const yesterday = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
+  await page.route('**/api/leftover', async (route) => {
+    const response = await route.fetch()
+    const real = await response.json()
+    await route.fulfill({
+      response,
+      json: {
+        ...real,
+        pending_until_today: [
+          { rule_id: 990_001, description: 'Fixa atrasada', date: yesterday, amount_cents: -4_500 },
+        ],
+      },
+    })
   })
-  expect(created.ok()).toBe(true)
+  await page.reload()
 
-  await page.reload() // a fixa criada pela API não está no cache da tela
-  await page.getByRole('button', { name: `Confirmar ${description}` }).click()
-  await expect(page.getByText(`“${description}” confirmada.`)).toBeVisible()
-  await expect(page.getByRole('button', { name: `Confirmar ${description}` })).toHaveCount(0)
+  const notice = page.getByRole('region', { name: 'Aviso', exact: true })
+  await expect(notice).toContainText('Você tem 1 pendência')
+  await expect(page.getByRole('region', { name: 'Dinheiro', exact: true })).not.toContainText('Fixa atrasada')
+  await notice.getByRole('link', { name: 'Ver pendências' }).click()
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/financas')
+  const outstanding = page.getByRole('region', { name: 'Pendências', exact: true })
+  await expect(outstanding).toBeVisible()
+  await expect(outstanding).toContainText('Fixa atrasada')
+  // O foco vai ao título, e o # sai do endereço. No computador o bloco já aparece: a página não pula.
+  await expect(page.getByRole('heading', { name: 'Pendências', exact: true })).toBeFocused()
+  await expect.poll(() => new URL(page.url()).hash).toBe('')
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
 })
 
 // Os 44px de toque do card Dinheiro são só do celular (o mobile.spec confere lá): no computador, o card segue compacto.

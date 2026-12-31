@@ -2,7 +2,9 @@ import { currentMonth, formatDayMonth, formatMonthName } from '@/lib/dates'
 import type { Card, Leftover } from '@/lib/types'
 
 export type NoticeAction =
-  { kind: 'balance' } | { kind: 'dates'; card: Card } | { kind: 'link'; to: '/faturas' | '/fixas' | '/financas' }
+  | { kind: 'balance' }
+  | { kind: 'dates'; card: Card }
+  | { kind: 'link'; to: '/faturas' | '/fixas' | '/financas' | '/financas#pendencias' }
 
 export interface PendingNotice {
   /** O que identifica a pendência: uma pendência nova ganha outra chave e aparece mesmo depois do X. */
@@ -29,19 +31,30 @@ export function staleNoticeText(leftover: Leftover): string {
 }
 
 /**
- * As pendências da Hoje, na ordem de prioridade: saldo antigo, datas da fatura para conferir (um cartão por vez, na
- * ordem da lista), importação com itens parados e salário sem fixa. Sem saldo informado não há aviso de saldo: a
- * frase da Hoje já pede o saldo.
+ * As pendências da Hoje, na ordem de prioridade: as fixas e faturas a resolver (que ficam nas Pendências do Resumo),
+ * saldo antigo, datas da fatura para conferir (um cartão por vez, na ordem da lista), importação com itens parados e
+ * salário sem fixa. Sem saldo informado não há aviso de saldo: a frase da Hoje já pede o saldo.
  */
 export function pendingNotices(input: {
   leftover?: Leftover
   cards?: Card[]
   standbyCount?: number
+  /** Quantas linhas as Pendências do Resumo têm. A chave muda com o número: uma pendência nova volta depois do X. */
+  pendingCount?: number
   /** O dia de hoje (AAAA-MM-DD): o mês da fatura no aviso das datas leva o ano só quando é outro. */
   today?: string
 }): PendingNotice[] {
-  const { leftover, cards = [], standbyCount = 0, today = currentMonth() } = input
+  const { leftover, cards = [], standbyCount = 0, pendingCount = 0, today = currentMonth() } = input
   const notices: PendingNotice[] = []
+  if (pendingCount > 0) {
+    notices.push({
+      key: `pendencias:${pendingCount}`,
+      title: pendingCount === 1 ? 'Você tem 1 pendência' : `Você tem ${pendingCount} pendências`,
+      text: 'Confirme as fixas e pague as faturas em Finanças.',
+      actionLabel: 'Ver pendências',
+      action: { kind: 'link', to: '/financas#pendencias' },
+    })
+  }
   const balance = leftover?.balance
   if (leftover && balance?.stale) {
     notices.push({
@@ -109,6 +122,15 @@ export function dismissedKeys(username: string, today: string): Set<string> {
   return new Set(entry.keys.filter((key): key is string => typeof key === 'string'))
 }
 
+/**
+ * Os escondidos depois de esconder `key`. O "N pendências" de outro número sai: o aviso volta quando o número muda, e
+ * voltaria a não aparecer se o número repetisse um já escondido (6, depois 5, e 6 de novo).
+ */
+export function withDismissed(keys: Set<string>, key: string): Set<string> {
+  const pending = (item: string) => item.startsWith('pendencias:')
+  return new Set([...[...keys].filter((item) => !(pending(key) && pending(item))), key])
+}
+
 /** Esconde o aviso até o dia seguinte. A escrita que falha (modo privado, cota cheia) é ignorada. */
 export function dismissNotice(username: string, key: string, today: string): void {
   // Guarda só o que ainda vale: as entradas de hoje, de qualquer conta. As de outros dias não escondem mais nada, e
@@ -118,8 +140,7 @@ export function dismissNotice(username: string, key: string, today: string): voi
       ([, entry]) => entry !== null && typeof entry === 'object' && entry.day === today,
     ),
   )
-  const keys = dismissedKeys(username, today)
-  keys.add(key)
+  const keys = withDismissed(dismissedKeys(username, today), key)
   try {
     localStorage.setItem(NOTICES_KEY, JSON.stringify({ ...current, [username]: { day: today, keys: [...keys] } }))
   } catch {

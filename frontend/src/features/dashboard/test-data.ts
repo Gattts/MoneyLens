@@ -1,4 +1,4 @@
-import type { Leftover, LeftoverItem } from '@/lib/types'
+import type { Leftover, LeftoverItem, MonthSummary, PendingOccurrence } from '@/lib/types'
 
 /**
  * O critério de sucesso da spec, com dados inventados. Hoje é 30/11/2026; o salário cai em 25/12; o saldo é R$ 600,00;
@@ -79,4 +79,42 @@ export function withoutBalance(overrides: Partial<Leftover> = {}): Leftover {
     items: [PICPAY, RENT, INTER].map((item) => ({ ...item, balance_after_cents: null })),
     ...overrides,
   })
+}
+
+/** Uma fixa a confirmar do resumo do mês (`summary.pending`): o valor vem positivo, e o `kind` diz a direção. */
+export function occurrence(overrides: Partial<PendingOccurrence> = {}): PendingOccurrence {
+  return {
+    rule_id: 1,
+    description: 'Streaming',
+    kind: 'expense',
+    amount_cents: 4_590,
+    date: '2026-11-28',
+    category_id: 1,
+    bucket: 'wants',
+    payment_method: 'pix',
+    card_id: null,
+    payment_month: '2026-11',
+    ...overrides,
+  }
+}
+
+const FLOW = { realized_cents: 0, pending_cents: 0, total_cents: 0 }
+
+/** Um resumo do mês vazio: sem receitas, gastos, fixas a confirmar nem compras para depois. */
+export function monthSummary(overrides: Partial<MonthSummary> = {}): MonthSummary {
+  return {
+    month: '2026-11',
+    income: FLOW,
+    needs: FLOW,
+    wants: FLOW,
+    savings: FLOW,
+    balance_cents: 0,
+    realized_balance_cents: 0,
+    budget: [],
+    thermometer: { status: 'no_data', spending_pct: null, limit_pct: 80 },
+    by_category: [],
+    pending: [],
+    deferred: [],
+    ...overrides,
+  }
 }

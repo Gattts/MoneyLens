@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 
 import { TODAY_FOCUS } from './focus'
-import { type NoticeAction, type PendingNotice, dismissNotice, dismissedKeys } from './today-notices'
+import { type NoticeAction, type PendingNotice, dismissNotice, dismissedKeys, withDismissed } from './today-notices'
 
 /** O ícone decorativo de cada tipo de aviso, pelo começo da chave. */
 function iconFor(key: string) {
@@ -53,7 +53,7 @@ export function TodayNotice({
 
   const hide = () => {
     dismissNotice(username, notice.key, today)
-    setHidden({ day: today, username, keys: new Set([...keys, notice.key]) })
+    setHidden({ day: today, username, keys: withDismissed(keys, notice.key) })
     moveFocus.current = true
   }
   const { action } = notice

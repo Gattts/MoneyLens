@@ -7,6 +7,7 @@ import {
   footerText,
   itemDetail,
   itemName,
+  type LeftoverStat,
   leftoverStat,
   negativeText,
   outflowText,
@@ -102,11 +103,13 @@ describe('textos do quanto vai sobrar', () => {
   })
 })
 
-describe('o 4º número do Resumo', () => {
+/** A frase do alto do Resumo, com "…" no lugar do valor. */
+const frame = ({ sentence }: LeftoverStat) => `${sentence.before}…${sentence.after}`
+
+describe('a frase e o 4º chip do Resumo', () => {
   it('com o fim negativo: Vai faltar, sem sinal e em vermelho, com o resultado do mês na dica', () => {
     const stat = leftoverStat(leftover(), 123_400, 50_000, '2026-12', '2026-12')
     expect(stat).toEqual({
-      title: 'Vai faltar até 24/12',
       cents: 15_000,
       tone: 'danger',
       hint: 'Resultado do mês',
@@ -124,8 +127,8 @@ describe('o 4º número do Resumo', () => {
       '2026-12',
       '2026-12',
     )
-    expect([stat.title, stat.cents, stat.tone, stat.hint, stat.hintCents, stat.hintDanger]).toEqual([
-      'Vai sobrar até 24/12',
+    expect([frame(stat), stat.cents, stat.tone, stat.hint, stat.hintCents, stat.hintDanger]).toEqual([
+      'Vai sobrar … até 24/12.',
       5_000,
       'result',
       'Resultado do mês',
@@ -138,8 +141,8 @@ describe('o 4º número do Resumo', () => {
     const dip = leftoverStat(leftover({ end_cents: 5_000 }), 0, 0, '2026-12', '2026-12')
     expect([dip.hint, dip.hintCents, dip.hintDanger]).toEqual(['Fica negativo em 10/12', null, true])
     const today = leftoverStat(leftover({ today_cents: -2_000, end_cents: -2_000 }), 0, 0, '2026-12', '2026-12')
-    expect([today.title, today.hint, today.hintCents, today.hintDanger]).toEqual([
-      'Vai faltar até 24/12',
+    expect([frame(today), today.hint, today.hintCents, today.hintDanger]).toEqual([
+      'Vai faltar … até 24/12.',
       'Já está negativo',
       null,
       true,
@@ -149,8 +152,8 @@ describe('o 4º número do Resumo', () => {
   it('sem projeção ou sem saldo: Resultado do mês, como antes', () => {
     for (const value of [undefined, withoutBalance()]) {
       const stat = leftoverStat(value, -1_000, 2_500, '2026-12', '2026-12')
-      expect([stat.title, stat.cents, stat.tone, stat.hint, stat.hintCents, stat.hintDanger]).toEqual([
-        'Resultado do mês',
+      expect([frame(stat), stat.cents, stat.tone, stat.hint, stat.hintCents, stat.hintDanger]).toEqual([
+        'Resultado do mês: ….',
         -1_000,
         'result',
         'Realizado até agora',

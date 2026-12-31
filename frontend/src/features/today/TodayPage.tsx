@@ -10,6 +10,7 @@ import { PayInvoiceFlow } from '@/features/cards/PayInvoiceFlow'
 import { BalanceDialog } from '@/features/dashboard/BalanceDialog'
 import { InvoiceDatesForm } from '@/features/dashboard/InvoiceDatesForm'
 import { endSentence } from '@/features/dashboard/leftover-labels'
+import { usePendingRows } from '@/features/pending/usePendingRows'
 import { QuickEntryField } from '@/features/quick-entry/QuickEntryField'
 import { UnderstoodCard } from '@/features/quick-entry/UnderstoodCard'
 import { useQuickEntry } from '@/features/quick-entry/useQuickEntry'
@@ -44,6 +45,7 @@ export function TodayPage() {
   const leftover = useLeftover()
   const cards = useCards()
   const imports = useInvoiceImports()
+  const pending = usePendingRows(today)
   const refresh = useRefreshData()
   const [balanceOpen, setBalanceOpen] = useState(false)
   const [checking, setChecking] = useState<Card | null>(null)
@@ -96,10 +98,17 @@ export function TodayPage() {
     void refresh()
   }, [today, refresh])
 
-  // Os avisos só entram quando as três respostas chegaram (com sucesso ou erro): assim eles não trocam de lugar.
-  const settled = !leftover.isPending && !cards.isPending && !imports.isPending
+  // Os avisos só entram quando todas as respostas chegaram (com sucesso ou erro): assim eles não trocam de lugar. As
+  // pendências esperam também os resumos do mês atual e do anterior (as fixas no cartão); o que falha conta como nada.
+  const settled = !leftover.isPending && !cards.isPending && !imports.isPending && !pending.isPending
   const notices = settled
-    ? pendingNotices({ leftover: leftover.data, cards: cards.data, standbyCount: imports.data?.standby_count, today })
+    ? pendingNotices({
+        leftover: leftover.data,
+        cards: cards.data,
+        standbyCount: imports.data?.standby_count,
+        pendingCount: pending.rows?.length ?? 0,
+        today,
+      })
     : []
 
   function sentence() {

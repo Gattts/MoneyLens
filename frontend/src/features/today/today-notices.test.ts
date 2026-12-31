@@ -29,6 +29,21 @@ describe('pendingNotices', () => {
     ])
   })
 
+  it('com pendências, o primeiro aviso diz quantas são e leva às Pendências do Resumo', () => {
+    const stale = staleOn('2026-11-15')
+    const notices = pendingNotices({ leftover: stale, pendingCount: 3, today: '2026-12-30' })
+    expect(notices[0]).toEqual({
+      key: 'pendencias:3',
+      title: 'Você tem 3 pendências',
+      text: 'Confirme as fixas e pague as faturas em Finanças.',
+      actionLabel: 'Ver pendências',
+      action: { kind: 'link', to: '/financas#pendencias' },
+    })
+    expect(notices[1].key).toBe('saldo:2026-11-20')
+    expect(pendingNotices({ pendingCount: 1 })[0].title).toBe('Você tem 1 pendência')
+    expect(pendingNotices({ pendingCount: 0 })).toEqual([])
+  })
+
   it('cada aviso leva o título, o texto e a seta da tabela', () => {
     const notices = pendingNotices({
       leftover: leftover({ salary: null }),
@@ -153,6 +168,13 @@ describe('os avisos escondidos no navegador', () => {
       ana: { day: '2026-11-30', keys: ['standby:3'] },
       caio: { day: '2026-11-30', keys: ['saldo:2026-11-20'] },
     })
+  })
+
+  it('esconder um "N pendências" tira o de outro número, e os outros avisos ficam', () => {
+    dismissNotice('ana', 'pendencias:6', '2026-11-30')
+    dismissNotice('ana', 'salario', '2026-11-30')
+    dismissNotice('ana', 'pendencias:5', '2026-11-30')
+    expect(dismissedKeys('ana', '2026-11-30')).toEqual(new Set(['salario', 'pendencias:5']))
   })
 
   it('dois X no mesmo dia guardam os dois avisos', () => {

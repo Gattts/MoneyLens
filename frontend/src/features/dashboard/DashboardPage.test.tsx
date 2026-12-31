@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,11 +10,12 @@ import { setValuesHidden } from '@/lib/hidden-values'
 import type { Card, Invoice, MonthSummary, Transaction } from '@/lib/types'
 
 import { forecast } from '../forecast/test-data'
-import { addMonths, currentMonth, formatMonthLabel } from '@/lib/dates'
+import { entry } from '../today/test-data'
+import { addMonths, currentMonth, formatDayMonth, todayIso } from '@/lib/dates'
 import { expectNoMaskSpoken } from '@/test/spoken-text'
 
 import { DashboardPage } from './DashboardPage'
-import { leftover, withoutBalance } from './test-data'
+import { leftover, occurrence, withoutBalance } from './test-data'
 
 // formatCents separa "R$" do valor com espaço não separável.
 const plain = (text: string | null) => (text ?? '').replace(/\u00a0/g, ' ')
@@ -31,6 +32,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       invoices: { ...original.api.invoices, list: vi.fn() },
       forecast: { month: vi.fn(), models: vi.fn() },
       recurring: { ...original.api.recurring, confirm: vi.fn() },
+      transactions: { ...original.api.transactions, list: vi.fn() },
     },
   }
 })
@@ -110,6 +112,8 @@ const AUGUST_DUE: Invoice = {
 beforeEach(() => {
   vi.mocked(api.leftover.get).mockReset().mockResolvedValue(withoutBalance())
   vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
+  // O calendário do mês busca os lançamentos do mês.
+  vi.mocked(api.transactions.list).mockReset().mockResolvedValue([])
 })
 
 function renderAt(path: string) {
@@ -484,9 +488,10 @@ describe('DashboardPage, quanto vai sobrar', () => {
     vi.mocked(api.invoices.list).mockReset().mockResolvedValue({ imports: [], standby_count: 0, standby_cents: 0 })
   })
 
-  async function statCard(title: string) {
-    const label = await screen.findByText(title, { selector: '[data-slot="card-description"]' })
-    return label.closest<HTMLElement>('[data-slot="card"]')!
+  /** O chip do alto do Resumo que começa com `text`. */
+  async function chip(text: RegExp) {
+    const found = await screen.findByText(text, { selector: '[data-slot="chip"]' })
+    return found
   }
 
   it('a frase do título repete o 4º número do resumo', async () => {
@@ -510,80 +515,217 @@ describe('DashboardPage, quanto vai sobrar', () => {
     expect(document.querySelector('header .animate-pulse')).toBeNull()
   })
 
-  it('com saldo mostra Vai sobrar até 24/12 e o resultado do mês', async () => {
+  it('com saldo, a frase diz quanto sobra e o chip mostra o Resultado do mês', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ end_cents: 5_000, first_negative: null }))
     renderAt(`/?mes=${currentMonth()}`)
-    const card = await statCard('Vai sobrar até 24/12')
-    expect(within(card).getByText('R$ 50,00')).toBeInTheDocument()
-    expect(plain(within(card).getByText(/^Resultado do mês/).textContent)).toBe(
-      'Resultado do mês: entrada, ↑ R$ 1.234,00',
+    expect(plain((await chip(/^Resultado do mês/)).textContent)).toBe('Resultado do mês: entrada, ↑ R$ 1.234,00')
+    const header = document.querySelector('header')!
+    expect(plain(within(header).getByText(/^Vai sobrar/).textContent)).toMatch(
+      /^Vai sobrar ↑ R\$ 50,00 até \d\d\/\d\d\.$/,
     )
   })
 
-  it('fim negativo mostra Vai faltar até 24/12 em vermelho', async () => {
+  it('fim negativo: a frase diz quanto falta, em vermelho', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover())
     renderAt(`/?mes=${currentMonth()}`)
-    const card = await statCard('Vai faltar até 24/12')
-    expect(within(card).getByText('R$ 150,00').parentElement).toHaveClass('text-expense')
+    await chip(/^Resultado do mês/)
+    const sentence = within(document.querySelector('header')!).getByText(/^Vai faltar/)
+    expect(within(sentence).getByText('R$ 150,00').parentElement).toHaveClass('text-expense')
   })
 
-  it('negativo no meio do caminho', async () => {
+  it('negativo no meio do caminho: o chip Fica negativo em DD/MM sai na cor de saída', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ end_cents: 5_000 }))
     renderAt(`/?mes=${currentMonth()}`)
-    const card = await statCard('Vai sobrar até 24/12')
-    expect(within(card).getByText('Fica negativo em 10/12')).toHaveClass('text-expense')
+    expect(await chip(/^Fica negativo em 10\/12$/)).toHaveClass('text-expense')
   })
 
-  it('saldo de hoje negativo', async () => {
+  it('saldo de hoje negativo: o chip Já está negativo', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ today_cents: -2_000, end_cents: -2_000 }))
     renderAt(`/?mes=${currentMonth()}`)
-    const card = await statCard('Vai faltar até 24/12')
-    expect(within(card).getByText('Já está negativo')).toBeInTheDocument()
+    expect(await chip(/^Já está negativo$/)).toHaveClass('text-expense')
   })
 
   it.each([
     ['sem saldo', () => vi.mocked(api.leftover.get).mockResolvedValue(withoutBalance()), currentMonth()],
     ['com erro', () => vi.mocked(api.leftover.get).mockRejectedValue(new Error('falhou')), currentMonth()],
     ['em outro mês', () => vi.mocked(api.leftover.get).mockResolvedValue(leftover()), '2026-08'],
-  ])('%s mostra Resultado do mês', async (_, arrange, month) => {
+  ])('%s, o chip mostra o Realizado até agora', async (_, arrange, month) => {
     arrange()
     renderAt(`/?mes=${month}`)
-    const card = await statCard('Resultado do mês')
-    expect(plain(within(card).getByText(/^Realizado até agora/).textContent)).toBe(
-      'Realizado até agora: entrada, ↑ R$ 500,00',
-    )
+    expect(plain((await chip(/^Realizado até agora/)).textContent)).toBe('Realizado até agora: entrada, ↑ R$ 500,00')
   })
 
-  it('no mês atual, a frase e o 4º número esperam o "Vai sobrar"', async () => {
+  it('no mês atual, a frase e os chips esperam o "Vai sobrar", e os quatro chips entram juntos', async () => {
     let release!: (value: Awaited<ReturnType<typeof api.leftover.get>>) => void
     vi.mocked(api.leftover.get).mockReturnValue(new Promise((done) => (release = done)))
     renderAt(`/?mes=${currentMonth()}`)
-    await statCard('Receitas')
-    expect(screen.queryAllByText(/Resultado do mês/)).toHaveLength(0)
-    expect(screen.queryByText(/^(Sobram|Sobraram|Faltam|Faltaram)/)).not.toBeInTheDocument()
+    // O resumo do mês já chegou (o Orçamento é dele), e o "Vai sobrar" ainda não.
+    await screen.findByText('Orçamento do mês')
+    expect(document.querySelectorAll('[data-slot="chip"]')).toHaveLength(0)
+    expect(screen.queryByText(/^Vai (sobrar|faltar)/)).not.toBeInTheDocument()
     expect(document.querySelector('header .animate-pulse')).not.toBeNull()
+    // O lugar dos chips fica guardado, para a fileira não empurrar a página quando chegar; o leitor de tela não o ouve.
+    const placeholders = document.querySelectorAll('header [data-slot="chip-skeleton"]')
+    expect(placeholders).toHaveLength(4)
+    expect(placeholders[0].closest('[aria-hidden="true"]')).not.toBeNull()
 
     release(leftover({ end_cents: 5_000, first_negative: null }))
-    expect(await statCard('Vai sobrar até 24/12')).toBeInTheDocument()
+    expect(await chip(/^Resultado do mês/)).toBeInTheDocument()
+    expect(document.querySelectorAll('[data-slot="chip"]')).toHaveLength(4)
+    expect(document.querySelector('header [data-slot="chip-skeleton"]')).toBeNull()
     expect(document.querySelector('header .animate-pulse')).toBeNull()
   })
 
-  it('se o "Vai sobrar" falha, fica o "Resultado do mês", também na frase', async () => {
+  it('se o "Vai sobrar" falha, fica o Realizado até agora no chip, e a frase não pulsa', async () => {
     vi.mocked(api.leftover.get).mockRejectedValue(new Error('falhou'))
     renderAt(`/?mes=${currentMonth()}`)
-    expect(await statCard('Resultado do mês')).toBeInTheDocument()
+    expect(await chip(/^Realizado até agora/)).toBeInTheDocument()
     expect(document.querySelector('header .animate-pulse')).toBeNull()
   })
 
-  it('o card fica acima de Fixas a confirmar, só no mês atual', async () => {
-    vi.mocked(api.leftover.get).mockResolvedValue(leftover())
+  it('os chips dizem quanto ainda é previsto', async () => {
+    vi.mocked(api.summary.month).mockResolvedValue({
+      ...SUMMARY,
+      income: { realized_cents: 500_000, pending_cents: 0, total_cents: 500_000 },
+      needs: { realized_cents: 10_000, pending_cents: 30_000, total_cents: 40_000 },
+      wants: { realized_cents: 2_000, pending_cents: 0, total_cents: 2_000 },
+      savings: { realized_cents: 0, pending_cents: 20_000, total_cents: 20_000 },
+    })
+    renderAt('/financas?mes=2026-08')
+    expect(plain((await chip(/^Receitas/)).textContent)).toBe('Receitas ↑ R$ 5.000,00')
+    expect(plain((await chip(/^Gastos/)).textContent)).toBe('Gastos ↓ R$ 420,00 · R$ 300,00 previsto')
+    expect(plain((await chip(/^Poupança/)).textContent)).toBe('Poupança R$ 200,00 · R$ 200,00 previsto')
+  })
+
+  it('o previsto das Receitas aparece, e o dos Gastos soma necessidades e desejos', async () => {
+    vi.mocked(api.summary.month).mockResolvedValue({
+      ...SUMMARY,
+      income: { realized_cents: 400_000, pending_cents: 100_000, total_cents: 500_000 },
+      needs: { realized_cents: 10_000, pending_cents: 30_000, total_cents: 40_000 },
+      wants: { realized_cents: 0, pending_cents: 5_000, total_cents: 5_000 },
+    })
+    renderAt('/financas?mes=2026-08')
+    expect(plain((await chip(/^Receitas/)).textContent)).toBe('Receitas ↑ R$ 5.000,00 · R$ 1.000,00 previsto')
+    expect(plain((await chip(/^Gastos/)).textContent)).toBe('Gastos ↓ R$ 450,00 · R$ 350,00 previsto')
+  })
+
+  it('na troca de mês, os chips somem até o resumo do mês novo chegar', async () => {
+    vi.mocked(api.summary.month)
+      .mockReset()
+      .mockResolvedValueOnce({
+        ...SUMMARY,
+        income: { realized_cents: 500_000, pending_cents: 0, total_cents: 500_000 },
+      })
+      .mockReturnValue(new Promise<MonthSummary>(() => {}))
+    const user = userEvent.setup()
+    renderAt('/financas?mes=2026-08')
+    expect(plain((await chip(/^Receitas/)).textContent)).toBe('Receitas ↑ R$ 5.000,00')
+    await user.click(screen.getByRole('button', { name: 'Próximo mês' }))
+    await waitFor(() => expect(screen.queryByText(/^Receitas/, { selector: '[data-slot="chip"]' })).toBeNull())
+  })
+
+  it('quando o Confirmar tira a última pendência, o foco vai para o dia de hoje no calendário', async () => {
+    const academia = { rule_id: 4, description: 'Academia', date: todayIso(), amount_cents: -9_000 }
+    // A lista esvazia só depois da confirmação (o Resumo busca o "Vai sobrar" mais de uma vez ao abrir).
+    let confirmed = false
+    vi.mocked(api.leftover.get).mockImplementation(async () =>
+      leftover({ items: [], pending_until_today: confirmed ? [] : [academia] }),
+    )
+    vi.mocked(api.recurring.confirm)
+      .mockReset()
+      .mockImplementation(async () => {
+        confirmed = true
+        return {} as Transaction
+      })
+    const user = userEvent.setup()
     renderAt(`/?mes=${currentMonth()}`)
-    await screen.findByText('Saldo de hoje', { exact: false })
-    const column = document.querySelector<HTMLElement>('[data-dashboard-column]')!
-    const titles = within(column)
-      .getAllByText(/^(Até o próximo salário|Fixas a confirmar)$/, { selector: '[data-slot="card-title"]' })
-      .map((title) => title.textContent)
-    expect(titles).toEqual(['Até o próximo salário', 'Fixas a confirmar'])
+    const outstanding = await screen.findByRole('region', { name: 'Pendências' })
+    await screen.findByRole('grid')
+    within(outstanding).getByRole('button', { name: 'Confirmar Academia' }).focus()
+    await user.keyboard('{Enter}')
+    expect(api.recurring.confirm).toHaveBeenCalledExactlyOnceWith(4, { month: currentMonth() })
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Pendências' })).toBeNull())
+    await waitFor(() => expect(document.activeElement).toHaveAccessibleName(/, hoje/))
+    expect(document.activeElement?.closest('[role="grid"]')).not.toBeNull()
+  })
+
+  it('não há mais a fileira de cards de número', async () => {
+    renderAt('/financas?mes=2026-08')
+    await chip(/^Receitas/)
+    expect(screen.queryByText('Receitas', { selector: '[data-slot="card-description"]' })).toBeNull()
+    expect(screen.queryByText('Resultado do mês', { selector: '[data-slot="card-description"]' })).toBeNull()
+  })
+
+  it('no mês atual, Pendências e o calendário aparecem, e Fixas a confirmar não; em outro mês, o contrário', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        pending_until_today: [{ rule_id: 4, description: 'Academia', date: todayIso(), amount_cents: -9_000 }],
+      }),
+    )
+    renderAt(`/?mes=${currentMonth()}`)
+    expect(await screen.findByRole('region', { name: 'Pendências' })).toBeInTheDocument()
+    expect(await screen.findByText('Calendário', { selector: '[data-slot="card-title"]' })).toBeInTheDocument()
+    expect(screen.queryByText('Fixas a confirmar', { selector: '[data-slot="card-title"]' })).toBeNull()
+  })
+
+  it('se o resumo do mês falha, as Pendências continuam no alto, acima do erro', async () => {
+    vi.mocked(api.summary.month).mockRejectedValue(new Error('Sem conexão com o servidor.'))
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        pending_until_today: [{ rule_id: 4, description: 'Academia', date: todayIso(), amount_cents: -9_000 }],
+      }),
+    )
+    renderAt(`/?mes=${currentMonth()}`)
+    expect(await screen.findByText('Sem conexão com o servidor.')).toBeInTheDocument()
+    const outstanding = await screen.findByRole('region', { name: 'Pendências' })
+    expect(within(outstanding).getByRole('button', { name: 'Confirmar Academia' })).toBeInTheDocument()
+    const error = screen.getByText('Sem conexão com o servidor.')
+    expect(outstanding.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('em outro mês, Fixas a confirmar volta e Pendências some', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        pending_until_today: [{ rule_id: 4, description: 'Academia', date: todayIso(), amount_cents: -9_000 }],
+      }),
+    )
+    renderAt('/financas?mes=2026-08')
+    expect(await screen.findByText('Fixas a confirmar', { selector: '[data-slot="card-title"]' })).toBeInTheDocument()
+    expect(await screen.findByText('Calendário', { selector: '[data-slot="card-title"]' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Pendências' })).toBeNull()
+  })
+
+  it('enquanto a fixa de hoje confirma nas Pendências, o Confirmar dela no painel do dia fica desligado', async () => {
+    const user = userEvent.setup()
+    const today = todayIso()
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({ pending_until_today: [{ rule_id: 4, description: 'Academia', date: today, amount_cents: -9_000 }] }),
+    )
+    vi.mocked(api.summary.month).mockImplementation(async (asked: string) => ({
+      ...SUMMARY,
+      month: asked,
+      pending:
+        asked === currentMonth()
+          ? [
+              occurrence({
+                rule_id: 4,
+                description: 'Academia',
+                date: today,
+                amount_cents: 9_000,
+                payment_month: asked,
+              }),
+            ]
+          : [],
+    }))
+    vi.mocked(api.recurring.confirm)
+      .mockReset()
+      .mockImplementation(() => new Promise<Transaction>(() => {}))
+    renderAt(`/?mes=${currentMonth()}`)
+    const outstanding = await screen.findByRole('region', { name: 'Pendências' })
+    const dayPanel = await screen.findByRole('region', { name: /-feira|Sábado|Domingo/ })
+    await user.click(within(outstanding).getByRole('button', { name: 'Confirmar Academia' }))
+    expect(within(dayPanel).getByRole('button', { name: 'Confirmar Academia' })).toBeDisabled()
+    expect(api.recurring.confirm).toHaveBeenCalledOnce()
   })
 })
 
@@ -629,15 +771,15 @@ describe('DashboardPage, previsão do mês', () => {
     expect(screen.queryByText(/^Já comprometido/)).not.toBeInTheDocument()
   })
 
-  it('a coluna da direita empilha Fixas, Previsão e Cartões, sem buraco entre eles', async () => {
+  it('a coluna da direita empilha Até o próximo salário, Previsão e Cartões, sem buraco entre eles', async () => {
     renderAt(`/?mes=${currentMonth()}`)
     const forecastCard = await screen.findByText('Previsão do mês')
     const title = (name: string) => screen.getByText(name, { selector: '[data-slot="card-title"]' })
-    const column = title('Fixas a confirmar').closest('[data-dashboard-column]') as HTMLElement
+    const column = title('Até o próximo salário').closest('[data-dashboard-column]') as HTMLElement
     expect(column).toContainElement(forecastCard)
     expect(column).toContainElement(title('Cartões'))
     expect(column).not.toContainElement(title('Orçamento do mês'))
-    const order = [title('Fixas a confirmar'), forecastCard, title('Cartões')]
+    const order = [title('Até o próximo salário'), forecastCard, title('Cartões')]
     expect(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(order[1].compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -715,13 +857,14 @@ describe('DashboardPage, mês de pagamento', () => {
     expect(within(section).getByText(/entra em set\/2026/)).toBeInTheDocument()
   })
 
-  it('os textos explicam a regra: gasto previsto inclui faturas e o cartão entra no mês da fatura', async () => {
+  it('os textos explicam a regra: o chip de Gastos diz o previsto e o cartão entra no mês da fatura', async () => {
     const pendingFlow = { realized_cents: 0, pending_cents: 30_000, total_cents: 30_000 }
     vi.mocked(api.summary.month)
       .mockReset()
       .mockResolvedValue({ ...SUMMARY, needs: pendingFlow })
     renderAt('/financas?mes=2026-08')
-    expect(await screen.findByText(/ainda previsto \(faturas a pagar e fixas a confirmar\)/)).toBeInTheDocument()
+    const spending = await screen.findByText(/^Gastos/, { selector: '[data-slot="chip"]' })
+    expect(plain(spending.textContent)).toBe('Gastos ↓ R$ 300,00 · R$ 300,00 previsto')
     expect(screen.getByText(/compras no cartão entram no mês em que a fatura vence/)).toBeInTheDocument()
   })
 })
@@ -780,15 +923,20 @@ describe('DashboardPage, fixas a confirmar', () => {
     expect(screen.getByLabelText('Dia em que o dinheiro entrou')).toHaveValue('2026-08-10')
   })
 
-  it('no mês atual, as fixas do mês anterior ainda a confirmar aparecem, com o mês delas', async () => {
+  it('no mês atual, a fixa do mês anterior a confirmar aparece nas Pendências', async () => {
     const user = userEvent.setup()
     const previous = addMonths(currentMonth(), -1)
-    pendingIn(previous, { ...RENT, date: `${previous}-10`, payment_month: previous })
+    const late = `${previous}-10`
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({ pending_until_today: [{ rule_id: 1, description: 'Aluguel', date: late, amount_cents: -150_000 }] }),
+    )
+    pendingIn(previous, { ...RENT, date: late, payment_month: previous })
     renderAt('/financas')
-    expect(await screen.findByText(new RegExp(`de ${formatMonthLabel(previous)}`))).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Confirmar Aluguel' }))
-    await user.click(screen.getByRole('button', { name: 'Confirmar Aluguel' }))
-    expect(api.recurring.confirm).toHaveBeenCalledWith(1, { month: previous, date: `${previous}-10` })
+    const outstanding = await screen.findByRole('region', { name: 'Pendências' })
+    expect(within(outstanding).getByText(`era para ${formatDayMonth(late)}`)).toBeInTheDocument()
+    await user.click(within(outstanding).getByRole('button', { name: 'Confirmar Aluguel' }))
+    await user.click(within(outstanding).getByRole('button', { name: 'Confirmar Aluguel' }))
+    expect(api.recurring.confirm).toHaveBeenCalledWith(1, { month: previous, date: late })
   })
 
   it('a fixa no cartão vencida confirma num clique, sem perguntar o dia', async () => {
@@ -829,10 +977,21 @@ describe('DashboardPage, olho fechado', () => {
     vi.mocked(api.cards.list).mockResolvedValue([{ ...CARD, current_invoice: open }])
     vi.mocked(api.cards.invoice).mockResolvedValue({ ...AUGUST_DUE, month: addMonths(month, -1) })
     vi.mocked(api.invoices.list).mockResolvedValue({ imports: [], standby_count: 2, standby_cents: 5_000 })
-    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ end_cents: 5_000 }))
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        end_cents: 5_000,
+        pending_until_today: [{ rule_id: 4, description: 'Academia', date: todayIso(), amount_cents: -9_000 }],
+      }),
+    )
+    vi.mocked(api.transactions.list).mockResolvedValue([
+      entry({ id: 1, description: 'Café', date: todayIso(), amount_cents: 750 }),
+    ])
     setValuesHidden(true)
     renderAt(`/?mes=${month}`)
     await screen.findByText('Mercado')
+    await screen.findByRole('region', { name: 'Pendências' })
+    await screen.findByText('Café')
+    await screen.findByText(/^Receitas/, { selector: '[data-slot="chip"]' })
     await within(await cardsSection()).findByText(/Aberta agora/)
     await screen.findByText(/item\(ns\) em standby/)
     expectNoMaskSpoken()

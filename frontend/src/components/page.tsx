@@ -66,6 +66,24 @@ export function SentenceSkeleton() {
   )
 }
 
+/**
+ * O lugar de `count` chips enquanto o número deles não chega: do mesmo tamanho, para a fileira não empurrar a página
+ * quando entrar, e sem nada para o leitor de tela.
+ */
+export function ChipsSkeleton({ count }: { count: number }) {
+  return (
+    <span aria-hidden="true" className="contents">
+      {Array.from({ length: count }, (_, index) => (
+        <span
+          key={index}
+          data-slot="chip-skeleton"
+          className="inline-block h-[1.625rem] w-32 animate-pulse rounded-full border bg-muted"
+        />
+      ))}
+    </span>
+  )
+}
+
 const CHIP_TONES = {
   income: 'border-income/30 text-income',
   expense: 'border-expense/30 text-expense',

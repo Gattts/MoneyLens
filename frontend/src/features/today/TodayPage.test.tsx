@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ShellContext } from '@/components/layout/shell-context'
 import { AuthContext } from '@/features/auth/auth-context'
-import { leftover, PICPAY, RENT, withoutBalance } from '@/features/dashboard/test-data'
+import { leftover, monthSummary, occurrence, PICPAY, RENT, withoutBalance } from '@/features/dashboard/test-data'
 import { api, ApiError } from '@/lib/api'
 import { setValuesHidden } from '@/lib/hidden-values'
 import type { Category, Leftover, TransactionDraft } from '@/lib/types'
@@ -32,6 +32,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       categories: { ...original.api.categories, list: vi.fn() },
       goals: { ...original.api.goals, list: vi.fn() },
       recurring: { ...original.api.recurring, confirm: vi.fn() },
+      summary: { ...original.api.summary, month: vi.fn() },
     },
   }
 })
@@ -144,6 +145,9 @@ describe('TodayPage', () => {
     vi.mocked(api.goals.list).mockReset().mockResolvedValue([])
     vi.mocked(api.transactions.parse).mockReset()
     vi.mocked(api.transactions.create).mockReset().mockResolvedValue([entry()])
+    vi.mocked(api.summary.month)
+      .mockReset()
+      .mockImplementation(async (month: string) => monthSummary({ month }))
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -224,6 +228,14 @@ describe('TodayPage', () => {
           return { imports: [], standby_count: 0, standby_cents: 0 }
         }),
     ],
+    [
+      'o resumo do mês',
+      (release: Promise<void>) =>
+        vi.mocked(api.summary.month).mockImplementation(async (month: string) => {
+          await release
+          return monthSummary({ month })
+        }),
+    ],
   ] as const)('os avisos esperam também %s', async (_, hold) => {
     vi.mocked(api.leftover.get).mockResolvedValue(STALE)
     let release: () => void = () => {}
@@ -232,6 +244,56 @@ describe('TodayPage', () => {
     expect(await sentence()).toBe('Vai faltar ↓ R$ 150,00 até 24/12.')
     expect(screen.queryByRole('region', { name: 'Aviso' })).toBeNull()
     await act(async () => release())
+    expect(await screen.findByText('Seu saldo é de 20/11')).toBeInTheDocument()
+  })
+
+  it('os avisos esperam também o resumo do mês anterior, que traz as fixas no cartão de lá', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(STALE)
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    vi.mocked(api.summary.month).mockImplementation(async (month: string) => {
+      if (month === '2026-10') await held
+      return monthSummary({ month })
+    })
+    show()
+    expect(await sentence()).toBe('Vai faltar ↓ R$ 150,00 até 24/12.')
+    await act(async () => vi.advanceTimersByTimeAsync(50))
+    expect(screen.queryByRole('region', { name: 'Aviso' })).toBeNull()
+    await act(async () => release())
+    expect(await screen.findByText('Seu saldo é de 20/11')).toBeInTheDocument()
+  })
+
+  it('com 2 pendências, o aviso do topo diz Você tem 2 pendências e a seta leva às Pendências do Resumo', async () => {
+    // Uma fixa atrasada do "Vai sobrar" e uma fixa no cartão a confirmar, que vem do resumo do mês.
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        items: [RENT],
+        pending_until_today: [{ rule_id: 3, description: 'Internet', date: '2026-11-20', amount_cents: -9_990 }],
+      }),
+    )
+    vi.mocked(api.summary.month).mockImplementation(async (month: string) =>
+      monthSummary({
+        month,
+        pending:
+          month === '2026-11' ? [occurrence({ payment_method: 'credit_card', card_id: 1, date: '2026-11-28' })] : [],
+      }),
+    )
+    show()
+    const notice = await screen.findByRole('region', { name: 'Aviso' })
+    expect(within(notice).getByText('Você tem 2 pendências')).toBeInTheDocument()
+    expect(within(notice).getByText('Confirme as fixas e pague as faturas em Finanças.')).toBeInTheDocument()
+    expect(within(notice).getByRole('link', { name: 'Ver pendências' })).toHaveAttribute('href', '/financas#pendencias')
+  })
+
+  it('se o resumo do mês falha, o aviso conta só as linhas do Vai sobrar, e os outros avisos continuam', async () => {
+    vi.mocked(api.summary.month).mockRejectedValue(new Error('falhou'))
+    vi.mocked(api.leftover.get).mockResolvedValue({
+      ...STALE,
+      pending_until_today: [{ rule_id: 3, description: 'Internet', date: '2026-11-20', amount_cents: -9_990 }],
+    })
+    const { user } = show()
+    expect(await screen.findByText('Você tem 1 pendência')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Esconder aviso até amanhã' }))
     expect(await screen.findByText('Seu saldo é de 20/11')).toBeInTheDocument()
   })
 
@@ -267,7 +329,7 @@ describe('TodayPage', () => {
     try {
       const { container } = show()
       await screen.findByText('Padaria')
-      await screen.findByText('Fatura do PicPay')
+      await screen.findByText('Você tem 2 pendências')
       await screen.findByText(/^Vai faltar/)
       expect(container.textContent).not.toMatch(/R\$\s?\d/)
       expect(spokenText(container)).toContain('valor oculto')

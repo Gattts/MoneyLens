@@ -7,6 +7,12 @@ const pad = (value: number) => String(value).padStart(2, '0')
 
 const monthLabel = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const monthName = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' })
+const weekdayDayMonth = new Intl.DateTimeFormat('pt-BR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'UTC',
+})
 
 export function todayIso(now = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
@@ -42,6 +48,13 @@ export function formatDate(iso: string): string {
 export function formatDayMonth(iso: string): string {
   const [, month, day] = iso.split('-')
   return `${day}/${month}`
+}
+
+/** "Segunda-feira, 14 de dezembro" a partir de "2026-12-14", com a primeira letra maiúscula (o título do dia). */
+export function formatWeekdayDayMonth(iso: string): string {
+  const [year, month, day] = iso.split('-').map(Number)
+  const text = weekdayDayMonth.format(new Date(Date.UTC(year, month - 1, day)))
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 export function formatMonthLabel(month: string): string {
