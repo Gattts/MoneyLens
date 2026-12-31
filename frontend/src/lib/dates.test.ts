@@ -9,6 +9,7 @@ import {
   formatMonthLabel,
   formatMonthName,
   formatMonthShort,
+  formatWeekdayDayMonth,
   monthOf,
   parseMonthInput,
   todayIso,
@@ -38,6 +39,12 @@ describe('meses', () => {
 describe('formatação', () => {
   it('formata datas no padrão brasileiro sem deslocar o dia pelo fuso', () => {
     expect(formatDate('2026-10-01')).toBe('01/10/2026')
+  })
+
+  it('escreve o dia da semana, o dia e o mês, com a primeira letra maiúscula e sem deslocar pelo fuso', () => {
+    expect(formatWeekdayDayMonth('2026-12-14')).toBe('Segunda-feira, 14 de dezembro')
+    expect(formatWeekdayDayMonth('2026-12-30')).toBe('Quarta-feira, 30 de dezembro')
+    expect(formatWeekdayDayMonth('2026-02-01')).toBe('Domingo, 1 de fevereiro')
   })
 
   it('escreve o mês por extenso', () => {

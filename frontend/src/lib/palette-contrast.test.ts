@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
+import { SPEND_MIX } from '../features/month-calendar/calendar'
 import { SCENES, type SceneName } from '../features/today/covers/scenes'
 
 // Lê as cores das paletas direto do index.css e confere o contraste de cada par de cor que leva texto ou borda.
@@ -238,6 +239,14 @@ describe.each(BLOCKS)('paleta $name', ({ selector, money }) => {
       const tint = { rgb: read(fill).rgb, alpha: dark ? BADGE_MIX : 0.1 }
       const seals = dark ? [over(tint, background.rgb)] : cardSurfaces.map((surface) => over(tint, surface))
       for (const seal of seals) check(`selo ${text}`, read(text), seal, 4.5)
+    }
+    // Os tons do calendário do Resumo (SPEND_MIX em features/month-calendar/calendar.ts): o número do dia, na cor do
+    // texto do card, por cima da cor de saída a SPEND_MIX por cima do card.
+    for (const mix of SPEND_MIX) {
+      for (const surface of cardSurfaces) {
+        const tone = over({ rgb: read('--expense').rgb, alpha: mix }, surface)
+        check(`dia do calendário ${mix}`, read('--card-foreground'), tone, 4.5)
+      }
     }
     // As janelas usam o --popover, sempre opaco.
     for (const name of ['--popover-foreground', '--muted-foreground', '--destructive', ...moneyTexts]) {
