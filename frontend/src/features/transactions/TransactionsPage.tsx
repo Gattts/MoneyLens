@@ -13,14 +13,14 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useMonthParam } from '@/hooks/usePeriodParams'
 import { api } from '@/lib/api'
-import { currentMonth, formatDate, formatMonthLabel, formatMonthName } from '@/lib/dates'
+import { currentMonth, formatDate, formatMonthLabel, formatMonthName, todayIso } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
 import { useCards, useCategories, useGoals, useMonthSummary, useRefreshData, useTransactions } from '@/lib/queries'
 import type { Transaction } from '@/lib/types'
 
 import { TransactionDialog } from './TransactionDialog'
 import { type FilterValues, TransactionFilters } from './TransactionFilters'
-import { TransactionsTable } from './TransactionsTable'
+import { TransactionsByDay } from './TransactionsByDay'
 import { transactionTotals } from './totals'
 
 type DeleteScope = 'one' | 'installments'
@@ -185,11 +185,12 @@ export function TransactionsPage() {
           )}
         </Empty>
       ) : (
-        <TransactionsTable
+        <TransactionsByDay
           rows={rows}
           categories={categories.data ?? []}
           cards={cards.data ?? []}
           goals={goals.data ?? []}
+          today={todayIso()}
           onEdit={openDialog}
           onDelete={setDeleting}
         />

@@ -50,6 +50,11 @@ export async function navigate(page: Page, label: string) {
   await expect(page.locator('main')).toHaveAttribute('data-route', target)
 }
 
+/** A linha de um lançamento na lista por dia de Lançamentos (cada dia é uma lista; cada lançamento, um item). */
+export function transactionRow(page: Page, text: string): Locator {
+  return page.getByRole('main').getByRole('listitem').filter({ hasText: text })
+}
+
 /** As importações não têm aba: abrem pelo "Importar fatura" de Lançamentos. */
 export async function openImports(page: Page) {
   await navigate(page, 'Lançamentos')

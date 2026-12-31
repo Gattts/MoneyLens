@@ -1,6 +1,15 @@
 import { expect, type Locator, test } from '@playwright/test'
 
-import { createTransaction, focusCoveredByBars, login, loginAsNewUser, navigate, openImports, unique } from './helpers'
+import {
+  createTransaction,
+  focusCoveredByBars,
+  login,
+  loginAsNewUser,
+  navigate,
+  openImports,
+  transactionRow,
+  unique,
+} from './helpers'
 
 /** A pílula fica na posição e na largura do item aceso (a fonte que chega depois faz a linha medir de novo). */
 async function pillOnTopOf(pill: Locator, item: Locator) {
@@ -13,7 +22,7 @@ test('o olho esconde os valores e lembra ao recarregar', async ({ page }) => {
   await navigate(page, 'Lançamentos')
   const description = unique('Olho')
   await createTransaction(page, description, '987,65', '🍽️ Comida fora')
-  const row = page.getByRole('row').filter({ hasText: description })
+  const row = transactionRow(page, description)
   await expect(row.getByText('R$ 987,65')).toBeVisible()
 
   const top = page.getByRole('banner')
@@ -22,11 +31,11 @@ test('o olho esconde os valores e lembra ao recarregar', async ({ page }) => {
   await expect(row.getByText('R$ •••••')).toBeVisible()
 
   await page.reload()
-  await expect(page.getByRole('row').filter({ hasText: description }).getByText('R$ •••••')).toBeVisible()
+  await expect(transactionRow(page, description).getByText('R$ •••••')).toBeVisible()
   await expect(page.getByText('R$ 987,65')).toHaveCount(0)
 
   await top.getByRole('button', { name: 'Mostrar valores' }).click()
-  await expect(page.getByRole('row').filter({ hasText: description }).getByText('R$ 987,65')).toBeVisible()
+  await expect(transactionRow(page, description).getByText('R$ 987,65')).toBeVisible()
 })
 
 test('o fim de uma página longa fica acima da barra', async ({ page }) => {

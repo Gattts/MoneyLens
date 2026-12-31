@@ -131,6 +131,26 @@ describe('TransactionsPage, título em frase', () => {
     expect(screen.getByText(/^Saíram/)).toHaveTextContent('Saíram ↓ R$ 86,50 em dezembro.')
   })
 
+  it('com a busca, os dias sem nada somem, e o total do dia conta só o que ficou', async () => {
+    const days = [
+      { ...row(1, 'expense', 5450, 'Padaria'), date: '2026-12-14' },
+      { ...row(2, 'expense', 3200, 'Farmácia'), date: '2026-12-14' },
+      { ...row(3, 'income', 720000, 'Salário'), date: '2026-12-05' },
+    ]
+    vi.mocked(api.transactions.list).mockImplementation(async (filters) =>
+      filters.q ? days.filter((item) => item.description === 'Padaria') : days,
+    )
+    renderPage()
+    const day14 = await screen.findByRole('region', { name: 'Segunda-feira, 14 de dezembro' })
+    expect(day14).toHaveTextContent('saiu R$ 86,50')
+    expect(screen.getByRole('region', { name: 'Sábado, 5 de dezembro' })).toBeInTheDocument()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Buscar pela descrição' }), 'Pada')
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Sábado, 5 de dezembro' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('region', { name: 'Segunda-feira, 14 de dezembro' })).toHaveTextContent('saiu R$ 54,50')
+  })
+
   it('sem fixas a confirmar, o chip não aparece', async () => {
     vi.mocked(api.summary.month).mockResolvedValue(summary(0))
     renderPage()

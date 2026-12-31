@@ -10,6 +10,7 @@ import {
   loginAsNewUser,
   navigate,
   touchArea,
+  transactionRow,
   unique,
 } from './helpers'
 
@@ -788,9 +789,15 @@ test('no celular, num mês com aporte, o rodapé de Lançamentos não empurra os
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByText('Lançamento salvo.').first()).toBeVisible()
   await page.goto('/lancamentos?mes=2031-03')
-  const row = page.getByRole('row').filter({ hasText: reserve })
+  const row = transactionRow(page, reserve)
   await expect(row.getByText('R$ 300,00')).toBeInViewport({ ratio: 1 })
   await expect(row.getByRole('button', { name: `Excluir ${reserve}` })).toBeInViewport({ ratio: 1 })
+  // Na lista por dia, editar e excluir têm o alvo de toque de 44 × 44.
+  for (const name of [`Editar ${reserve}`, `Excluir ${reserve}`]) {
+    const box = (await row.getByRole('button', { name }).boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.height).toBeGreaterThanOrEqual(44)
+  }
   await expect(page.getByText(/Investimentos listados/)).toBeInViewport()
 })
 
