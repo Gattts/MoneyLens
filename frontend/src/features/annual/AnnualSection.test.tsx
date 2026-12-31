@@ -9,7 +9,7 @@ import { setValuesHidden } from '@/lib/hidden-values'
 import type { YearSummary } from '@/lib/types'
 import { expectNoMaskSpoken } from '@/test/spoken-text'
 
-import { AnnualPage } from './AnnualPage'
+import { AnnualSection } from './AnnualSection'
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/api')>()
@@ -47,7 +47,7 @@ function renderPage(path = '/anual?ano=2026') {
   render(
     <MemoryRouter initialEntries={[path]}>
       <QueryClientProvider client={new QueryClient()}>
-        <AnnualPage />
+        <AnnualSection />
       </QueryClientProvider>
     </MemoryRouter>,
   )
@@ -69,7 +69,7 @@ beforeAll(() => {
   }
 })
 
-describe('AnnualPage', () => {
+describe('AnnualSection', () => {
   it('Balanço anual: o saldo negativo de um mês sai com ↓ e sem "-"', async () => {
     vi.mocked(api.summary.year).mockResolvedValue(summary())
     renderPage()
@@ -84,7 +84,7 @@ describe('AnnualPage', () => {
   it('o ano corrente no vermelho: "Em 2026, devem faltar ↓ …", e os chips dizem Entradas e Saídas; sem poupança, sem "Investimentos"', async () => {
     vi.mocked(api.summary.year).mockResolvedValue(summary())
     renderPage()
-    expect(screen.getByRole('heading', { level: 1, name: 'Balanço anual' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).toBeInTheDocument()
     const sentence = await screen.findByText(/^Em 2026, devem faltar/)
     expect(sentence).toHaveTextContent('Em 2026, devem faltar ↓ R$ 150,00.')
     expect(sentence.querySelector('.text-expense')).not.toBeNull()

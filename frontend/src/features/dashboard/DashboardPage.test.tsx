@@ -832,6 +832,7 @@ describe('DashboardPage, previsão do mês', () => {
     expect(within(card).getByText('1 categoria acima do normal')).toBeInTheDocument()
     expect(within(card).queryByText('Mercado')).not.toBeInTheDocument()
     expect(api.forecast.month).toHaveBeenCalled()
+    expect(within(card).getByRole('link', { name: 'Ver previsão' })).toHaveAttribute('href', '/planejamento#previsao')
   })
 
   it('com menos de 3 meses fechados, o card diz que os dados são insuficientes', async () => {

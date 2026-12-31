@@ -7,7 +7,7 @@ import { api } from '@/lib/api'
 import { setValuesHidden } from '@/lib/hidden-values'
 import { expectNoMaskSpoken } from '@/test/spoken-text'
 
-import { ForecastPage } from './ForecastPage'
+import { ForecastSection } from './ForecastSection'
 import { MODELS, forecast } from './test-data'
 
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -25,13 +25,13 @@ function renderPage() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
-        <ForecastPage />
+        <ForecastSection />
       </MemoryRouter>
     </QueryClientProvider>,
   )
 }
 
-describe('ForecastPage', () => {
+describe('ForecastSection', () => {
   beforeEach(() => {
     vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
     vi.mocked(api.forecast.models).mockReset().mockResolvedValue(MODELS)
@@ -78,7 +78,7 @@ describe('ForecastPage', () => {
   })
 })
 
-describe('ForecastPage, mês de pagamento', () => {
+describe('ForecastSection, mês de pagamento', () => {
   beforeEach(() => {
     vi.mocked(api.forecast.month).mockReset().mockResolvedValue(forecast())
     vi.mocked(api.forecast.models).mockReset().mockResolvedValue(MODELS)
@@ -103,7 +103,7 @@ describe('ForecastPage, mês de pagamento', () => {
   })
 })
 
-describe('ForecastPage, fonte da previsão', () => {
+describe('ForecastSection, fonte da previsão', () => {
   beforeEach(() => vi.mocked(api.forecast.models).mockReset().mockResolvedValue(MODELS))
 
   it('diz quando o provável vem da estatística (ela errou menos que o modelo no teste)', async () => {
@@ -125,7 +125,7 @@ describe('ForecastPage, fonte da previsão', () => {
   })
 })
 
-describe('ForecastPage, frase do título', () => {
+describe('ForecastSection, frase do título', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-10-27T12:00:00'))
@@ -136,7 +136,7 @@ describe('ForecastPage, frase do título', () => {
 
   it('com histórico suficiente: "Previsão de R$ 360,00 em gastos para outubro.", na cor de destaque', async () => {
     renderPage()
-    expect(screen.getByRole('heading', { level: 1, name: 'Previsão' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Previsão' })).toBeInTheDocument()
     const sentence = await screen.findByText(/^Previsão de/)
     expect(sentence).toHaveTextContent('Previsão de R$ 360,00 em gastos para outubro.')
     expect(sentence.querySelector('.text-primary')).not.toBeNull()

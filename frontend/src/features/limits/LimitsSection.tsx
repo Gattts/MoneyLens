@@ -20,7 +20,8 @@ import { LimitBar } from './LimitBar'
 import { LimitForm } from './LimitForm'
 import { limitsSummary } from './limits-summary'
 
-export function LimitsPage() {
+/** Os tetos do mês, uma seção do Planejamento (#tetos). */
+export function LimitsSection() {
   const [month] = useMonthParam()
   const limits = useLimits(month)
   const categories = useCategories()
@@ -51,9 +52,11 @@ export function LimitsPage() {
   )
 
   return (
-    <>
+    <section id="tetos" aria-labelledby="tetos-titulo" className="flex flex-col gap-6">
       <PageHeader
         title="Tetos"
+        level={2}
+        headingId="tetos-titulo"
         month={month}
         description="Quanto você quer gastar no máximo em cada categoria, por mês."
         sentence={
@@ -153,6 +156,6 @@ export function LimitsPage() {
         pending={removal.pending}
         actions={[{ label: 'Excluir', destructive: true, onConfirm: removal.confirm }]}
       />
-    </>
+    </section>
   )
 }

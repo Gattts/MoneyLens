@@ -15,7 +15,7 @@ test('um teto criado na tela avisa no Resumo e no sino quando o gasto passa dele
   const category: { id: number } = await created.json()
   await page.reload() // a categoria criada pela API não está no cache da tela
 
-  await navigate(page, 'Tetos')
+  await navigate(page, 'Planejamento')
   await page.getByRole('button', { name: 'Novo teto' }).first().click()
   await page.getByLabel('Categoria').selectOption({ label: name })
   await expect(page.getByText('Sem histórico ainda: informe o valor. Depois do primeiro mês eu sugiro.')).toBeVisible()

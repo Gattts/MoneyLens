@@ -18,7 +18,7 @@ export function LimitsCard() {
       title="Tetos do mês"
       action={
         <Button asChild variant="ghost" size="sm">
-          <Link to="/tetos">Ver tetos</Link>
+          <Link to="/planejamento#tetos">Ver tetos</Link>
         </Button>
       }
     >

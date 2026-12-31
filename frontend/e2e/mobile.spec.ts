@@ -59,7 +59,7 @@ test('no celular, cada aba de Finanças tem pelo menos 44 × 44 e a página não
   await login(page)
   await navigate(page, 'Lançamentos')
   const targets = await page.getByRole('navigation', { name: 'Finanças' }).getByRole('link').all()
-  expect(targets).toHaveLength(9)
+  expect(targets).toHaveLength(7)
   for (const target of targets) {
     const area = await touchArea(target)
     expect(area.width).toBeGreaterThanOrEqual(44)
@@ -68,7 +68,7 @@ test('no celular, cada aba de Finanças tem pelo menos 44 × 44 e a página não
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
-test('no celular, o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Tetos responde', async ({
+test('no celular, o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Planejamento responde', async ({
   page,
 }) => {
   await login(page)
@@ -80,8 +80,8 @@ test('no celular, o aviso rápido não cobre as abas de Finanças: logo depois d
   // O aviso entra descendo do alto: a conta vale para onde ele para.
   const toast = page.locator('[data-sonner-toast]').first()
   await expect.poll(async () => (await toast.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(bar.y + bar.height)
-  await tabs.getByRole('link', { name: 'Tetos', exact: true }).click({ timeout: 3000 })
-  await expect.poll(() => new URL(page.url()).pathname).toBe('/tetos')
+  await tabs.getByRole('link', { name: 'Planejamento', exact: true }).click({ timeout: 3000 })
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/planejamento')
 })
 
 test('no celular, a barra de abas rola e a aba aberta fica à vista', async ({ page }) => {
@@ -752,14 +752,12 @@ for (const path of [
   '/lancamentos',
   // Fora do mês atual, a pílula ganha o "Mês atual": é a barra do topo mais larga.
   '/lancamentos?mes=2020-09',
-  '/tetos',
+  '/planejamento',
   '/fixas',
   '/cartoes',
   '/faturas',
   '/metas',
   '/categorias',
-  '/anual',
-  '/previsao',
   '/configuracoes',
   '/usuarios',
 ]) {

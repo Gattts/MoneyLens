@@ -166,7 +166,7 @@ describe('sino de avisos', () => {
     for (const name of names.slice(0, 5)) expect(screen.getByText(name)).toBeInTheDocument()
     expect(screen.queryByText('Transporte')).not.toBeInTheDocument()
     expect(screen.queryByText('Antiga')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Ver tetos' })).toHaveAttribute('href', '/tetos')
+    expect(screen.getByRole('link', { name: 'Ver tetos' })).toHaveAttribute('href', '/planejamento#tetos')
   })
 
   it('o card some quando não há teto ativo', async () => {

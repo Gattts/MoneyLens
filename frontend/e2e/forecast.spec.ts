@@ -30,8 +30,8 @@ test('a previsão do mês aparece resumida no Resumo e completa na página Previ
   // No Resumo, a previsão só aparece com 3 meses fechados; o banco do E2E pode ter menos, conforme a ordem dos testes.
   await expect(page.getByText(/Dados insuficientes para prever|Já comprometido/).first()).toBeVisible()
 
-  await navigate(page, 'Previsão')
-  await expect(page.getByRole('heading', { name: 'Previsão' })).toBeVisible()
+  await navigate(page, 'Planejamento')
+  await expect(page.getByRole('heading', { level: 2, name: 'Previsão' })).toBeVisible()
   await expect(
     page.getByText('Usando o modelo base. Rode `financeiro treinar` com pelo menos 2 meses fechados.'),
   ).toBeVisible()

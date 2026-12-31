@@ -1,8 +1,6 @@
 import {
-  CalendarRangeIcon,
   CreditCardIcon,
   FileTextIcon,
-  GaugeIcon,
   HouseIcon,
   LayoutDashboardIcon,
   type LucideIcon,
@@ -30,23 +28,24 @@ export const DOCK_ITEMS: NavItem[] = [
 ]
 
 /**
- * As abas de Finanças, no alto do conteúdo de cada página delas. Configurações e Usuários moram no menu da conta. Fixas
- * e Importar usam os ícones dos atalhos Fixa e Fatura da lente.
+ * As abas de Finanças, no alto do conteúdo de cada página delas. O Planejamento junta Tetos, Previsão e Anual.
+ * Configurações e Usuários moram no menu da conta. Fixas e Importar usam os ícones dos atalhos Fixa e Fatura da lente.
  */
 export const FINANCE_TABS: NavItem[] = [
   { to: '/financas', label: 'Resumo', icon: LayoutDashboardIcon },
   { to: '/lancamentos', label: 'Lançamentos', icon: ReceiptTextIcon },
   { to: '/cartoes', label: 'Cartões', icon: CreditCardIcon },
   { to: '/fixas', label: 'Fixas', icon: RepeatIcon },
-  { to: '/previsao', label: 'Previsão', icon: TrendingUpIcon },
-  { to: '/tetos', label: 'Tetos', icon: GaugeIcon },
-  { to: '/anual', label: 'Anual', icon: CalendarRangeIcon },
+  { to: '/planejamento', label: 'Planejamento', icon: TrendingUpIcon },
   { to: '/faturas', label: 'Importar', icon: FileTextIcon },
   { to: '/categorias', label: 'Categorias', icon: TagsIcon },
 ]
 
-/** As páginas que mostram a pílula do mês; o mês escolhido acompanha a navegação entre elas. A Hoje não tem mês. */
-export const PAGES_WITH_MONTH: ReadonlySet<string> = new Set(['/financas', '/lancamentos', '/tetos'])
+/**
+ * As páginas que mostram a pílula do mês; o mês escolhido acompanha a navegação entre elas. A Hoje não tem mês. No
+ * Planejamento, o mês vale para os tetos.
+ */
+export const PAGES_WITH_MONTH: ReadonlySet<string> = new Set(['/financas', '/lancamentos', '/planejamento'])
 
 /** O destino de um link: leva o ?mes= (válido) só quando a página atual e o destino têm mês. */
 export function navLinkTarget(

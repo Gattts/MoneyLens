@@ -1,8 +1,6 @@
 import {
-  CalendarRangeIcon,
   CreditCardIcon,
   FileTextIcon,
-  GaugeIcon,
   LayoutDashboardIcon,
   ReceiptTextIcon,
   RepeatIcon,
@@ -23,8 +21,8 @@ import {
 
 describe('navLinkTarget', () => {
   it('leva só o mes= entre páginas com mês', () => {
-    expect(navLinkTarget('/tetos', '/lancamentos', '?mes=2026-10&x=1')).toEqual({
-      pathname: '/tetos',
+    expect(navLinkTarget('/planejamento', '/lancamentos', '?mes=2026-10&x=1')).toEqual({
+      pathname: '/planejamento',
       search: '?mes=2026-10',
     })
   })
@@ -46,7 +44,10 @@ describe('navLinkTarget', () => {
   })
 
   it('o mês vai entre as páginas com mês, e não vai para a Hoje', () => {
-    expect(navLinkTarget('/tetos', '/financas', '?mes=2026-10')).toEqual({ pathname: '/tetos', search: '?mes=2026-10' })
+    expect(navLinkTarget('/planejamento', '/financas', '?mes=2026-10')).toEqual({
+      pathname: '/planejamento',
+      search: '?mes=2026-10',
+    })
     expect(navLinkTarget('/', '/financas', '?mes=2026-10')).toEqual({ pathname: '/', search: '' })
     expect(navLinkTarget('/financas', '/', '?mes=2026-10')).toEqual({ pathname: '/financas', search: '' })
   })
@@ -82,9 +83,7 @@ describe('FINANCE_TABS', () => {
       'Lançamentos',
       'Cartões',
       'Fixas',
-      'Previsão',
-      'Tetos',
-      'Anual',
+      'Planejamento',
       'Importar',
       'Categorias',
     ]))
@@ -95,9 +94,7 @@ describe('FINANCE_TABS', () => {
       '/lancamentos',
       '/cartoes',
       '/fixas',
-      '/previsao',
-      '/tetos',
-      '/anual',
+      '/planejamento',
       '/faturas',
       '/categorias',
     ]))
@@ -110,8 +107,6 @@ describe('FINANCE_TABS', () => {
       CreditCardIcon,
       RepeatIcon,
       TrendingUpIcon,
-      GaugeIcon,
-      CalendarRangeIcon,
       FileTextIcon,
       TagsIcon,
     ]))
@@ -125,7 +120,8 @@ describe('financeTabFor', () => {
   it.each([
     ['/financas', '/financas'],
     ['/faturas', '/faturas'],
-    ['/anual', '/anual'],
+    ['/planejamento', '/planejamento'],
+    ['/anual', null],
     ['/', null],
     ['/metas', null],
     ['/configuracoes', null],
@@ -147,6 +143,6 @@ describe('isFinancePath', () => {
 })
 
 describe('PAGES_WITH_MONTH', () => {
-  it('as páginas com mês são Resumo, Lançamentos e Tetos', () =>
-    expect([...PAGES_WITH_MONTH].sort()).toEqual(['/financas', '/lancamentos', '/tetos']))
+  it('as páginas com mês são Resumo, Lançamentos e Planejamento', () =>
+    expect([...PAGES_WITH_MONTH].sort()).toEqual(['/financas', '/lancamentos', '/planejamento']))
 })

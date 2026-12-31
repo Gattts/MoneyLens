@@ -71,7 +71,7 @@ test('a pílula desliza até Finanças ao abrir Lançamentos e some em Configura
   await expect(pill).toBeHidden()
 })
 
-test('a pílula das abas desliza até Tetos e os nomes trocam', async ({ page }) => {
+test('a pílula das abas desliza até Planejamento e os nomes trocam', async ({ page }) => {
   await login(page)
   await page.goto('/financas')
   const tabs = page.getByRole('navigation', { name: 'Finanças' })
@@ -80,12 +80,12 @@ test('a pílula das abas desliza até Tetos e os nomes trocam', async ({ page })
   // O nome que abre e fecha: com a aba fechada, ele tem largura zero.
   const nameWidth = async (name: string) => (await tab(name).locator('span').first().boundingBox())!.width
   await expect.poll(() => pillOnTopOf(pill, tab('Resumo'))).toBe(true)
-  await tab('Tetos').click()
-  await expect.poll(() => pillOnTopOf(pill, tab('Tetos'))).toBe(true)
+  await tab('Planejamento').click()
+  await expect.poll(() => pillOnTopOf(pill, tab('Planejamento'))).toBe(true)
   await expect(tab('Resumo').locator('[data-open]')).toHaveCount(0)
-  await expect(tab('Tetos').locator('[data-open]')).toHaveCount(1)
+  await expect(tab('Planejamento').locator('[data-open]')).toHaveCount(1)
   await expect.poll(() => nameWidth('Resumo')).toBe(0)
-  await expect.poll(() => nameWidth('Tetos')).toBeGreaterThan(20)
+  await expect.poll(() => nameWidth('Planejamento')).toBeGreaterThan(20)
 })
 
 // Um clique de verdade segura o botão por um instante, e ele encolhe (motion-press). A medida do nome não pode pegar
@@ -124,7 +124,7 @@ test('com um clique demorado, a pílula desliza até Finanças sem pular', async
   expect(seen.slice(first).every(Boolean)).toBe(true)
 })
 
-test('as abas de Finanças levam o mês entre Resumo, Lançamentos e Tetos', async ({ page }) => {
+test('as abas de Finanças levam o mês entre Resumo, Lançamentos e Planejamento', async ({ page }) => {
   await login(page)
   const where = () => {
     const url = new URL(page.url())
@@ -132,8 +132,8 @@ test('as abas de Finanças levam o mês entre Resumo, Lançamentos e Tetos', asy
   }
   await page.goto('/lancamentos?mes=2026-10')
   const tabs = page.getByRole('navigation', { name: 'Finanças' })
-  await tabs.getByRole('link', { name: 'Tetos', exact: true }).click()
-  await expect.poll(where).toBe('/tetos?mes=2026-10')
+  await tabs.getByRole('link', { name: 'Planejamento', exact: true }).click()
+  await expect.poll(where).toBe('/planejamento?mes=2026-10')
   await tabs.getByRole('link', { name: 'Resumo', exact: true }).click()
   await expect.poll(where).toBe('/financas?mes=2026-10')
   await expect(page.getByRole('heading', { level: 1, name: 'Resumo' })).toBeVisible()
@@ -219,7 +219,9 @@ test('o aviso rápido não cobre a pílula do mês: logo depois de salvar, o Pr�
   await expect.poll(() => new URL(page.url()).searchParams.get('mes')).not.toBe(before)
 })
 
-test('o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Tetos responde', async ({ page }) => {
+test('o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Planejamento responde', async ({
+  page,
+}) => {
   await login(page)
   await navigate(page, 'Lançamentos')
   await createTransaction(page, unique('Aviso'), '12,34', '🍽️ Comida fora') // espera o "Lançamento salvo."
@@ -229,8 +231,8 @@ test('o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a 
   // O aviso entra descendo do alto: a conta vale para onde ele para.
   const toast = page.locator('[data-sonner-toast]').first()
   await expect.poll(async () => (await toast.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(bar.y + bar.height)
-  await tabs.getByRole('link', { name: 'Tetos', exact: true }).click({ timeout: 3000 })
-  await expect.poll(() => new URL(page.url()).pathname).toBe('/tetos')
+  await tabs.getByRole('link', { name: 'Planejamento', exact: true }).click({ timeout: 3000 })
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/planejamento')
 })
 
 test('com a janela aberta, a lente fica fora do alcance', async ({ page }) => {

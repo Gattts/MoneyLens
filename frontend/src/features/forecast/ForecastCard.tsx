@@ -19,7 +19,7 @@ export function ForecastCard() {
       title="Previsão do mês"
       action={
         <Button asChild variant="ghost" size="sm">
-          <Link to="/previsao">Ver previsão</Link>
+          <Link to="/planejamento#previsao">Ver previsão</Link>
         </Button>
       }
     >

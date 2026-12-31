@@ -11,7 +11,8 @@ import { cn } from '@/lib/utils'
 /**
  * O cabeçalho das páginas. Com frase: um rótulo pequeno em versalete (o h1 com o nome da página e, quando houver, o
  * mês) e a frase grande logo abaixo, com os chips embaixo dela. Sem frase, fica o título simples, com a descrição.
- * As ações ficam à direita no computador e embaixo no celular.
+ * As ações ficam à direita no computador e embaixo no celular. Numa página que junta seções (o Planejamento), cada
+ * seção usa o mesmo cabeçalho com `level={2}`; o `headingId` deixa o título receber o foco pelo código, na chegada.
  */
 export function PageHeader({
   title,
@@ -20,6 +21,8 @@ export function PageHeader({
   chips,
   description,
   actions,
+  level = 1,
+  headingId,
 }: {
   title: string
   month?: string
@@ -27,21 +30,29 @@ export function PageHeader({
   chips?: ReactNode
   description?: string
   actions?: ReactNode
+  level?: 1 | 2
+  headingId?: string
 }) {
+  const Heading = level === 2 ? 'h2' : 'h1'
+  const focusable = headingId ? { id: headingId, tabIndex: -1 } : {}
   return (
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex min-w-0 flex-col gap-1.5">
         {sentence ? (
           <>
             <div className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
-              <h1 className="inline">{title}</h1>
+              <Heading className="inline" {...focusable}>
+                {title}
+              </Heading>
               {month && <span> · {formatMonthName(month)}</span>}
             </div>
             <p className="text-2xl font-extrabold tracking-tight md:text-3xl">{sentence}</p>
           </>
         ) : (
           <>
-            <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">{title}</h1>
+            <Heading className="text-2xl font-extrabold tracking-tight md:text-3xl" {...focusable}>
+              {title}
+            </Heading>
             {description && (
               <p className="text-sm text-muted-foreground">
                 <MaskedText text={description} />
