@@ -594,6 +594,8 @@ describe('OutstandingSection', () => {
       const fifth = rows('Pendências')[4]
       expect(fifth.querySelector('[data-slot="skeleton"]')).not.toBeNull()
       await waitFor(() => expect(fifth).toHaveFocus())
+      // O leitor de tela diz o que é a linha focada enquanto ela carrega, e não um item de lista vazio.
+      expect(fifth).toHaveTextContent('Carregando a fatura')
       await act(async () => arrive(invoice({ card_id: 2, shown_due_date: '2026-12-07' })))
       expect(await within(fifth).findByText('Fatura do PicPay')).toBeInTheDocument()
       // A linha é a mesma, e o foco fica nela. O navegador tira o foco de quem deixa de ser focável, e o jsdom não:

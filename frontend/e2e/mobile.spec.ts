@@ -325,6 +325,13 @@ test('no celular de 360 px, cada dia do calendário e cada botão das Pendência
     )
     .toEqual([])
 
+  // As divisórias entre as linhas ficam retas: a linha não é arredondada, e o anel do foco fica num pseudo-elemento
+  // (banca 24, R24-3).
+  const radii = await outstanding
+    .getByRole('listitem')
+    .evaluateAll((items) => items.map((item) => getComputedStyle(item).borderBottomLeftRadius))
+  expect(new Set(radii)).toEqual(new Set(['0px']))
+
   // O `all()` não espera: a grade pode ainda ser o esqueleto (os lançamentos e as faturas do mês chegando).
   const grid = page.getByRole('grid', { name: /^Dias de / })
   await expect(grid.getByRole('button', { name: /, hoje/ })).toBeVisible()

@@ -15,7 +15,8 @@ import { fixaDetail, invoiceDetail, signedCents } from './pending-rows'
  * Cada linha pode receber o foco (fora da ordem do Tab): depois do "Ver mais", o foco vai para a 1ª linha nova, e o
  * leitor de tela lê a linha inteira antes dos botões dela.
  */
-const ROW = 'rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+const ROW =
+  'relative outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-y-0 focus-visible:after:-inset-x-2 focus-visible:after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50'
 
 // No celular, alvo de toque de pelo menos 44px (spec 8.11): os botões crescem até 44px de altura.
 const TOUCH = 'max-md:min-h-11'
@@ -141,6 +142,7 @@ export function InvoiceRow({
   if (invoice.isPending) {
     return (
       <li tabIndex={-1} className={`py-2.5 ${ROW}`}>
+        <span className="sr-only">Carregando a fatura</span>
         <Skeleton className="h-9 w-full" />
       </li>
     )
