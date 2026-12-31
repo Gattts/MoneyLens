@@ -356,6 +356,33 @@ describe('OutstandingSection', () => {
     await waitFor(() => expect(pay).toHaveFocus())
   })
 
+  it.each([
+    ['vencida', 'Marcar como paga a fatura do Nubank', 'Fatura Nubank'],
+    ['dos próximos dias', 'Marcar como paga a fatura do PicPay', 'Fatura PicPay'],
+  ])(
+    'no Safari, onde o toque não foca o botão, fechar sem pagar a fatura %s devolve o foco ao Marcar como paga dela',
+    async (which, name, title) => {
+      const item = which === 'vencida' ? OVERDUE : PICPAY
+      vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [item], pending_until_today: [fixa({})] }))
+      vi.mocked(api.cards.list).mockResolvedValue([NUBANK, card({ id: 2, name: 'PicPay' })])
+      vi.mocked(api.cards.invoice).mockResolvedValue(
+        which === 'vencida'
+          ? invoice({ card_id: 1, due_date: '2026-11-25', shown_due_date: '2026-11-25', status: 'overdue' })
+          : invoice({ card_id: 2, shown_due_date: '2026-12-07' }),
+      )
+      const { user } = show()
+      const section = await screen.findByRole('region', { name: 'Pendências' })
+      const pay = await within(section).findByRole('button', { name })
+      // O fireEvent clica sem pôr o foco no botão, como o toque no Safari: a janela guarda o body como quem a abriu.
+      fireEvent.click(pay)
+      expect(document.activeElement).not.toBe(pay)
+      await screen.findByRole('dialog', { name: title })
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      await waitFor(() => expect(pay).toHaveFocus())
+    },
+  )
+
   it('fixa de entrada atrasada pede o dia em que o dinheiro entrou', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(
       leftover({

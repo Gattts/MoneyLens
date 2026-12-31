@@ -1,5 +1,5 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
-import { useState } from 'react'
+import { type RefObject, useState } from 'react'
 
 import { Amount, MaskedText } from '@/components/money-display'
 import { LoadingBlock, QueryError } from '@/components/query-state'
@@ -183,13 +183,13 @@ export function InvoiceDialog({
   card,
   month: initialMonth,
   onClose,
-  returnFocus,
+  returnFocusTo,
 }: {
   card: Card
   month?: string
   onClose: () => void
-  /** Ao fechar, o foco volta ao botão que abriu a janela, se ele ainda estiver na tela (ver `FormDialog`). */
-  returnFocus?: boolean
+  /** Ao fechar, o foco volta a este botão, o que abriu a janela, se ele ainda estiver na tela (ver `FormDialog`). */
+  returnFocusTo?: RefObject<HTMLElement | null>
 }) {
   const [month, setMonth] = useState(initialMonth ?? card.current_invoice.month)
   const invoice = useInvoice(card.id, { month })
@@ -199,7 +199,7 @@ export function InvoiceDialog({
       open
       onOpenChange={(open) => !open && onClose()}
       title={`Fatura ${card.name}`}
-      returnFocus={returnFocus}
+      returnFocusTo={returnFocusTo}
     >
       <div className="flex items-center justify-between gap-2">
         <Button

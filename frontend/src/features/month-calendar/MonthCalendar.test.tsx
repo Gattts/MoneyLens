@@ -406,6 +406,30 @@ describe('MonthCalendar', () => {
     await waitFor(() => expect(pay).toHaveFocus())
   })
 
+  it('no Safari, onde o toque não foca o botão, fechar a janela do painel sem pagar devolve o foco ao Marcar como paga', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK])
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({
+        card_id: 1,
+        month: '2026-11',
+        due_date: '2026-12-10',
+        shown_due_date: '2026-12-10',
+        status: 'overdue',
+        remaining_cents: 50_000,
+      }),
+    )
+    const { user } = show()
+    await user.click(await day(/^10 de dezembro/))
+    const pay = within(panel()).getByRole('button', { name: /^Marcar como paga/ })
+    // O fireEvent clica sem pôr o foco no botão, como o toque no Safari.
+    fireEvent.click(pay)
+    expect(document.activeElement).not.toBe(pay)
+    await screen.findByRole('dialog', { name: 'Fatura Nubank' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(pay).toHaveFocus())
+  })
+
   it('um cartão sem fatura no mês (404) não impede o calendário', async () => {
     vi.mocked(api.cards.list).mockResolvedValue([NUBANK, INTER])
     vi.mocked(api.cards.invoice).mockImplementation((id: number) =>
