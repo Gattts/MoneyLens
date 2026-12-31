@@ -149,7 +149,7 @@ async function smallTargets(targets: Array<[string, Locator]>) {
 /**
  * Todos os tipos de linha a resolver em qualquer dia do mês: a fixa atrasada e as faturas entram na resposta de verdade
  * do /api/leftover; a fatura vencida e as próximas são de um cartão de verdade, e a janela delas abre com dados reais.
- * Há também um café de hoje, para o "Lançados hoje" e o calendário.
+ * Há também um café de hoje, para o calendário.
  */
 async function withEveryPendingRow(page: Page) {
   const name = unique('Toque')
@@ -204,42 +204,32 @@ async function withEveryPendingRow(page: Page) {
   await page.reload() // os dados criados pela API não estão no cache da tela
 }
 
-// Spec 8.11: no celular, alvos de toque de pelo menos 44px, também dentro do card Dinheiro.
+// Spec 8.11: no celular, alvos de toque de pelo menos 44px, também dentro do card Dinheiro. As linhas a resolver
+// ficam nas Pendências do Resumo (o teste de 360 px, logo abaixo).
 test('no celular, cada botão e link do card Dinheiro tem alvo de toque de pelo menos 44 × 44, sem cobrir o vizinho', async ({
   page,
 }) => {
   await loginAsNewUser(page) // sem saldo: o card mostra o Informar saldo
-  await withEveryPendingRow(page)
+  const spent = await page.request.post('/api/transactions', {
+    data: {
+      description: 'Café',
+      kind: 'expense',
+      amount_cents: 750,
+      date: dayFrom(0),
+      category_id: await expenseCategory(page),
+      payment_method: 'pix',
+    },
+  })
+  expect(spent.ok()).toBe(true)
+  await page.reload() // o lançamento criado pela API não está no cache da tela
 
   const money = page.getByRole('region', { name: 'Dinheiro', exact: true })
-  const upcoming = money
-    .getByRole('listitem')
-    .filter({ hasText: /vence \d/ })
-    .getByRole('button')
-  await expect(money.getByRole('button', { name: 'Marcar como paga' })).toBeVisible()
-  await expect(upcoming).toBeVisible()
-  expect
-    .soft(
-      await smallTargets([
-        ['Finanças →', money.getByRole('link', { name: 'Finanças', exact: true })],
-        ['Informar saldo', money.getByRole('button', { name: 'Informar saldo' })],
-        ['Confirmar da fixa atrasada', money.getByRole('button', { name: 'Confirmar Fixa atrasada' })],
-        ['Marcar como paga', money.getByRole('button', { name: 'Marcar como paga' })],
-        ['Confirmar da fixa de hoje', money.getByRole('button', { name: 'Confirmar Fixa de hoje' })],
-        ['fatura dos próximos dias', upcoming],
-        ['Ver mais', money.getByRole('button', { name: 'Ver mais 1' })],
-        ['Ver todos', money.getByRole('link', { name: 'Ver todos' })],
-      ]),
-    )
-    .toEqual([])
-
-  // A fixa atrasada pergunta o dia: o campo e os dois botões também.
-  await money.getByRole('button', { name: 'Confirmar Fixa atrasada' }).click()
+  await expect(money.getByRole('link', { name: 'Ver todos' })).toBeVisible()
   expect(
     await smallTargets([
-      ['dia da fixa atrasada', money.getByLabel('Dia em que o dinheiro saiu')],
-      ['Confirmar com o dia', money.getByRole('button', { name: 'Confirmar Fixa atrasada' })],
-      ['Cancelar', money.getByRole('button', { name: 'Cancelar' })],
+      ['Finanças →', money.getByRole('link', { name: 'Finanças', exact: true })],
+      ['Informar saldo', money.getByRole('button', { name: 'Informar saldo' })],
+      ['Ver todos', money.getByRole('link', { name: 'Ver todos' })],
     ]),
   ).toEqual([])
 })

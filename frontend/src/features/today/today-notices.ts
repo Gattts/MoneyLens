@@ -29,19 +29,30 @@ export function staleNoticeText(leftover: Leftover): string {
 }
 
 /**
- * As pendências da Hoje, na ordem de prioridade: saldo antigo, datas da fatura para conferir (um cartão por vez, na
- * ordem da lista), importação com itens parados e salário sem fixa. Sem saldo informado não há aviso de saldo: a
- * frase da Hoje já pede o saldo.
+ * As pendências da Hoje, na ordem de prioridade: as fixas e faturas a resolver (que ficam nas Pendências do Resumo),
+ * saldo antigo, datas da fatura para conferir (um cartão por vez, na ordem da lista), importação com itens parados e
+ * salário sem fixa. Sem saldo informado não há aviso de saldo: a frase da Hoje já pede o saldo.
  */
 export function pendingNotices(input: {
   leftover?: Leftover
   cards?: Card[]
   standbyCount?: number
+  /** Quantas linhas as Pendências do Resumo têm. A chave muda com o número: uma pendência nova volta depois do X. */
+  pendingCount?: number
   /** O dia de hoje (AAAA-MM-DD): o mês da fatura no aviso das datas leva o ano só quando é outro. */
   today?: string
 }): PendingNotice[] {
-  const { leftover, cards = [], standbyCount = 0, today = currentMonth() } = input
+  const { leftover, cards = [], standbyCount = 0, pendingCount = 0, today = currentMonth() } = input
   const notices: PendingNotice[] = []
+  if (pendingCount > 0) {
+    notices.push({
+      key: `pendencias:${pendingCount}`,
+      title: pendingCount === 1 ? 'Você tem 1 pendência' : `Você tem ${pendingCount} pendências`,
+      text: 'Confirme as fixas e pague as faturas em Finanças.',
+      actionLabel: 'Ver pendências',
+      action: { kind: 'link', to: '/financas' },
+    })
+  }
   const balance = leftover?.balance
   if (leftover && balance?.stale) {
     notices.push({

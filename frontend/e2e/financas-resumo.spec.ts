@@ -39,6 +39,30 @@ test('as Pendências confirmam a fixa atrasada, e ela some', async ({ page }) =>
   await expect(outstanding.getByRole('listitem').filter({ hasText: /era para \d\d\/\d\d/ })).toHaveCount(0)
 })
 
+test('a fixa de hoje confirma num clique nas Pendências, e some também do painel do dia', async ({ page }) => {
+  await loginAsNewUser(page)
+  const description = unique('Fixa')
+  const created = await page.request.post('/api/recurring', {
+    data: {
+      description,
+      kind: 'expense',
+      amount_cents: 4500,
+      category_id: await expenseCategory(page),
+      day_of_month: new Date().getDate(),
+      payment_method: 'pix',
+      start_month: iso(new Date()).slice(0, 7),
+    },
+  })
+  expect(created.ok()).toBe(true)
+  await page.reload() // a fixa criada pela API não está no cache da tela
+  await navigate(page, 'Resumo')
+
+  const outstanding = page.getByRole('region', { name: 'Pendências', exact: true })
+  await outstanding.getByRole('button', { name: `Confirmar ${description}` }).click()
+  await expect(page.getByText(`“${description}” confirmada.`)).toBeVisible()
+  await expect(page.getByRole('button', { name: `Confirmar ${description}` })).toHaveCount(0)
+})
+
 test('o calendário mostra o gasto de hoje e o painel do dia', async ({ page }) => {
   await loginAsNewUser(page)
   const spent = await page.request.post('/api/transactions', {
