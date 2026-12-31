@@ -33,6 +33,9 @@ const WEEKDAYS = [
 ] as const
 
 /** O tom do dia: a cor de saída a SPEND_MIX por cima do card (a mesma conta do teste de contraste). */
+/** O tom de todo dia com gasto quando o olho está fechado: o do meio, que não diz se o dia gastou muito ou pouco. */
+const HIDDEN_LEVEL: SpendLevel = 2
+
 function toneStyle(level: SpendLevel) {
   return level === 0
     ? undefined
@@ -174,7 +177,8 @@ export function MonthCalendar({
                 {week.map((day, index) => {
                   if (day === null) return <td key={`vazio-${index}`} />
                   const cents = spent.get(day) ?? 0
-                  const level = spendLevel(cents, max)
+                  // Com o olho fechado, um tom só: o espelho do "com gastos" que o leitor de tela ouve.
+                  const level = hidden ? (cents > 0 ? HIDDEN_LEVEL : 0) : spendLevel(cents, max)
                   const dayBillList = bills.get(day) ?? []
                   const late = dayBillList.some((bill) => bill.overdue)
                   const coming = dayBillList.some((bill) => !bill.overdue)
@@ -237,8 +241,8 @@ export function MonthCalendar({
             Vencida
           </li>
           <li className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-3 rounded-full" style={toneStyle(3)} />
-            Mais gasto
+            <span aria-hidden="true" className="size-3 rounded-full" style={toneStyle(hidden ? HIDDEN_LEVEL : 3)} />
+            {hidden ? 'Com gastos' : 'Mais gasto'}
           </li>
         </ul>
       </div>

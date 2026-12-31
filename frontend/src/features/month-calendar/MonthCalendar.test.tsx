@@ -100,6 +100,22 @@ describe('MonthCalendar', () => {
     expect((await day(/^14 de dezembro/)).getAttribute('aria-label')).toBe('14 de dezembro: com gastos')
   })
 
+  it('com o olho fechado, todo dia com gasto tem o mesmo tom: o tom não mostra em que dia se gastou mais', async () => {
+    setValuesHidden(true)
+    vi.mocked(api.transactions.list).mockResolvedValue([
+      entry({ id: 1, description: 'Almoço', date: '2026-12-14', amount_cents: 12_000 }),
+      entry({ id: 2, description: 'Pão', date: '2026-12-15', amount_cents: 1_000 }),
+    ])
+    show()
+    const tone = async (name: RegExp) => (await day(name)).querySelector('[data-spend]')!.getAttribute('data-spend')
+    expect(await tone(/^14 de dezembro/)).toBe(await tone(/^15 de dezembro/))
+    expect(await tone(/^14 de dezembro/)).not.toBe('0')
+    expect(await tone(/^16 de dezembro/)).toBe('0')
+    // A legenda acompanha: um tom só não diz "Mais gasto".
+    expect(screen.queryByText('Mais gasto')).toBeNull()
+    expect(screen.getByText('Com gastos')).toBeInTheDocument()
+  })
+
   it('no mês de hoje, hoje vem escolhido e o painel mostra os lançamentos dele', async () => {
     vi.mocked(api.transactions.list).mockResolvedValue([
       entry({ id: 1, description: 'Café', date: TODAY, amount_cents: 750 }),
