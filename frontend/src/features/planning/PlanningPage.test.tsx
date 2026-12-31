@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useNavigate } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
@@ -128,8 +128,8 @@ describe('PlanningPage', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).toBeInTheDocument()
     const ids = screen
       .getAllByRole('region')
-      .map((region) => region.id)
-      .filter((id) => ['tetos', 'previsao', 'anual'].includes(id))
+      .map((region) => region.getAttribute('aria-labelledby'))
+      .filter((id) => ['tetos', 'previsao', 'anual'].includes(id ?? ''))
     expect(ids).toEqual(['tetos', 'previsao', 'anual'])
   })
 
@@ -156,7 +156,7 @@ describe('PlanningPage', () => {
     })
     await waitFor(() => expect(scrolled()).toHaveBeenCalled())
     expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'start' })
-    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao'))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao')!.closest('section'))
     expect(screen.getByRole('heading', { level: 2, name: 'Previsão' })).toHaveFocus()
   })
 
@@ -169,7 +169,7 @@ describe('PlanningPage', () => {
     expect(scrolled()).not.toHaveBeenCalled()
     await act(async () => limits.release([limit({ category_id: 1 })]))
     await waitFor(() => expect(scrolled()).toHaveBeenCalledTimes(1))
-    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('anual'))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('anual')!.closest('section'))
     expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).toHaveFocus()
   })
 
@@ -185,7 +185,7 @@ describe('PlanningPage', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).not.toHaveFocus()
     await act(async () => models.release(MODELS))
     await waitFor(() => expect(scrolled()).toHaveBeenCalledTimes(1))
-    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('anual'))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('anual')!.closest('section'))
     expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).toHaveFocus()
   })
 
@@ -203,14 +203,14 @@ describe('PlanningPage', () => {
     vi.mocked(api.forecast.month).mockRejectedValue(new Error('Falhou.'))
     renderPlanning('/planejamento#previsao')
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Previsão' })).toHaveFocus())
-    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao'))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao')!.closest('section'))
   })
 
   it('sem tetos cadastrados, chegando com #tetos, o título Tetos recebe o foco', async () => {
     vi.mocked(api.limits.list).mockResolvedValue([])
     renderPlanning('/planejamento#tetos')
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Tetos' })).toHaveFocus())
-    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('tetos'))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('tetos')!.closest('section'))
   })
 
   it('sem #, nada recebe o foco e a página não rola', async () => {
@@ -233,6 +233,36 @@ describe('PlanningPage', () => {
     expect(scrolled()).toHaveBeenCalledTimes(1)
   })
 
+  // Hoje a pílula tira o # (o setSearchParams navega para "?…"); se um dia ela o guardar, cada troca de mês terá uma
+  // chave nova com o mesmo #. A chegada é uma por #: o foco fica em quem trocou o mês, e a página não rola de novo.
+  it('um ?mes= que muda com o mesmo # no endereço não puxa o foco de novo nem rola outra vez', async () => {
+    function MonthKeepingHash() {
+      const navigate = useNavigate()
+      return (
+        <button type="button" onClick={() => navigate({ search: '?mes=2027-01', hash: '#tetos' })}>
+          Mês com o #
+        </button>
+      )
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/planejamento#tetos']}>
+          <MonthKeepingHash />
+          <PlanningPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Tetos' })).toHaveFocus())
+    const button = screen.getByRole('button', { name: 'Mês com o #' })
+    button.focus()
+    fireEvent.click(button)
+    await waitFor(() => expect(api.limits.list).toHaveBeenCalledWith('2027-01'))
+    // O React Query avisa as telas num setTimeout: espera a resposta do mês novo chegar à página.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(button).toHaveFocus()
+    expect(scrolled()).toHaveBeenCalledTimes(1)
+  })
+
   // Vindo do Resumo rolado até o "Ver previsão", a tela pode cair no meio da seção Previsão, mais alta que ela: o
   // `nearest` acha a seção à vista e não rola, e o título fica acima da tela. O que vale é o título estar à vista.
   it('com o título já à vista entre as barras, o foco vai a ele e a página não rola', async () => {
@@ -246,7 +276,17 @@ describe('PlanningPage', () => {
     headingsAt(-300)
     renderPlanning('/planejamento#previsao')
     await waitFor(() => expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'start' }))
-    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao'))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao')!.closest('section'))
+  })
+
+  // O favorito antigo /previsao abre a página no alto: no computador (e no celular sem tetos), o título da Previsão fica
+  // à vista, mas no pé da tela, com a seção inteira abaixo da dobra. Só não rola o título na metade de cima da tela.
+  it('com o título à vista, mas na metade de baixo da tela, a seção vai para o alto da tela', async () => {
+    headingsAt(window.innerHeight - 180)
+    renderPlanning('/planejamento#previsao')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Previsão' })).toHaveFocus())
+    expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'start' })
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao')!.closest('section'))
   })
 
   it('chegando com #anual, a Previsão do mês por último (acima do Anual) não faz a página rolar antes', async () => {
@@ -261,7 +301,7 @@ describe('PlanningPage', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).not.toHaveFocus()
     await act(async () => month.release(forecast()))
     await waitFor(() => expect(scrolled()).toHaveBeenCalledTimes(1))
-    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('anual'))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('anual')!.closest('section'))
     expect(screen.getByRole('heading', { level: 2, name: 'Anual' })).toHaveFocus()
   })
 
@@ -286,7 +326,7 @@ describe('PlanningPage', () => {
     renderPlanning('/planejamento#tetos')
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Tetos' })).toHaveFocus())
     expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'start' })
-    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('tetos'))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('tetos')!.closest('section'))
   })
 
   it('com o título atrás da barra de baixo, a seção vai para o alto da tela', async () => {
@@ -295,7 +335,7 @@ describe('PlanningPage', () => {
     renderPlanning('/planejamento#previsao')
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Previsão' })).toHaveFocus())
     expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'start' })
-    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao'))
+    expect(scrolled().mock.contexts[0]).toBe(document.getElementById('previsao')!.closest('section'))
   })
 
   it('com as barras e o título entre elas, a página não rola', async () => {

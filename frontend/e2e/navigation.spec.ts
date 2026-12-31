@@ -267,6 +267,35 @@ test('o endereço antigo /tetos?mes=2026-10 abre o Planejamento nos tetos', asyn
   await expect(heading).toHaveCSS('outline-style', 'none')
 })
 
+// No Voltar e no Avançar, o próprio navegador vai ao # da entrada: com o id do # no título (que recebe o foco), ele foca
+// o título; com o id na <section>, ele tirava o foco que a chegada tinha dado ao título, e o foco caía no body.
+test('voltando ao Planejamento pelo Voltar, o foco fica no título da seção do #', async ({ page }) => {
+  await loginAsNewUser(page)
+  await navigate(page, 'Resumo')
+  await page.getByRole('link', { name: 'Ver previsão' }).click()
+  const heading = page.getByRole('heading', { level: 2, name: 'Previsão' })
+  await expect(heading).toBeFocused()
+  await navigate(page, 'Lançamentos')
+  await page.goBack()
+  await expect.poll(() => new URL(page.url()).hash).toBe('#previsao')
+  await expect(heading).toBeFocused()
+  // O navegador pode tirar o foco um pouco depois da chegada: ele tem de continuar no título.
+  await page.waitForTimeout(500)
+  await expect(heading).toBeFocused()
+})
+
+// O favorito antigo abre a página no alto: sem tetos, o título da Previsão fica à vista, mas no pé da tela, com a seção
+// inteira abaixo da dobra. A seção tem de ir para o alto, logo abaixo da barra.
+test('no computador, o endereço antigo /previsao leva a seção Previsão ao alto da tela', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await loginAsNewUser(page)
+  await page.goto('/previsao')
+  const heading = page.getByRole('heading', { level: 2, name: 'Previsão' })
+  await expect(heading).toBeFocused()
+  const barTop = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop))
+  await expect.poll(async () => Math.abs((await heading.boundingBox())!.y - barTop)).toBeLessThanOrEqual(8)
+})
+
 test('o Importar fatura de Lançamentos abre as importações com a aba Lançamentos acesa', async ({ page }) => {
   await login(page)
   await openImports(page)

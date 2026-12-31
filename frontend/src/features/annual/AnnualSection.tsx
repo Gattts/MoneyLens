@@ -78,11 +78,11 @@ export function AnnualSection() {
   const empty = settled !== null && settled.income.total_cents === 0 && spent === 0 && invested === 0
 
   return (
-    <section id="anual" aria-labelledby="anual-titulo" className="flex flex-col gap-6">
+    <section aria-labelledby="anual" className="flex flex-col gap-6">
       <PageHeader
         title="Anual"
         level={2}
-        headingId="anual-titulo"
+        headingId="anual"
         description="O ano mês a mês."
         sentence={
           summary.isError ? undefined : !settled ? (

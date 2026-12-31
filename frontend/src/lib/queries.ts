@@ -52,9 +52,16 @@ export const useRules = () => useQuery({ queryKey: keys.rules, queryFn: api.rule
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: api.admin.users.list })
 export const useForecast = (enabled = true) =>
   useQuery({ queryKey: keys.forecast, queryFn: api.forecast.month, enabled })
-/** Tetos de um mês de pagamento (padrão: o atual). */
+/**
+ * Tetos de um mês de pagamento (padrão: o atual). Trocando de mês, os do mês anterior ficam até os novos chegarem: no
+ * Planejamento, a seção não encolhe para o carregando, e a Previsão e o Anual, embaixo, não pulam.
+ */
 export const useLimits = (month?: string) =>
-  useQuery({ queryKey: [...keys.limits, month ?? 'atual'], queryFn: () => api.limits.list(month) })
+  useQuery({
+    queryKey: [...keys.limits, month ?? 'atual'],
+    queryFn: () => api.limits.list(month),
+    placeholderData: keepPreviousData,
+  })
 // Sem categoria escolhida não há o que sugerir.
 export const useLimitSuggestion = (categoryId: number | null) =>
   useQuery({

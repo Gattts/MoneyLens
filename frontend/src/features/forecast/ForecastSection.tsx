@@ -108,11 +108,11 @@ export function ForecastSection() {
   // Guardar não é gastar: com investimento planejado no mês (fixa ou parcela), a frase fala nele também.
   const withSavings = (data?.total.savings_cents ?? 0) > 0
   return (
-    <section id="previsao" aria-labelledby="previsao-titulo" className="flex flex-col gap-6">
+    <section aria-labelledby="previsao" className="flex flex-col gap-6">
       <PageHeader
         title="Previsão"
         level={2}
-        headingId="previsao-titulo"
+        headingId="previsao"
         description="Quanto você deve gastar até o fim do mês, por categoria, e como o modelo está aprendendo."
         sentence={
           forecast.isPending ? (

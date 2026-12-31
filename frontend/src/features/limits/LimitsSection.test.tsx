@@ -199,6 +199,24 @@ describe('LimitsSection, mês de pagamento', () => {
     await vi.waitFor(() => expect(api.limits.list).toHaveBeenCalledWith(addMonths(currentMonth(), 1)))
   })
 
+  // No Planejamento, a Previsão e o Anual ficam embaixo dos Tetos: se a seção encolhesse para o carregando, eles subiriam.
+  it('trocando de mês, os tetos do mês anterior ficam esmaecidos até os novos chegarem, e a frase espera', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('Comida fora')
+    let release!: (value: ReturnType<typeof limit>[]) => void
+    vi.mocked(api.limits.list).mockReturnValue(new Promise((resolve) => (release = resolve)))
+    await user.click(screen.getByRole('button', { name: 'Próximo mês' }))
+    await vi.waitFor(() => expect(api.limits.list).toHaveBeenCalledWith(addMonths(currentMonth(), 1)))
+    expect(screen.getByText('Comida fora').closest('[aria-busy="true"]')).not.toBeNull()
+    expect(screen.queryByLabelText('Carregando')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Ainda dá para gastar|passa(ram|ou) do limite/)).not.toBeInTheDocument()
+    release([limit({ name: 'Mercado', category_id: 2 })])
+    expect(await screen.findByText('Mercado')).toBeInTheDocument()
+    expect(screen.queryByText('Comida fora')).not.toBeInTheDocument()
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull()
+  })
+
   it('explica que a compra no cartão conta no mês da fatura', async () => {
     renderPage()
     expect(await screen.findByText(/compras no cartão contam no mês em que a fatura vence/)).toBeInTheDocument()
