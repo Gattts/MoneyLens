@@ -59,7 +59,7 @@ test('no celular, cada aba de Finanças tem pelo menos 44 × 44 e a página não
   await login(page)
   await navigate(page, 'Lançamentos')
   const targets = await page.getByRole('navigation', { name: 'Finanças' }).getByRole('link').all()
-  expect(targets).toHaveLength(7)
+  expect(targets).toHaveLength(5)
   for (const target of targets) {
     const area = await touchArea(target)
     expect(area.width).toBeGreaterThanOrEqual(44)
@@ -84,15 +84,16 @@ test('no celular, o aviso rápido não cobre as abas de Finanças: logo depois d
   await expect.poll(() => new URL(page.url()).pathname).toBe('/planejamento')
 })
 
-test('no celular, a barra de abas rola e a aba aberta fica à vista', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+test('no celular de 360 × 740, as cinco abas cabem sem rolar', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
   await login(page)
-  await page.goto('/categorias')
+  await page.goto('/planejamento')
   const tabs = page.getByRole('navigation', { name: 'Finanças' })
-  // As nove abas não cabem em 390px: a linha rola dentro da cápsula, e a aberta (a última) já chega à vista.
+  // Com cinco abas, a linha cabe na cápsula: nada rola, e todas ficam inteiras à vista.
   const scroller = tabs.locator('.finance-tabs')
-  expect(await scroller.evaluate((view) => view.scrollWidth - view.clientWidth)).toBeGreaterThan(0)
-  await expect(tabs.getByRole('link', { name: 'Categorias', exact: true })).toBeInViewport({ ratio: 1 })
+  expect(await scroller.evaluate((view) => view.scrollWidth - view.clientWidth)).toBeLessThanOrEqual(0)
+  for (const name of ['Resumo', 'Lançamentos', 'Cartões', 'Fixas', 'Planejamento'])
+    await expect(tabs.getByRole('link', { name, exact: true })).toBeInViewport({ ratio: 1 })
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 })

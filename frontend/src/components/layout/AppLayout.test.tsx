@@ -79,6 +79,7 @@ describe('AppLayout', () => {
     ['/faturas/7', 'Finanças'],
     ['/metas', 'Metas'],
     ['/configuracoes', null],
+    ['/categorias', null],
   ])('em %s, a barra acende %s', (path, name) => {
     renderLayout(false, path)
     const dock = screen.getByRole('navigation', { name: 'Principal' })
@@ -92,7 +93,7 @@ describe('AppLayout', () => {
     ['/financas', true],
     ['/lancamentos', true],
     ['/faturas/7', true],
-    ['/categorias', true],
+    ['/categorias', false],
     ['/', false],
     ['/metas', false],
     ['/configuracoes', false],
@@ -152,7 +153,7 @@ describe('AppLayout', () => {
     ['/Lancamentos/', 'Lançamentos'],
     ['/lancamentos/', 'Lançamentos'],
     ['//financas', 'Resumo'],
-    ['/FATURAS/7', 'Importar'],
+    ['/FATURAS/7', 'Lançamentos'],
   ])(
     'maiúscula, barra no fim ou barra repetida vão para o endereço certo: em %s, as abas aparecem com %s acesa',
     (path, tab) => {

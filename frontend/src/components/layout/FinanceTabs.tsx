@@ -11,7 +11,7 @@ import { usePillRow } from './use-pill-row'
 // da spec; no computador, 36px de altura. A cápsula fica com 2,875rem (3,375rem no celular): essas alturas estão
 // copiadas no AppToaster, e mudou aqui, muda lá. `relative` deixa as abas por cima da pílula, que vem antes delas.
 const TAB =
-  'relative flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3 py-1 text-sm font-semibold leading-none motion-press outline-none focus-visible:ring-2 focus-visible:ring-dock-active md:min-h-9 md:min-w-9'
+  'relative flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-2.5 py-1 text-sm font-semibold leading-none motion-press outline-none focus-visible:ring-2 focus-visible:ring-dock-active md:min-h-9 md:min-w-9 md:px-3'
 const MOVE = 'duration-(--motion-base) ease-(--ease-out-soft)'
 
 /**
@@ -73,7 +73,9 @@ export function FinanceTabs() {
         data-more-right={fades.right || undefined}
         className="finance-tabs overflow-x-auto rounded-full p-1"
       >
-        <div ref={row} className="relative flex w-max gap-1">
+        {/* No celular, as abas encostam (o alvo de 44px já separa os ícones): assim as cinco cabem em 360px com o nome
+            mais comprido aberto ("Planejamento"). */}
+        <div ref={row} className="relative flex w-max gap-0 md:gap-1">
           <span
             data-pill
             aria-hidden
@@ -111,7 +113,7 @@ export function FinanceTabs() {
                     ref={(node) => {
                       texts.current[index] = node
                     }}
-                    className="block w-max whitespace-nowrap pl-1.5"
+                    className="block w-max whitespace-nowrap pl-1 md:pl-1.5"
                   >
                     {label}
                   </span>

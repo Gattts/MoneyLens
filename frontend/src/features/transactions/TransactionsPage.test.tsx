@@ -107,6 +107,11 @@ function GoToJanuary() {
 }
 
 describe('TransactionsPage, título em frase', () => {
+  it('o Importar fatura leva às importações', async () => {
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'Importar fatura' })).toHaveAttribute('href', '/faturas')
+  })
+
   it('a frase soma as saídas do mês, e os chips mostram o que entrou, o que saiu e as fixas a confirmar', async () => {
     renderPage()
     expect(screen.getByRole('heading', { level: 1, name: 'Lançamentos' })).toBeInTheDocument()

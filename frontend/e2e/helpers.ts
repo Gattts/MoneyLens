@@ -19,7 +19,7 @@ export async function login(page: Page) {
 }
 
 const DOCK_ITEMS = new Set(['Hoje', 'Finanças', 'Metas'])
-const ACCOUNT_MENU_ITEMS = new Set(['Configurações', 'Usuários'])
+const ACCOUNT_MENU_ITEMS = new Set(['Categorias', 'Configurações', 'Usuários'])
 
 /**
  * Vai a uma página como a pessoa iria: Hoje, Finanças e Metas pela barra de baixo; Configurações e Usuários pelo menu
@@ -48,6 +48,14 @@ export async function navigate(page: Page, label: string) {
   // código da nova chegar (as páginas carregam sob demanda); o <main> diz qual rota está de fato aparecendo.
   await expect.poll(() => new URL(page.url()).pathname).toBe(target)
   await expect(page.locator('main')).toHaveAttribute('data-route', target)
+}
+
+/** As importações não têm aba: abrem pelo "Importar fatura" de Lançamentos. */
+export async function openImports(page: Page) {
+  await navigate(page, 'Lançamentos')
+  await page.getByRole('link', { name: 'Importar fatura' }).click()
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/faturas')
+  await expect(page.locator('main')).toHaveAttribute('data-route', '/faturas')
 }
 
 /** Nome único por execução, para os testes não colidirem no mesmo banco. */

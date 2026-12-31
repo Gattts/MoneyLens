@@ -1,6 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test'
 
-import { createTransaction, focusCoveredByBars, login, loginAsNewUser, navigate, unique } from './helpers'
+import { createTransaction, focusCoveredByBars, login, loginAsNewUser, navigate, openImports, unique } from './helpers'
 
 /** A pílula fica na posição e na largura do item aceso (a fonte que chega depois faz a linha medir de novo). */
 async function pillOnTopOf(pill: Locator, item: Locator) {
@@ -43,7 +43,7 @@ test('o fim de uma página longa fica acima da barra', async ({ page }) => {
 test('numa janela baixa, o foco do teclado nunca fica atrás das barras', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 640 })
   await login(page)
-  await navigate(page, 'Importar')
+  await openImports(page)
   expect(await focusCoveredByBars(page)).toEqual([])
 })
 
@@ -254,4 +254,11 @@ test('o endereço antigo /tetos?mes=2026-10 abre o Planejamento nos tetos', asyn
   const heading = page.getByRole('heading', { level: 2, name: 'Tetos' })
   await expect(heading).toBeFocused()
   await expect(heading).toBeInViewport()
+})
+
+test('o Importar fatura de Lançamentos abre as importações com a aba Lançamentos acesa', async ({ page }) => {
+  await login(page)
+  await openImports(page)
+  const tabs = page.getByRole('navigation', { name: 'Finanças' })
+  await expect(tabs.getByRole('link', { name: 'Lançamentos', exact: true })).toHaveAttribute('aria-current', 'page')
 })

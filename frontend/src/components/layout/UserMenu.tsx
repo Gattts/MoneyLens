@@ -1,4 +1,4 @@
-import { LogOutIcon, MoonIcon, SettingsIcon, SunIcon, UsersIcon } from 'lucide-react'
+import { LogOutIcon, MoonIcon, SettingsIcon, SunIcon, TagsIcon, UsersIcon } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,7 @@ import {
 import { useThemeToggle } from '@/features/appearance/useThemeToggle'
 import { useAuth } from '@/features/auth/auth-context'
 
-/** O avatar da barra do topo: nome, Configurações, Usuários (administrador), o tema (só no celular) e Sair. */
+/** O avatar da barra do topo: nome, Categorias, Configurações, Usuários (administrador), o tema (só no celular) e Sair. */
 export function UserMenu() {
   const { user, logout } = useAuth()
   const theme = useThemeToggle()
@@ -34,6 +34,11 @@ export function UserMenu() {
           {user.username}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link to="/categorias">
+            <TagsIcon aria-hidden /> Categorias
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link to="/configuracoes">
             <SettingsIcon aria-hidden /> Configurações

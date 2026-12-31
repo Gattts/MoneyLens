@@ -1,12 +1,4 @@
-import {
-  CreditCardIcon,
-  FileTextIcon,
-  LayoutDashboardIcon,
-  ReceiptTextIcon,
-  RepeatIcon,
-  TagsIcon,
-  TrendingUpIcon,
-} from 'lucide-react'
+import { CreditCardIcon, LayoutDashboardIcon, ReceiptTextIcon, RepeatIcon, TrendingUpIcon } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -59,7 +51,7 @@ describe('activeDockItem', () => {
     ['/financas', '/financas'],
     ['/lancamentos', '/financas'],
     ['/faturas/7', '/financas'],
-    ['/categorias', '/financas'],
+    ['/categorias', null],
     ['/metas', '/metas'],
     ['/configuracoes', null],
     ['/usuarios', null],
@@ -78,15 +70,7 @@ describe('DOCK_ITEMS', () => {
 
 describe('FINANCE_TABS', () => {
   it('as abas de Finanças, nessa ordem', () =>
-    expect(FINANCE_TABS.map((tab) => tab.label)).toEqual([
-      'Resumo',
-      'Lançamentos',
-      'Cartões',
-      'Fixas',
-      'Planejamento',
-      'Importar',
-      'Categorias',
-    ]))
+    expect(FINANCE_TABS.map((tab) => tab.label)).toEqual(['Resumo', 'Lançamentos', 'Cartões', 'Fixas', 'Planejamento']))
 
   it('cada aba leva ao seu endereço', () =>
     expect(FINANCE_TABS.map((tab) => tab.to)).toEqual([
@@ -95,11 +79,9 @@ describe('FINANCE_TABS', () => {
       '/cartoes',
       '/fixas',
       '/planejamento',
-      '/faturas',
-      '/categorias',
     ]))
 
-  // Fixas e Importar usam os ícones dos atalhos Fixa e Fatura da lente.
+  // Fixas usa o ícone do atalho Fixa da lente.
   it('cada aba de Finanças tem o seu ícone', () =>
     expect(FINANCE_TABS.map((tab) => tab.icon)).toEqual([
       LayoutDashboardIcon,
@@ -107,20 +89,19 @@ describe('FINANCE_TABS', () => {
       CreditCardIcon,
       RepeatIcon,
       TrendingUpIcon,
-      FileTextIcon,
-      TagsIcon,
     ]))
 })
 
 describe('financeTabFor', () => {
-  it('/faturas/7 acende Importar', () => expect(financeTabFor('/faturas/7')).toBe('/faturas'))
+  it('/faturas/7 acende Lançamentos', () => expect(financeTabFor('/faturas/7')).toBe('/lancamentos'))
 
-  it('qualquer importação aberta acende Importar', () => expect(financeTabFor('/faturas/123')).toBe('/faturas'))
+  it('qualquer importação aberta acende Lançamentos', () => expect(financeTabFor('/faturas/123')).toBe('/lancamentos'))
 
   it.each([
     ['/financas', '/financas'],
-    ['/faturas', '/faturas'],
+    ['/faturas', '/lancamentos'],
     ['/planejamento', '/planejamento'],
+    ['/categorias', null],
     ['/anual', null],
     ['/', null],
     ['/metas', null],
@@ -135,7 +116,7 @@ describe('isFinancePath', () => {
     ['/financas', true],
     ['/lancamentos', true],
     ['/faturas/7', true],
-    ['/categorias', true],
+    ['/categorias', false],
     ['/', false],
     ['/metas', false],
     ['/usuarios', false],

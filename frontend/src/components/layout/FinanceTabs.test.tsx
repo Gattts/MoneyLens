@@ -35,15 +35,7 @@ describe('FinanceTabs', () => {
   it('as abas na ordem, com a aberta marcada', () => {
     const nav = showAt('/lancamentos')
     const links = within(nav).getAllByRole('link')
-    expect(links.map((link) => link.textContent)).toEqual([
-      'Resumo',
-      'Lançamentos',
-      'Cartões',
-      'Fixas',
-      'Planejamento',
-      'Importar',
-      'Categorias',
-    ])
+    expect(links.map((link) => link.textContent)).toEqual(['Resumo', 'Lançamentos', 'Cartões', 'Fixas', 'Planejamento'])
     const open = within(nav).getByRole('link', { name: 'Lançamentos' })
     expect(open).toHaveAttribute('aria-current', 'page')
     expect(open.querySelector('[data-open]')).not.toBeNull()
@@ -63,14 +55,14 @@ describe('FinanceTabs', () => {
   it('só a aba aberta mostra o nome, com a pílula atrás', () => {
     const nav = showAt('/planejamento')
     expect(within(nav).getByRole('link', { name: 'Planejamento' }).querySelector('[data-open]')).not.toBeNull()
-    for (const label of ['Resumo', 'Lançamentos', 'Importar'])
+    for (const label of ['Resumo', 'Lançamentos', 'Fixas'])
       expect(within(nav).getByRole('link', { name: label }).querySelector('[data-open]')).toBeNull()
     expect(nav.querySelector('[data-pill]')).not.toBeNull()
   })
 
-  it('/faturas/7 acende Importar', () => {
+  it('/faturas/7 acende Lançamentos', () => {
     const nav = showAt('/faturas/7')
-    expect(within(nav).getByRole('link', { name: 'Importar' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Lançamentos' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('o mês vai junto para Resumo e Planejamento, e não para Cartões', () => {
