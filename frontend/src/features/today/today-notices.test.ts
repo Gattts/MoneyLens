@@ -29,7 +29,7 @@ describe('pendingNotices', () => {
     ])
   })
 
-  it('com pendências, o primeiro aviso diz quantas são e leva ao Resumo', () => {
+  it('com pendências, o primeiro aviso diz quantas são e leva às Pendências do Resumo', () => {
     const stale = staleOn('2026-11-15')
     const notices = pendingNotices({ leftover: stale, pendingCount: 3, today: '2026-12-30' })
     expect(notices[0]).toEqual({
@@ -37,7 +37,7 @@ describe('pendingNotices', () => {
       title: 'Você tem 3 pendências',
       text: 'Confirme as fixas e pague as faturas em Finanças.',
       actionLabel: 'Ver pendências',
-      action: { kind: 'link', to: '/financas' },
+      action: { kind: 'link', to: '/financas#pendencias' },
     })
     expect(notices[1].key).toBe('saldo:2026-11-20')
     expect(pendingNotices({ pendingCount: 1 })[0].title).toBe('Você tem 1 pendência')

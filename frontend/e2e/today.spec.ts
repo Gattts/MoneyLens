@@ -102,6 +102,10 @@ test('com uma fixa atrasada, a Hoje avisa 1 pendência e a seta leva às Pendên
   const outstanding = page.getByRole('region', { name: 'Pendências', exact: true })
   await expect(outstanding).toBeVisible()
   await expect(outstanding).toContainText('Fixa atrasada')
+  // O foco vai ao título, e o # sai do endereço. No computador o bloco já aparece: a página não pula.
+  await expect(page.getByRole('heading', { name: 'Pendências', exact: true })).toBeFocused()
+  await expect.poll(() => new URL(page.url()).hash).toBe('')
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
 })
 
 // Os 44px de toque do card Dinheiro são só do celular (o mobile.spec confere lá): no computador, o card segue compacto.

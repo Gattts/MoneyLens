@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRef } from 'react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { leftover, leftoverItem, monthSummary, occurrence, PICPAY } from '@/features/dashboard/test-data'
@@ -69,12 +69,19 @@ function Harness() {
   )
 }
 
-function show() {
+/** O endereço de agora, para ver o `#pendencias` sair. */
+function Address() {
+  const { pathname, search, hash } = useLocation()
+  return <output aria-label="Endereço">{pathname + search + hash}</output>
+}
+
+function show(path = '/financas') {
   const user = userEvent.setup({ advanceTimers: () => {} })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <Harness />
+        <Address />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -98,8 +105,47 @@ describe('OutstandingSection', () => {
     vi.mocked(api.recurring.confirm)
       .mockReset()
       .mockResolvedValue({} as Transaction)
+    // O jsdom não rola: o e2e do celular confere a rolagem de verdade.
+    Element.prototype.scrollIntoView = vi.fn()
   })
   afterEach(() => vi.useRealTimers())
+
+  it('vindo do Ver pendências da Hoje, quando as linhas chegam, o foco vai ao título, o bloco vem para a tela e o # sai', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [], pending_until_today: [fixa({})] }))
+    show('/financas?mes=2026-11#pendencias')
+    const title = await screen.findByRole('heading', { name: 'Pendências' })
+    await waitFor(() => expect(title).toHaveFocus())
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts[0]).toBe(
+      screen.getByRole('region', { name: 'Pendências' }),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: 'Endereço' })).toHaveTextContent(/^\/financas\?mes=2026-11$/),
+    )
+  })
+
+  it('sem o #pendencias no endereço, o foco fica onde estava e a página não rola', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [], pending_until_today: [fixa({})] }))
+    show()
+    screen.getByRole('button', { name: 'Depois' }).focus()
+    await screen.findByRole('button', { name: 'Confirmar Internet' })
+    expect(screen.getByRole('button', { name: 'Depois' })).toHaveFocus()
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['sem pendência', () => vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [] }))],
+    ['com erro', () => vi.mocked(api.leftover.get).mockRejectedValue(new Error('falhou'))],
+  ])('com o #pendencias e %s, nada acontece', async (_, setup) => {
+    setup()
+    show('/financas#pendencias')
+    screen.getByRole('button', { name: 'Depois' }).focus()
+    await waitFor(() => expect(api.summary.month).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(api.leftover.get).toHaveBeenCalled())
+    await act(async () => {}) // as respostas chegam, e o bloco decide
+    expect(screen.getByRole('button', { name: 'Depois' })).toHaveFocus()
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
+  })
 
   it('o aporte na Poupança sai na cor do grupo, sem seta, nas Pendências, fora do cartão e no cartão', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(

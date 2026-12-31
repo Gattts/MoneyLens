@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useId, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -45,6 +46,20 @@ export function OutstandingSection({
     if (document.activeElement && document.activeElement !== document.body) return
     ;(title.current ?? afterEmpty.current)?.focus()
   })
+  // O "Ver pendências" da Hoje chega com #pendencias: no celular, o bloco fica abaixo da frase e dos chips. Quando as
+  // linhas aparecem, o foco vai ao título, e o bloco vem para a tela só se não estava nela (o `nearest` respeita as
+  // margens das duas barras, do scroll-padding do html); no computador, onde ele já aparece, a página não pula. O
+  // `replace` tira o # do endereço, para não rolar de novo. Sem pendência ou com erro, nada acontece.
+  const section = useRef<HTMLElement>(null)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const hasRows = !pending.isError && !pending.isPending && (pending.rows?.length ?? 0) > 0
+  useEffect(() => {
+    if (location.hash !== '#pendencias' || !hasRows) return
+    title.current?.focus({ preventScroll: true })
+    section.current?.scrollIntoView({ block: 'nearest' })
+    void navigate({ pathname: location.pathname, search: location.search }, { replace: true })
+  }, [location.hash, location.pathname, location.search, navigate, hasRows])
 
   function content() {
     if (pending.isError) {
@@ -65,7 +80,7 @@ export function OutstandingSection({
       void confirming.confirm(fixa, date)
     }
     return (
-      <section aria-labelledby={heading}>
+      <section ref={section} aria-labelledby={heading}>
         <Card>
           <CardHeader>
             <h2 ref={title} id={heading} tabIndex={-1} className="font-heading text-base leading-snug font-medium">

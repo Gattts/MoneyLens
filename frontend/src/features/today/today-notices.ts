@@ -2,7 +2,9 @@ import { currentMonth, formatDayMonth, formatMonthName } from '@/lib/dates'
 import type { Card, Leftover } from '@/lib/types'
 
 export type NoticeAction =
-  { kind: 'balance' } | { kind: 'dates'; card: Card } | { kind: 'link'; to: '/faturas' | '/fixas' | '/financas' }
+  | { kind: 'balance' }
+  | { kind: 'dates'; card: Card }
+  | { kind: 'link'; to: '/faturas' | '/fixas' | '/financas' | '/financas#pendencias' }
 
 export interface PendingNotice {
   /** O que identifica a pendência: uma pendência nova ganha outra chave e aparece mesmo depois do X. */
@@ -50,7 +52,7 @@ export function pendingNotices(input: {
       title: pendingCount === 1 ? 'Você tem 1 pendência' : `Você tem ${pendingCount} pendências`,
       text: 'Confirme as fixas e pague as faturas em Finanças.',
       actionLabel: 'Ver pendências',
-      action: { kind: 'link', to: '/financas' },
+      action: { kind: 'link', to: '/financas#pendencias' },
     })
   }
   const balance = leftover?.balance

@@ -263,7 +263,7 @@ describe('TodayPage', () => {
     expect(await screen.findByText('Seu saldo é de 20/11')).toBeInTheDocument()
   })
 
-  it('com 2 pendências, o aviso do topo diz Você tem 2 pendências e a seta leva a Finanças', async () => {
+  it('com 2 pendências, o aviso do topo diz Você tem 2 pendências e a seta leva às Pendências do Resumo', async () => {
     // Uma fixa atrasada do "Vai sobrar" e uma fixa no cartão a confirmar, que vem do resumo do mês.
     vi.mocked(api.leftover.get).mockResolvedValue(
       leftover({
@@ -282,7 +282,7 @@ describe('TodayPage', () => {
     const notice = await screen.findByRole('region', { name: 'Aviso' })
     expect(within(notice).getByText('Você tem 2 pendências')).toBeInTheDocument()
     expect(within(notice).getByText('Confirme as fixas e pague as faturas em Finanças.')).toBeInTheDocument()
-    expect(within(notice).getByRole('link', { name: 'Ver pendências' })).toHaveAttribute('href', '/financas')
+    expect(within(notice).getByRole('link', { name: 'Ver pendências' })).toHaveAttribute('href', '/financas#pendencias')
   })
 
   it('se o resumo do mês falha, o aviso conta só as linhas do Vai sobrar, e os outros avisos continuam', async () => {

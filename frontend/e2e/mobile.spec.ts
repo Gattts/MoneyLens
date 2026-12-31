@@ -4,6 +4,7 @@ import {
   createTransaction,
   expenseCategory,
   focusCoveredByBars,
+  hiddenByBars,
   iso,
   login,
   loginAsNewUser,
@@ -271,6 +272,59 @@ test('no celular de 360 px, cada dia do calendário e cada botão das Pendência
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 })
+
+// No celular pequeno, as Pendências ficam abaixo da frase, dos chips e da caixa rosa dos avisos (aqui com três): o "Ver
+// pendências" da Hoje leva até elas. O Resumo herda a rolagem da Hoje, por isso a Hoje começa no topo.
+for (const viewport of [
+  { width: 360, height: 740 },
+  { width: 375, height: 667 },
+]) {
+  test(`no celular de ${viewport.width} × ${viewport.height}, o Ver pendências da Hoje põe o título e o 1º botão das Pendências à vista`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    await loginAsNewUser(page)
+    await page.route('**/api/notices', async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const reminder = (id: number, kind: string, description: string, due: string) => ({
+        id,
+        kind,
+        data: { description, amount_cents: 9_990, due_date: due },
+        created_at: new Date().toISOString(),
+        read_at: null,
+        closed_at: null,
+      })
+      await route.fulfill({
+        json: {
+          unread: 3,
+          items: [
+            reminder(990_101, 'recurring_due_today', 'Conta de luz', dayFrom(0)),
+            reminder(990_102, 'recurring_overdue', 'Academia', dayFrom(-1)),
+            reminder(990_103, 'recurring_due_today', 'Internet', dayFrom(0)),
+          ],
+        },
+      })
+    })
+    await withEveryPendingRow(page)
+    const notice = page.getByRole('region', { name: 'Aviso', exact: true })
+    await expect(notice).toContainText(/Você tem \d+ pendências/)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+
+    // O toque vai na seta onde ela está: o `tap()` do Playwright rolaria a Hoje antes, e o Resumo herdaria a rolagem.
+    const arrow = notice.getByRole('link', { name: 'Ver pendências' })
+    await expect(arrow).toBeInViewport({ ratio: 1 })
+    const box = (await arrow.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(page.getByText('Conta de luz', { exact: false }).first()).toBeVisible()
+    const title = page.getByRole('heading', { name: 'Pendências', exact: true })
+    await expect(title).toBeFocused()
+    await expect(title).toBeInViewport()
+    await expect.poll(() => new URL(page.url()).hash).toBe('')
+    const first = page.getByRole('region', { name: 'Pendências', exact: true }).getByRole('button').first()
+    expect(await hiddenByBars([title, first])).toEqual([])
+  })
+}
 
 test('no celular, o Tentar de novo do card Dinheiro tem alvo de toque de pelo menos 44 × 44', async ({ page }) => {
   await loginAsNewUser(page)
