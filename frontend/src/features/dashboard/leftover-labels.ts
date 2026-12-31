@@ -9,10 +9,13 @@ export function cycleTitle(leftover: Leftover): string {
   return leftover.salary ? 'Até o próximo salário' : 'Até o fim do mês'
 }
 
+/** O nome de uma fatura: "Fatura do Nubank", ou "Sua parte da fatura do Nubank" no cartão que outra pessoa paga. */
+export function invoiceName(cardName: string, paidByOther: boolean | null | undefined): string {
+  return paidByOther ? `Sua parte da fatura do ${cardName}` : `Fatura do ${cardName}`
+}
+
 export function itemName(item: LeftoverItem): string {
-  if (item.kind === 'invoice') {
-    return item.paid_by_other ? `Sua parte da fatura do ${item.name}` : `Fatura do ${item.name}`
-  }
+  if (item.kind === 'invoice') return invoiceName(item.name, item.paid_by_other)
   if (item.kind === 'payment') return `Pagamento da fatura do ${item.name}`
   return item.name
 }

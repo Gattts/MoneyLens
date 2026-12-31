@@ -1,51 +1,74 @@
 import { Link } from 'react-router'
 
-import { Amount } from '@/components/money-display'
+import { Amount, type MoneyTone } from '@/components/money-display'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { itemName } from '@/features/dashboard/leftover-labels'
 import { ConfirmFixa } from '@/features/recurring/ConfirmFixa'
-import { directionOf } from '@/lib/money'
+import { directionOf, entryTone } from '@/lib/money'
 import { useInvoice } from '@/lib/queries'
-import type { Card, LeftoverItem, PendingFixa, PendingOccurrence } from '@/lib/types'
+import type { Bucket, Card, LeftoverItem, PendingFixa, PendingOccurrence } from '@/lib/types'
 
 import { fixaDetail, invoiceDetail, signedCents } from './pending-rows'
 
 // No celular, alvo de toque de pelo menos 44px (spec 8.11): os botões crescem até 44px de altura.
 const TOUCH = 'max-md:min-h-11'
 
-/** Nome, detalhe e valor de uma linha das Pendências (e da lista do "Pagar fatura"). */
-export function RowText({ name, detail, cents }: { name: string; detail: string; cents: number }) {
+/**
+ * Nome, detalhe e valor de uma linha das Pendências (e da lista do "Pagar fatura"). O tom segue a direção do valor; a
+ * fixa passa o dela (`entryTone`), para o aporte na Poupança sair na cor do grupo, sem seta.
+ */
+export function RowText({
+  name,
+  detail,
+  cents,
+  tone = directionOf(cents),
+}: {
+  name: string
+  detail: string
+  cents: number
+  tone?: MoneyTone
+}) {
   return (
     <span className="flex items-start justify-between gap-3">
       <span className="min-w-0">
         <span className="block text-sm font-medium [overflow-wrap:anywhere]">{name}</span>
         <span className="block text-xs text-muted-foreground">{detail}</span>
       </span>
-      <Amount cents={cents} tone={directionOf(cents)} className="text-sm" />
+      {/* A Poupança não tem seta: o valor sai sem o sinal, como no "Fixas a confirmar". */}
+      <Amount cents={tone === 'savings' ? Math.abs(cents) : cents} tone={tone} className="text-sm" />
     </span>
   )
 }
 
 export function FixaRow({
   fixa,
+  bucket,
   today,
   disabled,
   onConfirm,
 }: {
   fixa: PendingFixa
+  /** O grupo da fixa, que o `pending_until_today` não traz (vem dos resumos). */
+  bucket: Bucket | null
   today: string
   disabled: boolean
   onConfirm: (date?: string) => void
 }) {
+  const kind = fixa.amount_cents > 0 ? 'income' : 'expense'
   return (
     <li className="flex flex-col gap-2 py-2.5">
-      <RowText name={fixa.description} detail={fixaDetail(fixa, today)} cents={fixa.amount_cents} />
+      <RowText
+        name={fixa.description}
+        detail={fixaDetail(fixa, today)}
+        cents={fixa.amount_cents}
+        tone={entryTone({ kind, bucket })}
+      />
       <span className="self-start">
         <ConfirmFixa
           name={fixa.description}
           scheduled={fixa.date}
-          kind={fixa.amount_cents > 0 ? 'income' : 'expense'}
+          kind={kind}
           disabled={disabled}
           controlClassName={TOUCH}
           onConfirm={onConfirm}
@@ -69,7 +92,12 @@ export function CardFixaRow({
 }) {
   return (
     <li className="flex flex-col gap-2 py-2.5">
-      <RowText name={occurrence.description} detail={fixaDetail(occurrence, today)} cents={signedCents(occurrence)} />
+      <RowText
+        name={occurrence.description}
+        detail={fixaDetail(occurrence, today)}
+        cents={signedCents(occurrence)}
+        tone={entryTone(occurrence)}
+      />
       <span className="self-start">
         <ConfirmFixa
           name={occurrence.description}

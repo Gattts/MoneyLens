@@ -101,6 +101,52 @@ describe('OutstandingSection', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('o aporte na Poupança sai na cor do grupo, sem seta, nas Pendências, fora do cartão e no cartão', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        items: [],
+        pending_until_today: [fixa({ rule_id: 9, description: 'Aporte', amount_cents: -30_000 })],
+      }),
+    )
+    vi.mocked(api.summary.month).mockImplementation((month: string) =>
+      Promise.resolve(
+        monthSummary({
+          month,
+          pending:
+            month === '2026-11'
+              ? [
+                  occurrence({
+                    rule_id: 9,
+                    description: 'Aporte',
+                    amount_cents: 30_000,
+                    date: '2026-11-20',
+                    bucket: 'savings',
+                  }),
+                  occurrence({
+                    rule_id: 10,
+                    description: 'Previdência',
+                    amount_cents: 20_000,
+                    date: '2026-11-28',
+                    bucket: 'savings',
+                    payment_method: 'credit_card',
+                    card_id: 1,
+                  }),
+                ]
+              : [],
+        }),
+      ),
+    )
+    show()
+    const section = await screen.findByRole('region', { name: 'Pendências' })
+    for (const name of ['Aporte', 'Previdência']) {
+      const line = within(section).getByText(name).closest('li')!
+      expect(line.querySelector('.text-savings'), name).not.toBeNull()
+      expect(line.textContent, name).not.toMatch(/[↑↓]/)
+      expect(plain(line.textContent), name).not.toMatch(/[-−]\s?R\$/)
+      expect(spokenText(line), name).not.toContain('saída')
+    }
+  })
+
   it('fixa atrasada pede a data, e a de hoje confirma direto', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(
       leftover({

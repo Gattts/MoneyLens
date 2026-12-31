@@ -1,7 +1,7 @@
 import { addMonths, monthOf } from '@/lib/dates'
 import { useLeftover, useMonthSummary } from '@/lib/queries'
 
-import { cardFixasUntil, pendingRows, type PendingRow } from './pending-rows'
+import { bucketsOf, cardFixasUntil, pendingRows, type PendingRow } from './pending-rows'
 
 /**
  * As Pendências de hoje: as linhas do "Vai sobrar" (as fixas fora do cartão e as faturas) e as fixas no cartão a
@@ -20,8 +20,9 @@ export function usePendingRows(today: string): {
   const current = useMonthSummary(month)
   const previous = useMonthSummary(addMonths(month, -1))
   const pendingOf = (query: typeof current) => (query.data && !query.isPlaceholderData ? query.data.pending : [])
+  const lists = [pendingOf(current), pendingOf(previous)]
   const rows = leftover.data
-    ? pendingRows(leftover.data, cardFixasUntil(today, [pendingOf(current), pendingOf(previous)]), today)
+    ? pendingRows(leftover.data, cardFixasUntil(today, lists), today, bucketsOf(lists))
     : undefined
   return {
     rows,

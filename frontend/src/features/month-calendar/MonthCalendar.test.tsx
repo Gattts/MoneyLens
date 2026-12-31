@@ -193,6 +193,39 @@ describe('MonthCalendar', () => {
     await waitFor(() => expect(within(panel()).getByRole('heading', { level: 3 })).toHaveFocus())
   })
 
+  it('o aporte a confirmar no painel do dia sai na cor do grupo, sem seta', async () => {
+    const aporte = occurrence({
+      rule_id: 9,
+      description: 'Aporte',
+      amount_cents: 30_000,
+      date: '2026-12-30',
+      bucket: 'savings',
+    })
+    show({ pending: [aporte] })
+    await day(/^30 de dezembro/)
+    const line = within(panel()).getByText('Aporte').closest('li')!
+    expect(line.querySelector('.text-savings')).not.toBeNull()
+    expect(line.textContent).not.toMatch(/[↑↓]/)
+    expect(plain(line.textContent)).not.toMatch(/[-−]\s?R\$/)
+    expect(spokenText(line)).not.toContain('saída')
+  })
+
+  it('a fatura de outra pessoa diz Sua parte da fatura do X no painel do dia', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([card({ id: 1, name: 'Nubank', paid_by_other: true })])
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({
+        card_id: 1,
+        month: '2026-12',
+        due_date: '2026-12-30',
+        shown_due_date: '2026-12-30',
+        remaining_cents: 10_000,
+      }),
+    )
+    show()
+    await day(/^30 de dezembro/)
+    expect(await within(panel()).findByText('Sua parte da fatura do Nubank')).toBeInTheDocument()
+  })
+
   it('a fatura vencida tem Marcar como paga, que abre a janela dela', async () => {
     vi.mocked(api.cards.list).mockResolvedValue([NUBANK])
     vi.mocked(api.cards.invoice).mockResolvedValue(

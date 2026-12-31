@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Amount } from '@/components/money-display'
 import { Button } from '@/components/ui/button'
 import { InvoiceDialog } from '@/features/cards/InvoiceDialog'
+import { invoiceName } from '@/features/dashboard/leftover-labels'
 import { RowText } from '@/features/pending/PendingRowItems'
 import { signedCents } from '@/features/pending/pending-rows'
 import { ConfirmFixa } from '@/features/recurring/ConfirmFixa'
@@ -90,6 +91,7 @@ export function DayPanel({
                       name={occurrence.description}
                       detail={billDetail(bill, day)}
                       cents={signedCents(occurrence)}
+                      tone={entryTone(occurrence)}
                     />
                     <span className="self-start">
                       <ConfirmFixa
@@ -114,7 +116,7 @@ export function DayPanel({
               return (
                 <li key={bill.key} className="flex flex-col gap-2 py-2.5">
                   <RowText
-                    name={`Fatura do ${bill.card.name}`}
+                    name={invoiceName(bill.card.name, bill.card.paid_by_other)}
                     detail={billDetail(bill, day)}
                     cents={-bill.invoice.remaining_cents}
                   />

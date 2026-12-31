@@ -81,6 +81,7 @@ export function OutstandingSection({
                     <FixaRow
                       key={row.key}
                       fixa={fixa}
+                      bucket={row.bucket}
                       today={today}
                       disabled={confirming.pending}
                       onConfirm={(date) =>
