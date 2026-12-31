@@ -235,6 +235,65 @@ test('no celular, cada botão e link do card Dinheiro tem alvo de toque de pelo 
   ).toEqual([])
 })
 
+// Q-26: o chip diz "R$ X, dos quais R$ Y previstos". O `Chip` é flex com vão entre os itens: o "dos quais" solto
+// virava um item, com a vírgula longe do valor e, no 360, partido em duas linhas.
+test('no celular de 360 px, o "dos quais" do chip cola a vírgula no valor e não se parte no meio', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await loginAsNewUser(page)
+  const categories: { id: number; kind: string }[] = await (await page.request.get('/api/categories')).json()
+  const income = categories.find((category) => category.kind === 'income')!.id
+  const now = new Date()
+  // Uma receita lançada e o salário de hoje ainda a confirmar: "Receitas ↑ R$ 6.000,00, dos quais R$ 1.000,00 previstos".
+  const freela = await page.request.post('/api/transactions', {
+    data: {
+      description: 'Freela',
+      kind: 'income',
+      amount_cents: 500_000,
+      date: iso(now),
+      category_id: income,
+      payment_method: 'pix',
+    },
+  })
+  expect(freela.ok()).toBe(true)
+  const salary = await page.request.post('/api/recurring', {
+    data: {
+      description: 'Salário',
+      kind: 'income',
+      amount_cents: 100_000,
+      category_id: income,
+      day_of_month: now.getDate(),
+      payment_method: 'pix',
+      start_month: iso(now).slice(0, 7),
+    },
+  })
+  expect(salary.ok()).toBe(true)
+  await page.reload()
+  await navigate(page, 'Resumo')
+
+  const chip = page.locator('[data-slot="chip"]').filter({ hasText: /^Receitas.*dos quais/ })
+  await expect(chip).toBeVisible()
+  const measure = await chip.evaluate((node) => {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+    let text: Text | null = null
+    for (let next = walker.nextNode(); next; next = walker.nextNode()) {
+      if (next.textContent?.includes(', dos quais')) text = next as Text
+    }
+    const value = text!.previousSibling as HTMLElement
+    const at = text!.textContent!.indexOf(',')
+    const comma = document.createRange()
+    comma.setStart(text!, at)
+    comma.setEnd(text!, at + 1)
+    const words = document.createRange()
+    words.setStart(text!, at)
+    words.setEnd(text!, text!.textContent!.indexOf('quais') + 'quais'.length)
+    const tops = new Set(Array.from(words.getClientRects(), (rect) => Math.round(rect.top)))
+    return { gap: comma.getBoundingClientRect().left - value.getBoundingClientRect().right, lines: tops.size }
+  })
+  // A vírgula começa onde o valor termina, e ", dos quais" fica numa linha só.
+  expect(measure.gap).toBeLessThanOrEqual(1)
+  expect(measure.lines).toBe(1)
+})
+
 // O mais estreito dos celulares comuns: cada dia do calendário tem só 1/7 da largura do card.
 test('no celular de 360 px, cada dia do calendário e cada botão das Pendências tem alvo de pelo menos 44 × 44', async ({
   page,

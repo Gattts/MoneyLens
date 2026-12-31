@@ -59,7 +59,8 @@ function thermometerText({ status, spending_pct, limit_pct }: Thermometer): stri
 
 /**
  * ", dos quais R$ 300,00 previstos", quando parte do valor do chip ainda é prevista. O "dos quais" diz que é uma parte
- * do valor: com o "·" de antes, o chip era lido como uma soma.
+ * do valor: com o "·" de antes, o chip era lido como uma soma. Vai no mesmo `<span>` do valor: o `Chip` é flex com vão
+ * entre os itens, e solto ele descolaria a vírgula do valor e se partiria em colunas no celular.
  */
 function ForecastSuffix({ cents }: { cents: number }) {
   if (cents <= 0) return null
@@ -81,20 +82,28 @@ function SummaryChips({ summary, stat }: { summary: MonthSummary; stat: Leftover
     <>
       <Chip>
         Receitas{' '}
-        <Amount
-          cents={summary.income.total_cents}
-          tone={summary.income.total_cents > 0 ? 'income' : undefined}
-          spoken={false}
-        />
-        <ForecastSuffix cents={summary.income.pending_cents} />
+        <span>
+          <Amount
+            cents={summary.income.total_cents}
+            tone={summary.income.total_cents > 0 ? 'income' : undefined}
+            spoken={false}
+          />
+          <ForecastSuffix cents={summary.income.pending_cents} />
+        </span>
       </Chip>
       <Chip>
-        Gastos <Amount cents={spending} tone={spending > 0 ? 'expense' : undefined} spoken={false} />
-        <ForecastSuffix cents={spendingPending} />
+        Gastos{' '}
+        <span>
+          <Amount cents={spending} tone={spending > 0 ? 'expense' : undefined} spoken={false} />
+          <ForecastSuffix cents={spendingPending} />
+        </span>
       </Chip>
       <Chip>
-        Poupança <Amount cents={summary.savings.total_cents} tone="savings" spoken={false} />
-        <ForecastSuffix cents={summary.savings.pending_cents} />
+        Poupança{' '}
+        <span>
+          <Amount cents={summary.savings.total_cents} tone="savings" spoken={false} />
+          <ForecastSuffix cents={summary.savings.pending_cents} />
+        </span>
       </Chip>
       <Chip tone={stat.hintDanger ? 'expense' : undefined}>
         {stat.hint}
