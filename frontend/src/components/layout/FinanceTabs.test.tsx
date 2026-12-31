@@ -35,17 +35,7 @@ describe('FinanceTabs', () => {
   it('as abas na ordem, com a aberta marcada', () => {
     const nav = showAt('/lancamentos')
     const links = within(nav).getAllByRole('link')
-    expect(links.map((link) => link.textContent)).toEqual([
-      'Resumo',
-      'Lançamentos',
-      'Cartões',
-      'Fixas',
-      'Previsão',
-      'Tetos',
-      'Anual',
-      'Importar',
-      'Categorias',
-    ])
+    expect(links.map((link) => link.textContent)).toEqual(['Resumo', 'Lançamentos', 'Cartões', 'Fixas', 'Planejamento'])
     const open = within(nav).getByRole('link', { name: 'Lançamentos' })
     expect(open).toHaveAttribute('aria-current', 'page')
     expect(open.querySelector('[data-open]')).not.toBeNull()
@@ -54,7 +44,7 @@ describe('FinanceTabs', () => {
   })
 
   it('toda aba tem ícone, nome para o leitor de tela e a dica com o nome', () => {
-    const nav = showAt('/tetos')
+    const nav = showAt('/planejamento')
     for (const tab of FINANCE_TABS) {
       const link = within(nav).getByRole('link', { name: tab.label })
       expect(link).toHaveAttribute('title', tab.label)
@@ -63,29 +53,29 @@ describe('FinanceTabs', () => {
   })
 
   it('só a aba aberta mostra o nome, com a pílula atrás', () => {
-    const nav = showAt('/tetos')
-    expect(within(nav).getByRole('link', { name: 'Tetos' }).querySelector('[data-open]')).not.toBeNull()
-    for (const label of ['Resumo', 'Lançamentos', 'Importar'])
+    const nav = showAt('/planejamento')
+    expect(within(nav).getByRole('link', { name: 'Planejamento' }).querySelector('[data-open]')).not.toBeNull()
+    for (const label of ['Resumo', 'Lançamentos', 'Fixas'])
       expect(within(nav).getByRole('link', { name: label }).querySelector('[data-open]')).toBeNull()
     expect(nav.querySelector('[data-pill]')).not.toBeNull()
   })
 
-  it('/faturas/7 acende Importar', () => {
+  it('/faturas/7 acende Lançamentos', () => {
     const nav = showAt('/faturas/7')
-    expect(within(nav).getByRole('link', { name: 'Importar' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Lançamentos' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('o mês vai junto para Resumo e Tetos, e não para Cartões', () => {
+  it('o mês vai junto para Resumo e Planejamento, e não para Cartões', () => {
     const nav = showAt('/lancamentos?mes=2026-10')
     expect(within(nav).getByRole('link', { name: 'Resumo' })).toHaveAttribute('href', '/financas?mes=2026-10')
-    expect(within(nav).getByRole('link', { name: 'Tetos' })).toHaveAttribute('href', '/tetos?mes=2026-10')
+    expect(within(nav).getByRole('link', { name: 'Planejamento' })).toHaveAttribute('href', '/planejamento?mes=2026-10')
     expect(within(nav).getByRole('link', { name: 'Cartões' })).toHaveAttribute('href', '/cartoes')
   })
 
   it('ao chegar, a aba aberta já aparece centralizada, e o esmaecido acompanha a rolagem', () => {
     fakeLayout()
-    const view = scroller(showAt('/tetos'))
-    expect(view.scrollLeft).toBe(400)
+    const view = scroller(showAt('/fixas'))
+    expect(view.scrollLeft).toBe(200)
     expect(view).toHaveAttribute('data-more-left')
     expect(view).toHaveAttribute('data-more-right')
     view.scrollLeft = 600
@@ -97,8 +87,8 @@ describe('FinanceTabs', () => {
   // A barra fica fora do bloco da página (AppLayout): trocar de aba não a monta de novo, só muda a aba aberta.
   it('ao trocar de aba, a barra rola até a aba nova', async () => {
     fakeLayout()
-    const nav = showAt('/tetos')
-    expect(scroller(nav).scrollLeft).toBe(400)
+    const nav = showAt('/fixas')
+    expect(scroller(nav).scrollLeft).toBe(200)
     await userEvent.click(within(nav).getByRole('link', { name: 'Resumo' }))
     expect(within(nav).getByRole('link', { name: 'Resumo' })).toHaveAttribute('aria-current', 'page')
     expect(scroller(nav).scrollLeft).toBe(0)

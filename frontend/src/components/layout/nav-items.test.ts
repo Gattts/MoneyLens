@@ -1,14 +1,4 @@
-import {
-  CalendarRangeIcon,
-  CreditCardIcon,
-  FileTextIcon,
-  GaugeIcon,
-  LayoutDashboardIcon,
-  ReceiptTextIcon,
-  RepeatIcon,
-  TagsIcon,
-  TrendingUpIcon,
-} from 'lucide-react'
+import { CreditCardIcon, LayoutDashboardIcon, ReceiptTextIcon, RepeatIcon, TrendingUpIcon } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -23,8 +13,8 @@ import {
 
 describe('navLinkTarget', () => {
   it('leva só o mes= entre páginas com mês', () => {
-    expect(navLinkTarget('/tetos', '/lancamentos', '?mes=2026-10&x=1')).toEqual({
-      pathname: '/tetos',
+    expect(navLinkTarget('/planejamento', '/lancamentos', '?mes=2026-10&x=1')).toEqual({
+      pathname: '/planejamento',
       search: '?mes=2026-10',
     })
   })
@@ -46,7 +36,10 @@ describe('navLinkTarget', () => {
   })
 
   it('o mês vai entre as páginas com mês, e não vai para a Hoje', () => {
-    expect(navLinkTarget('/tetos', '/financas', '?mes=2026-10')).toEqual({ pathname: '/tetos', search: '?mes=2026-10' })
+    expect(navLinkTarget('/planejamento', '/financas', '?mes=2026-10')).toEqual({
+      pathname: '/planejamento',
+      search: '?mes=2026-10',
+    })
     expect(navLinkTarget('/', '/financas', '?mes=2026-10')).toEqual({ pathname: '/', search: '' })
     expect(navLinkTarget('/financas', '/', '?mes=2026-10')).toEqual({ pathname: '/financas', search: '' })
   })
@@ -58,7 +51,7 @@ describe('activeDockItem', () => {
     ['/financas', '/financas'],
     ['/lancamentos', '/financas'],
     ['/faturas/7', '/financas'],
-    ['/categorias', '/financas'],
+    ['/categorias', null],
     ['/metas', '/metas'],
     ['/configuracoes', null],
     ['/usuarios', null],
@@ -77,17 +70,7 @@ describe('DOCK_ITEMS', () => {
 
 describe('FINANCE_TABS', () => {
   it('as abas de Finanças, nessa ordem', () =>
-    expect(FINANCE_TABS.map((tab) => tab.label)).toEqual([
-      'Resumo',
-      'Lançamentos',
-      'Cartões',
-      'Fixas',
-      'Previsão',
-      'Tetos',
-      'Anual',
-      'Importar',
-      'Categorias',
-    ]))
+    expect(FINANCE_TABS.map((tab) => tab.label)).toEqual(['Resumo', 'Lançamentos', 'Cartões', 'Fixas', 'Planejamento']))
 
   it('cada aba leva ao seu endereço', () =>
     expect(FINANCE_TABS.map((tab) => tab.to)).toEqual([
@@ -95,14 +78,10 @@ describe('FINANCE_TABS', () => {
       '/lancamentos',
       '/cartoes',
       '/fixas',
-      '/previsao',
-      '/tetos',
-      '/anual',
-      '/faturas',
-      '/categorias',
+      '/planejamento',
     ]))
 
-  // Fixas e Importar usam os ícones dos atalhos Fixa e Fatura da lente.
+  // Fixas usa o ícone do atalho Fixa da lente.
   it('cada aba de Finanças tem o seu ícone', () =>
     expect(FINANCE_TABS.map((tab) => tab.icon)).toEqual([
       LayoutDashboardIcon,
@@ -110,22 +89,20 @@ describe('FINANCE_TABS', () => {
       CreditCardIcon,
       RepeatIcon,
       TrendingUpIcon,
-      GaugeIcon,
-      CalendarRangeIcon,
-      FileTextIcon,
-      TagsIcon,
     ]))
 })
 
 describe('financeTabFor', () => {
-  it('/faturas/7 acende Importar', () => expect(financeTabFor('/faturas/7')).toBe('/faturas'))
+  it('/faturas/7 acende Lançamentos', () => expect(financeTabFor('/faturas/7')).toBe('/lancamentos'))
 
-  it('qualquer importação aberta acende Importar', () => expect(financeTabFor('/faturas/123')).toBe('/faturas'))
+  it('qualquer importação aberta acende Lançamentos', () => expect(financeTabFor('/faturas/123')).toBe('/lancamentos'))
 
   it.each([
     ['/financas', '/financas'],
-    ['/faturas', '/faturas'],
-    ['/anual', '/anual'],
+    ['/faturas', '/lancamentos'],
+    ['/planejamento', '/planejamento'],
+    ['/categorias', null],
+    ['/anual', null],
     ['/', null],
     ['/metas', null],
     ['/configuracoes', null],
@@ -139,7 +116,7 @@ describe('isFinancePath', () => {
     ['/financas', true],
     ['/lancamentos', true],
     ['/faturas/7', true],
-    ['/categorias', true],
+    ['/categorias', false],
     ['/', false],
     ['/metas', false],
     ['/usuarios', false],
@@ -147,6 +124,6 @@ describe('isFinancePath', () => {
 })
 
 describe('PAGES_WITH_MONTH', () => {
-  it('as páginas com mês são Resumo, Lançamentos e Tetos', () =>
-    expect([...PAGES_WITH_MONTH].sort()).toEqual(['/financas', '/lancamentos', '/tetos']))
+  it('as páginas com mês são Resumo, Lançamentos e Planejamento', () =>
+    expect([...PAGES_WITH_MONTH].sort()).toEqual(['/financas', '/lancamentos', '/planejamento']))
 })

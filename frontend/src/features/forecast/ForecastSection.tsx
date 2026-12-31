@@ -100,17 +100,19 @@ function ModelHistory() {
   )
 }
 
-/** Previsão do mês por categoria e o histórico de treinos do modelo (a vitrine do ML). */
-export function ForecastPage() {
+/** Previsão do mês por categoria e o histórico de treinos do modelo (a vitrine do ML); uma seção do Planejamento. */
+export function ForecastSection() {
   // A frase só aparece com histórico bastante, o mesmo mínimo do resumo da previsão no Resumo.
   const forecast = useForecast()
   const data = forecast.data
   // Guardar não é gastar: com investimento planejado no mês (fixa ou parcela), a frase fala nele também.
   const withSavings = (data?.total.savings_cents ?? 0) > 0
   return (
-    <>
+    <section aria-labelledby="previsao" className="flex flex-col gap-6">
       <PageHeader
         title="Previsão"
+        level={2}
+        headingId="previsao"
         description="Quanto você deve gastar até o fim do mês, por categoria, e como o modelo está aprendendo."
         sentence={
           forecast.isPending ? (
@@ -135,6 +137,6 @@ export function ForecastPage() {
       >
         <ModelHistory />
       </SectionCard>
-    </>
+    </section>
   )
 }

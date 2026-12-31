@@ -107,6 +107,11 @@ function GoToJanuary() {
 }
 
 describe('TransactionsPage, título em frase', () => {
+  it('o Importar fatura leva às importações', async () => {
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'Importar fatura' })).toHaveAttribute('href', '/faturas')
+  })
+
   it('a frase soma as saídas do mês, e os chips mostram o que entrou, o que saiu e as fixas a confirmar', async () => {
     renderPage()
     expect(screen.getByRole('heading', { level: 1, name: 'Lançamentos' })).toBeInTheDocument()
@@ -124,6 +129,26 @@ describe('TransactionsPage, título em frase', () => {
     await vi.waitFor(() => expect(api.transactions.list).toHaveBeenCalledWith(expect.objectContaining({ q: 'Pada' })))
     await vi.waitFor(() => expect(screen.queryByText('Farmácia')).not.toBeInTheDocument())
     expect(screen.getByText(/^Saíram/)).toHaveTextContent('Saíram ↓ R$ 86,50 em dezembro.')
+  })
+
+  it('com a busca, os dias sem nada somem, e o total do dia conta só o que ficou', async () => {
+    const days = [
+      { ...row(1, 'expense', 5450, 'Padaria'), date: '2026-12-14' },
+      { ...row(2, 'expense', 3200, 'Farmácia'), date: '2026-12-14' },
+      { ...row(3, 'income', 720000, 'Salário'), date: '2026-12-05' },
+    ]
+    vi.mocked(api.transactions.list).mockImplementation(async (filters) =>
+      filters.q ? days.filter((item) => item.description === 'Padaria') : days,
+    )
+    renderPage()
+    const day14 = await screen.findByRole('region', { name: 'Segunda-feira, 14 de dezembro' })
+    expect(day14).toHaveTextContent('saiu R$ 86,50')
+    expect(screen.getByRole('region', { name: 'Sábado, 5 de dezembro' })).toBeInTheDocument()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Buscar pela descrição' }), 'Pada')
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Sábado, 5 de dezembro' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('region', { name: 'Segunda-feira, 14 de dezembro' })).toHaveTextContent('saiu R$ 54,50')
   })
 
   it('sem fixas a confirmar, o chip não aparece', async () => {
@@ -230,5 +255,38 @@ describe('olho fechado', () => {
     } finally {
       setValuesHidden(false)
     }
+  })
+})
+
+// O "Hoje" é o dia do aparelho, no fuso dele: às 21h em São Paulo, o UTC já está no dia seguinte.
+describe('TransactionsPage, o Hoje e o Ontem no fuso de São Paulo', () => {
+  // O Node relê o TZ a cada troca: o teste vale igual com a suíte em UTC. O tsconfig do app não tem os tipos do Node.
+  const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env
+  const timezone = env.TZ
+  beforeEach(() => {
+    env.TZ = 'America/Sao_Paulo'
+    vi.mocked(api.transactions.list).mockResolvedValue([
+      { ...row(1, 'expense', 4500, 'Jantar'), date: '2026-12-31' },
+      { ...row(2, 'expense', 1200, 'Café'), date: '2026-12-30' },
+    ])
+  })
+  afterEach(() => {
+    if (timezone === undefined) delete env.TZ
+    else env.TZ = timezone
+  })
+
+  it('às 23h de 31/12 (2h de 1º/1 no UTC), o jantar do dia 31 está em Hoje e o café do dia 30 em Ontem', async () => {
+    vi.setSystemTime(new Date('2026-12-31T23:00:00-03:00'))
+    renderPage('/lancamentos?mes=2026-12')
+    expect(await screen.findByRole('region', { name: 'Hoje' })).toHaveTextContent('Jantar')
+    expect(screen.getByRole('region', { name: 'Ontem' })).toHaveTextContent('Café')
+  })
+
+  it('à 0h30 de 1º de janeiro, olhando dezembro, o dia 31 é Ontem e o dia 30 leva o nome do dia', async () => {
+    vi.setSystemTime(new Date('2027-01-01T00:30:00-03:00'))
+    renderPage('/lancamentos?mes=2026-12')
+    expect(await screen.findByRole('region', { name: 'Ontem' })).toHaveTextContent('Jantar')
+    expect(screen.getByRole('region', { name: 'Quarta-feira, 30 de dezembro' })).toHaveTextContent('Café')
+    expect(screen.queryByRole('region', { name: 'Hoje' })).not.toBeInTheDocument()
   })
 })

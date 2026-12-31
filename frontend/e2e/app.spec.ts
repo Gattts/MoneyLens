@@ -1,6 +1,16 @@
 import { expect, test } from '@playwright/test'
 
-import { PASSWORD, USERNAME, createTransaction, login, logout, monthParam, navigate, unique } from './helpers'
+import {
+  createTransaction,
+  login,
+  logout,
+  monthParam,
+  navigate,
+  PASSWORD,
+  transactionRow,
+  unique,
+  USERNAME,
+} from './helpers'
 
 test('login: senha errada mostra o motivo e a certa abre a Hoje', async ({ page }) => {
   await page.goto('/')
@@ -39,9 +49,13 @@ test('compra parcelada no cartão aparece na lista, na fatura e no limite', asyn
   await expect(form.getByText('3× de R$ 400,00')).toBeVisible()
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByText('Compra lançada em 3 parcelas.')).toBeVisible()
-  const row = page.getByRole('row', { name: new RegExp(description) })
+  const row = transactionRow(page, description)
   await expect(row).toContainText('1/3')
   await expect(row).toContainText('R$ 400,00')
+  // A compra de hoje fica no dia "Hoje" da lista.
+  await expect(
+    page.getByRole('region', { name: 'Hoje' }).getByRole('listitem').filter({ hasText: description }),
+  ).toHaveCount(1)
 
   await navigate(page, 'Cartões')
   const card = page.locator('[data-slot="card"]', { hasText: cardName })
@@ -75,7 +89,7 @@ test('clique duplo em Salvar cria um lançamento só', async ({ page }) => {
   await form.getByLabel('Categoria').selectOption({ label: '🍽️ Comida fora' })
   await form.getByRole('button', { name: 'Salvar' }).dblclick()
   await expect(page.getByText('Lançamento salvo.')).toBeVisible()
-  await expect(page.getByRole('row', { name: new RegExp(description) })).toHaveCount(1)
+  await expect(transactionRow(page, description)).toHaveCount(1)
 })
 
 test('fixa aparece prevista no painel e é confirmada uma única vez', async ({ page }) => {
@@ -109,7 +123,7 @@ test('fixa aparece prevista no painel e é confirmada uma única vez', async ({ 
   await expect(page.getByText(/conflita|já foi confirmada/)).toHaveCount(0)
   expect(confirmRequests).toHaveLength(1)
   await navigate(page, 'Lançamentos')
-  await expect(page.getByRole('row', { name: new RegExp(description) })).toHaveCount(1)
+  await expect(transactionRow(page, description)).toHaveCount(1)
 })
 
 test('voltar no navegador mantém o mês escolhido', async ({ page }) => {
@@ -174,7 +188,7 @@ test('editar um lançamento atualiza a lista', async ({ page }) => {
   await form.getByLabel('Valor').fill('31,90')
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByText('Lançamento atualizado.')).toBeVisible()
-  await expect(page.getByRole('row', { name: new RegExp(description) })).toContainText('R$ 31,90')
+  await expect(transactionRow(page, description)).toContainText('R$ 31,90')
 })
 
 test('excluir todas as parcelas de uma compra pela tela', async ({ page }) => {
@@ -203,7 +217,7 @@ test('excluir todas as parcelas de uma compra pela tela', async ({ page }) => {
   await page.getByRole('alertdialog').getByRole('button', { name: 'Todas as parcelas' }).click()
   await expect(page.getByText('Lançamento excluído.')).toBeVisible()
   await page.getByRole('button', { name: 'Próximo mês' }).click()
-  await expect(page.getByRole('row', { name: new RegExp(description) })).toHaveCount(0)
+  await expect(transactionRow(page, description)).toHaveCount(0)
 })
 
 test('meta: criar, aportar e ver o progresso', async ({ page }) => {

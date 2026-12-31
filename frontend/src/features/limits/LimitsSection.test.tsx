@@ -10,7 +10,7 @@ import { setValuesHidden } from '@/lib/hidden-values'
 import { addMonths, currentMonth } from '@/lib/dates'
 import { expectNoMaskSpoken } from '@/test/spoken-text'
 
-import { LimitsPage } from './LimitsPage'
+import { LimitsSection } from './LimitsSection'
 import { category, limit, suggestion } from './test-data'
 
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -42,7 +42,7 @@ function renderPage() {
       <MemoryRouter>
         {/* A pílula do mês mora na barra do topo; aqui ela troca o ?mes= como no app. */}
         <MonthPill />
-        <LimitsPage />
+        <LimitsSection />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -55,7 +55,7 @@ async function openNewLimit() {
   return user
 }
 
-describe('LimitsPage', () => {
+describe('LimitsSection', () => {
   beforeEach(() => {
     vi.mocked(api.categories.list).mockReset().mockResolvedValue(CATEGORIES)
     vi.mocked(api.limits.list)
@@ -184,7 +184,7 @@ describe('LimitsPage', () => {
   })
 })
 
-describe('LimitsPage, mês de pagamento', () => {
+describe('LimitsSection, mês de pagamento', () => {
   beforeEach(() => {
     vi.mocked(api.categories.list).mockReset().mockResolvedValue(CATEGORIES)
     vi.mocked(api.limits.list).mockReset().mockResolvedValue([limit()])
@@ -199,6 +199,24 @@ describe('LimitsPage, mês de pagamento', () => {
     await vi.waitFor(() => expect(api.limits.list).toHaveBeenCalledWith(addMonths(currentMonth(), 1)))
   })
 
+  // No Planejamento, a Previsão e o Anual ficam embaixo dos Tetos: se a seção encolhesse para o carregando, eles subiriam.
+  it('trocando de mês, os tetos do mês anterior ficam esmaecidos até os novos chegarem, e a frase espera', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('Comida fora')
+    let release!: (value: ReturnType<typeof limit>[]) => void
+    vi.mocked(api.limits.list).mockReturnValue(new Promise((resolve) => (release = resolve)))
+    await user.click(screen.getByRole('button', { name: 'Próximo mês' }))
+    await vi.waitFor(() => expect(api.limits.list).toHaveBeenCalledWith(addMonths(currentMonth(), 1)))
+    expect(screen.getByText('Comida fora').closest('[aria-busy="true"]')).not.toBeNull()
+    expect(screen.queryByLabelText('Carregando')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Ainda dá para gastar|passa(ram|ou) do limite/)).not.toBeInTheDocument()
+    release([limit({ name: 'Mercado', category_id: 2 })])
+    expect(await screen.findByText('Mercado')).toBeInTheDocument()
+    expect(screen.queryByText('Comida fora')).not.toBeInTheDocument()
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull()
+  })
+
   it('explica que a compra no cartão conta no mês da fatura', async () => {
     renderPage()
     expect(await screen.findByText(/compras no cartão contam no mês em que a fatura vence/)).toBeInTheDocument()
@@ -208,7 +226,7 @@ describe('LimitsPage, mês de pagamento', () => {
 const chipTexts = () =>
   Array.from(document.querySelectorAll('[data-slot="chip"]'), (chip) => (chip.textContent ?? '').replace(/\s/g, ' '))
 
-describe('LimitsPage, frase do título', () => {
+describe('LimitsSection, frase do título', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-22T12:00:00'))
@@ -236,7 +254,7 @@ describe('LimitsPage, frase do título', () => {
     const sentence = await screen.findByText(/^Ainda dá para gastar/)
     expect(sentence).toHaveTextContent('Ainda dá para gastar entrada, ↑ R$ 210,00 nos tetos.')
     expect(sentence.querySelector('.text-income')).not.toBeNull()
-    expect(screen.getByRole('heading', { level: 1, name: 'Tetos' }).parentElement).toHaveTextContent('Tetos · dezembro')
+    expect(screen.getByRole('heading', { level: 2, name: 'Tetos' }).parentElement).toHaveTextContent('Tetos · dezembro')
     expect(chipTexts()).toEqual(['1 dentro', '1 perto'])
     expect(screen.getByText('1 perto')).toHaveClass('text-warning')
     expect(screen.queryByText('Quanto você quer gastar no máximo em cada categoria, por mês.')).not.toBeInTheDocument()

@@ -3,15 +3,11 @@ import { Route, Routes } from 'react-router'
 
 import { AppLayout } from '@/components/layout/AppLayout'
 import { NotFoundPage } from '@/components/NotFoundPage'
+import { MovedTo } from '@/features/planning/MovedTo'
 import { AdminRoute } from '@/features/users/AdminRoute'
 import { useValuesHidden } from '@/lib/hidden-values'
 
 // Cada página vira um arquivo separado: o navegador só baixa o código da tela que for aberta.
-const AnnualPage = lazy(() => import('@/features/annual/AnnualPage').then((module) => ({ default: module.AnnualPage })))
-const LimitsPage = lazy(() => import('@/features/limits/LimitsPage').then((module) => ({ default: module.LimitsPage })))
-const ForecastPage = lazy(() =>
-  import('@/features/forecast/ForecastPage').then((module) => ({ default: module.ForecastPage })),
-)
 const CardsPage = lazy(() => import('@/features/cards/CardsPage').then((module) => ({ default: module.CardsPage })))
 const CategoriesPage = lazy(() =>
   import('@/features/categories/CategoriesPage').then((module) => ({ default: module.CategoriesPage })),
@@ -25,6 +21,9 @@ const InvoiceImportPage = lazy(() =>
 )
 const InvoicesPage = lazy(() =>
   import('@/features/invoices/InvoicesPage').then((module) => ({ default: module.InvoicesPage })),
+)
+const PlanningPage = lazy(() =>
+  import('@/features/planning/PlanningPage').then((module) => ({ default: module.PlanningPage })),
 )
 const RecurringPage = lazy(() =>
   import('@/features/recurring/RecurringPage').then((module) => ({ default: module.RecurringPage })),
@@ -53,10 +52,11 @@ export function App() {
         <Route path="faturas" element={<InvoicesPage />} />
         <Route path="faturas/:id" element={<InvoiceImportPage />} />
         <Route path="metas" element={<GoalsPage />} />
-        <Route path="tetos" element={<LimitsPage />} />
+        <Route path="planejamento" element={<PlanningPage />} />
+        <Route path="tetos" element={<MovedTo section="tetos" />} />
+        <Route path="previsao" element={<MovedTo section="previsao" />} />
+        <Route path="anual" element={<MovedTo section="anual" />} />
         <Route path="categorias" element={<CategoriesPage />} />
-        <Route path="anual" element={<AnnualPage />} />
-        <Route path="previsao" element={<ForecastPage />} />
         <Route path="configuracoes" element={<SettingsPage />} />
         <Route
           path="usuarios"

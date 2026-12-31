@@ -10,6 +10,7 @@ import {
   loginAsNewUser,
   navigate,
   touchArea,
+  transactionRow,
   unique,
 } from './helpers'
 
@@ -59,7 +60,7 @@ test('no celular, cada aba de Finanças tem pelo menos 44 × 44 e a página não
   await login(page)
   await navigate(page, 'Lançamentos')
   const targets = await page.getByRole('navigation', { name: 'Finanças' }).getByRole('link').all()
-  expect(targets).toHaveLength(9)
+  expect(targets).toHaveLength(5)
   for (const target of targets) {
     const area = await touchArea(target)
     expect(area.width).toBeGreaterThanOrEqual(44)
@@ -68,7 +69,7 @@ test('no celular, cada aba de Finanças tem pelo menos 44 × 44 e a página não
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
-test('no celular, o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Tetos responde', async ({
+test('no celular, o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Planejamento responde', async ({
   page,
 }) => {
   await login(page)
@@ -80,19 +81,20 @@ test('no celular, o aviso rápido não cobre as abas de Finanças: logo depois d
   // O aviso entra descendo do alto: a conta vale para onde ele para.
   const toast = page.locator('[data-sonner-toast]').first()
   await expect.poll(async () => (await toast.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(bar.y + bar.height)
-  await tabs.getByRole('link', { name: 'Tetos', exact: true }).click({ timeout: 3000 })
-  await expect.poll(() => new URL(page.url()).pathname).toBe('/tetos')
+  await tabs.getByRole('link', { name: 'Planejamento', exact: true }).click({ timeout: 3000 })
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/planejamento')
 })
 
-test('no celular, a barra de abas rola e a aba aberta fica à vista', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+test('no celular de 360 × 740, as cinco abas cabem sem rolar', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
   await login(page)
-  await page.goto('/categorias')
+  await page.goto('/planejamento')
   const tabs = page.getByRole('navigation', { name: 'Finanças' })
-  // As nove abas não cabem em 390px: a linha rola dentro da cápsula, e a aberta (a última) já chega à vista.
+  // Com cinco abas, a linha cabe na cápsula: nada rola, e todas ficam inteiras à vista.
   const scroller = tabs.locator('.finance-tabs')
-  expect(await scroller.evaluate((view) => view.scrollWidth - view.clientWidth)).toBeGreaterThan(0)
-  await expect(tabs.getByRole('link', { name: 'Categorias', exact: true })).toBeInViewport({ ratio: 1 })
+  expect(await scroller.evaluate((view) => view.scrollWidth - view.clientWidth)).toBeLessThanOrEqual(0)
+  for (const name of ['Resumo', 'Lançamentos', 'Cartões', 'Fixas', 'Planejamento'])
+    await expect(tabs.getByRole('link', { name, exact: true })).toBeInViewport({ ratio: 1 })
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 })
@@ -752,14 +754,12 @@ for (const path of [
   '/lancamentos',
   // Fora do mês atual, a pílula ganha o "Mês atual": é a barra do topo mais larga.
   '/lancamentos?mes=2020-09',
-  '/tetos',
+  '/planejamento',
   '/fixas',
   '/cartoes',
   '/faturas',
   '/metas',
   '/categorias',
-  '/anual',
-  '/previsao',
   '/configuracoes',
   '/usuarios',
 ]) {
@@ -789,9 +789,15 @@ test('no celular, num mês com aporte, o rodapé de Lançamentos não empurra os
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByText('Lançamento salvo.').first()).toBeVisible()
   await page.goto('/lancamentos?mes=2031-03')
-  const row = page.getByRole('row').filter({ hasText: reserve })
+  const row = transactionRow(page, reserve)
   await expect(row.getByText('R$ 300,00')).toBeInViewport({ ratio: 1 })
   await expect(row.getByRole('button', { name: `Excluir ${reserve}` })).toBeInViewport({ ratio: 1 })
+  // Na lista por dia, editar e excluir têm o alvo de toque de 44 × 44.
+  for (const name of [`Editar ${reserve}`, `Excluir ${reserve}`]) {
+    const box = (await row.getByRole('button', { name }).boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.height).toBeGreaterThanOrEqual(44)
+  }
   await expect(page.getByText(/Investimentos listados/)).toBeInViewport()
 })
 
@@ -861,4 +867,66 @@ test.describe('num celular de 360 px', () => {
       expect(await target.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
     }
   })
+})
+
+test('no celular de 360 × 740, o Ver previsão do Resumo leva à seção Previsão', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await login(page)
+  await page.goto('/financas')
+  await page.getByRole('link', { name: 'Ver previsão' }).click()
+  await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).hash).toBe('/planejamento#previsao')
+  const heading = page.getByRole('heading', { level: 2, name: 'Previsão' })
+  await expect(heading).toBeFocused()
+  await expect(heading).toBeInViewport()
+})
+
+test('no celular de 360 × 740, chegando pelo endereço antigo /previsao, o título da Previsão fica no alto da tela, logo abaixo da barra', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await loginAsNewUser(page)
+  // Quatro tetos deixam a seção Tetos mais alta que a tela: ao abrir, a Previsão começa abaixo da barra de baixo.
+  const categories: Array<{ id: number; kind: string }> = await (await page.request.get('/api/categories')).json()
+  for (const category of categories.filter((item) => item.kind === 'expense').slice(0, 4)) {
+    const created = await page.request.post('/api/limits', { data: { category_id: category.id, amount_cents: 20_000 } })
+    expect(created.ok()).toBe(true)
+  }
+  await page.goto('/previsao')
+  const heading = page.getByRole('heading', { level: 2, name: 'Previsão' })
+  await expect(heading).toBeFocused()
+  // A seção vai para o alto da tela (o `start` para na margem da barra do topo), não para o meio, como o foco faria.
+  const barTop = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop))
+  await expect.poll(async () => Math.abs((await heading.boundingBox())!.y - barTop)).toBeLessThanOrEqual(8)
+})
+
+test('no celular de 360 px, o total do dia fica inteiro numa linha: "saiu" não se separa do valor', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await loginAsNewUser(page)
+  // Um mês passado, só desta conta: o dia de nome mais comprido ("Segunda-feira, 29 de setembro") com um valor de 5
+  // dígitos, que no celular de 360 px não cabe na mesma linha do nome.
+  const created = await page.request.post('/api/transactions', {
+    data: {
+      description: unique('Notebook'),
+      kind: 'expense',
+      amount_cents: 1_253_499,
+      date: '2025-09-29',
+      category_id: await expenseCategory(page),
+      payment_method: 'pix',
+    },
+  })
+  expect(created.ok()).toBe(true)
+  await page.goto('/lancamentos?mes=2025-09')
+  const day = page.getByRole('region', { name: 'Segunda-feira, 29 de setembro' })
+  await expect(day).toContainText('saiu R$ 12.534,99')
+  const total = day.locator('span').filter({ hasText: /^saiu/ }).first()
+  // A palavra e o valor na mesma linha: o topo de "saiu" é o topo do valor.
+  const tops = await total.evaluate((node) => {
+    const word = document.createRange()
+    word.setStart(node.firstChild!, 0)
+    word.setEnd(node.firstChild!, 'saiu'.length)
+    return [word.getBoundingClientRect().top, node.lastElementChild!.getBoundingClientRect().top].map(Math.round)
+  })
+  expect(tops[0]).toBe(tops[1])
 })

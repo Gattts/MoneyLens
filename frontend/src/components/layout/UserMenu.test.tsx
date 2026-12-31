@@ -35,6 +35,15 @@ describe('UserMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Usar tema escuro' })).toBeInTheDocument()
   })
 
+  it('o menu traz Categorias antes de Configurações', async () => {
+    renderMenu(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Menu da conta' }))
+    expect(screen.getByRole('menuitem', { name: 'Categorias' })).toHaveAttribute('href', '/categorias')
+    const names = screen.getAllByRole('menuitem').map((item) => item.textContent?.trim())
+    expect(names.indexOf('Categorias')).toBeGreaterThanOrEqual(0)
+    expect(names.indexOf('Categorias')).toBeLessThan(names.indexOf('Configurações'))
+  })
+
   it('Usuários só aparece para administrador', async () => {
     renderMenu(false)
     await userEvent.click(screen.getByRole('button', { name: 'Menu da conta' }))

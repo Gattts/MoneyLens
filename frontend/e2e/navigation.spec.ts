@@ -1,6 +1,15 @@
 import { expect, type Locator, test } from '@playwright/test'
 
-import { createTransaction, focusCoveredByBars, login, loginAsNewUser, navigate, unique } from './helpers'
+import {
+  createTransaction,
+  focusCoveredByBars,
+  login,
+  loginAsNewUser,
+  navigate,
+  openImports,
+  transactionRow,
+  unique,
+} from './helpers'
 
 /** A pílula fica na posição e na largura do item aceso (a fonte que chega depois faz a linha medir de novo). */
 async function pillOnTopOf(pill: Locator, item: Locator) {
@@ -13,7 +22,7 @@ test('o olho esconde os valores e lembra ao recarregar', async ({ page }) => {
   await navigate(page, 'Lançamentos')
   const description = unique('Olho')
   await createTransaction(page, description, '987,65', '🍽️ Comida fora')
-  const row = page.getByRole('row').filter({ hasText: description })
+  const row = transactionRow(page, description)
   await expect(row.getByText('R$ 987,65')).toBeVisible()
 
   const top = page.getByRole('banner')
@@ -22,11 +31,11 @@ test('o olho esconde os valores e lembra ao recarregar', async ({ page }) => {
   await expect(row.getByText('R$ •••••')).toBeVisible()
 
   await page.reload()
-  await expect(page.getByRole('row').filter({ hasText: description }).getByText('R$ •••••')).toBeVisible()
+  await expect(transactionRow(page, description).getByText('R$ •••••')).toBeVisible()
   await expect(page.getByText('R$ 987,65')).toHaveCount(0)
 
   await top.getByRole('button', { name: 'Mostrar valores' }).click()
-  await expect(page.getByRole('row').filter({ hasText: description }).getByText('R$ 987,65')).toBeVisible()
+  await expect(transactionRow(page, description).getByText('R$ 987,65')).toBeVisible()
 })
 
 test('o fim de uma página longa fica acima da barra', async ({ page }) => {
@@ -43,7 +52,7 @@ test('o fim de uma página longa fica acima da barra', async ({ page }) => {
 test('numa janela baixa, o foco do teclado nunca fica atrás das barras', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 640 })
   await login(page)
-  await navigate(page, 'Importar')
+  await openImports(page)
   expect(await focusCoveredByBars(page)).toEqual([])
 })
 
@@ -71,7 +80,7 @@ test('a pílula desliza até Finanças ao abrir Lançamentos e some em Configura
   await expect(pill).toBeHidden()
 })
 
-test('a pílula das abas desliza até Tetos e os nomes trocam', async ({ page }) => {
+test('a pílula das abas desliza até Planejamento e os nomes trocam', async ({ page }) => {
   await login(page)
   await page.goto('/financas')
   const tabs = page.getByRole('navigation', { name: 'Finanças' })
@@ -80,12 +89,12 @@ test('a pílula das abas desliza até Tetos e os nomes trocam', async ({ page })
   // O nome que abre e fecha: com a aba fechada, ele tem largura zero.
   const nameWidth = async (name: string) => (await tab(name).locator('span').first().boundingBox())!.width
   await expect.poll(() => pillOnTopOf(pill, tab('Resumo'))).toBe(true)
-  await tab('Tetos').click()
-  await expect.poll(() => pillOnTopOf(pill, tab('Tetos'))).toBe(true)
+  await tab('Planejamento').click()
+  await expect.poll(() => pillOnTopOf(pill, tab('Planejamento'))).toBe(true)
   await expect(tab('Resumo').locator('[data-open]')).toHaveCount(0)
-  await expect(tab('Tetos').locator('[data-open]')).toHaveCount(1)
+  await expect(tab('Planejamento').locator('[data-open]')).toHaveCount(1)
   await expect.poll(() => nameWidth('Resumo')).toBe(0)
-  await expect.poll(() => nameWidth('Tetos')).toBeGreaterThan(20)
+  await expect.poll(() => nameWidth('Planejamento')).toBeGreaterThan(20)
 })
 
 // Um clique de verdade segura o botão por um instante, e ele encolhe (motion-press). A medida do nome não pode pegar
@@ -124,7 +133,7 @@ test('com um clique demorado, a pílula desliza até Finanças sem pular', async
   expect(seen.slice(first).every(Boolean)).toBe(true)
 })
 
-test('as abas de Finanças levam o mês entre Resumo, Lançamentos e Tetos', async ({ page }) => {
+test('as abas de Finanças levam o mês entre Resumo, Lançamentos e Planejamento', async ({ page }) => {
   await login(page)
   const where = () => {
     const url = new URL(page.url())
@@ -132,8 +141,8 @@ test('as abas de Finanças levam o mês entre Resumo, Lançamentos e Tetos', asy
   }
   await page.goto('/lancamentos?mes=2026-10')
   const tabs = page.getByRole('navigation', { name: 'Finanças' })
-  await tabs.getByRole('link', { name: 'Tetos', exact: true }).click()
-  await expect.poll(where).toBe('/tetos?mes=2026-10')
+  await tabs.getByRole('link', { name: 'Planejamento', exact: true }).click()
+  await expect.poll(where).toBe('/planejamento?mes=2026-10')
   await tabs.getByRole('link', { name: 'Resumo', exact: true }).click()
   await expect.poll(where).toBe('/financas?mes=2026-10')
   await expect(page.getByRole('heading', { level: 1, name: 'Resumo' })).toBeVisible()
@@ -219,7 +228,9 @@ test('o aviso rápido não cobre a pílula do mês: logo depois de salvar, o Pr�
   await expect.poll(() => new URL(page.url()).searchParams.get('mes')).not.toBe(before)
 })
 
-test('o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Tetos responde', async ({ page }) => {
+test('o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a aba Planejamento responde', async ({
+  page,
+}) => {
   await login(page)
   await navigate(page, 'Lançamentos')
   await createTransaction(page, unique('Aviso'), '12,34', '🍽️ Comida fora') // espera o "Lançamento salvo."
@@ -229,8 +240,8 @@ test('o aviso rápido não cobre as abas de Finanças: logo depois de salvar, a 
   // O aviso entra descendo do alto: a conta vale para onde ele para.
   const toast = page.locator('[data-sonner-toast]').first()
   await expect.poll(async () => (await toast.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(bar.y + bar.height)
-  await tabs.getByRole('link', { name: 'Tetos', exact: true }).click({ timeout: 3000 })
-  await expect.poll(() => new URL(page.url()).pathname).toBe('/tetos')
+  await tabs.getByRole('link', { name: 'Planejamento', exact: true }).click({ timeout: 3000 })
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/planejamento')
 })
 
 test('com a janela aberta, a lente fica fora do alcance', async ({ page }) => {
@@ -239,4 +250,55 @@ test('com a janela aberta, a lente fica fora do alcance', async ({ page }) => {
   await page.getByRole('button', { name: 'Novo lançamento' }).first().click()
   await expect(page.getByRole('dialog', { name: 'Novo lançamento' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Criar' })).toHaveCount(0)
+})
+
+test('o endereço antigo /tetos?mes=2026-10 abre o Planejamento nos tetos', async ({ page }) => {
+  await login(page)
+  await page.goto('/tetos?mes=2026-10')
+  const where = () => {
+    const url = new URL(page.url())
+    return url.pathname + url.search + url.hash
+  }
+  await expect.poll(where).toBe('/planejamento?mes=2026-10#tetos')
+  const heading = page.getByRole('heading', { level: 2, name: 'Tetos' })
+  await expect(heading).toBeFocused()
+  await expect(heading).toBeInViewport()
+  // Aberto sem toque, o foco pelo código conta como visível no Chrome: o título não ganha o anel, como pede o plano.
+  await expect(heading).toHaveCSS('outline-style', 'none')
+})
+
+// No Voltar e no Avançar, o próprio navegador vai ao # da entrada: com o id do # no título (que recebe o foco), ele foca
+// o título; com o id na <section>, ele tirava o foco que a chegada tinha dado ao título, e o foco caía no body.
+test('voltando ao Planejamento pelo Voltar, o foco fica no título da seção do #', async ({ page }) => {
+  await loginAsNewUser(page)
+  await navigate(page, 'Resumo')
+  await page.getByRole('link', { name: 'Ver previsão' }).click()
+  const heading = page.getByRole('heading', { level: 2, name: 'Previsão' })
+  await expect(heading).toBeFocused()
+  await navigate(page, 'Lançamentos')
+  await page.goBack()
+  await expect.poll(() => new URL(page.url()).hash).toBe('#previsao')
+  await expect(heading).toBeFocused()
+  // O navegador pode tirar o foco um pouco depois da chegada: ele tem de continuar no título.
+  await page.waitForTimeout(500)
+  await expect(heading).toBeFocused()
+})
+
+// O favorito antigo abre a página no alto: sem tetos, o título da Previsão fica à vista, mas no pé da tela, com a seção
+// inteira abaixo da dobra. A seção tem de ir para o alto, logo abaixo da barra.
+test('no computador, o endereço antigo /previsao leva a seção Previsão ao alto da tela', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await loginAsNewUser(page)
+  await page.goto('/previsao')
+  const heading = page.getByRole('heading', { level: 2, name: 'Previsão' })
+  await expect(heading).toBeFocused()
+  const barTop = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop))
+  await expect.poll(async () => Math.abs((await heading.boundingBox())!.y - barTop)).toBeLessThanOrEqual(8)
+})
+
+test('o Importar fatura de Lançamentos abre as importações com a aba Lançamentos acesa', async ({ page }) => {
+  await login(page)
+  await openImports(page)
+  const tabs = page.getByRole('navigation', { name: 'Finanças' })
+  await expect(tabs.getByRole('link', { name: 'Lançamentos', exact: true })).toHaveAttribute('aria-current', 'page')
 })

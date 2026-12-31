@@ -57,6 +57,6 @@ test('compra no cartão conta no mês em que a fatura vence: Resumo, "Para pagar
   // Mês em que a fatura vence: entra no Resumo e no teto.
   await page.goto(`/financas?mes=${paidIn}`)
   await expect(section(page, 'Para onde foi o dinheiro').getByText(categoryName)).toBeVisible()
-  await page.goto(`/tetos?mes=${paidIn}`)
+  await page.goto(`/planejamento?mes=${paidIn}`)
   await expect(page.locator('[data-limit]').filter({ hasText: categoryName }).getByText('95%')).toBeVisible()
 })

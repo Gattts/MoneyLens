@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { login, navigate, STATEMENT_PDF } from './helpers'
+import { login, openImports, STATEMENT_PDF } from './helpers'
 
 interface Transaction {
   description: string
@@ -13,7 +13,7 @@ test('importar extrato: entrada vira receita, não lançar tira um Pix e confirm
   page,
 }) => {
   await login(page)
-  await navigate(page, 'Importar')
+  await openImports(page)
   await page.getByRole('radiogroup', { name: 'Tipo de arquivo' }).getByText('Extrato da conta').click()
   await expect(page.getByLabel('Cartão', { exact: true })).toHaveCount(0)
   await page.getByLabel('Arquivo do extrato (PDF)').setInputFiles(STATEMENT_PDF)

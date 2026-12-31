@@ -1,9 +1,18 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { createCard, expenseCategory, INVOICE_PASSWORD, INVOICE_PDF, login, navigate, unique } from './helpers'
+import {
+  createCard,
+  expenseCategory,
+  INVOICE_PASSWORD,
+  INVOICE_PDF,
+  login,
+  navigate,
+  openImports,
+  unique,
+} from './helpers'
 
 async function readInvoice(page: Page, cardName: string) {
-  await navigate(page, 'Importar')
+  await openImports(page)
   await page.getByLabel('Cartão', { exact: true }).selectOption({ label: cardName })
   await page.getByLabel('Arquivo da fatura (PDF)').setInputFiles(INVOICE_PDF)
   await page.getByRole('button', { name: 'Ler fatura' }).click()

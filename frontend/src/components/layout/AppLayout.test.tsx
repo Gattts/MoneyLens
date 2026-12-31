@@ -79,6 +79,7 @@ describe('AppLayout', () => {
     ['/faturas/7', 'Finanças'],
     ['/metas', 'Metas'],
     ['/configuracoes', null],
+    ['/categorias', null],
   ])('em %s, a barra acende %s', (path, name) => {
     renderLayout(false, path)
     const dock = screen.getByRole('navigation', { name: 'Principal' })
@@ -92,7 +93,7 @@ describe('AppLayout', () => {
     ['/financas', true],
     ['/lancamentos', true],
     ['/faturas/7', true],
-    ['/categorias', true],
+    ['/categorias', false],
     ['/', false],
     ['/metas', false],
     ['/configuracoes', false],
@@ -111,11 +112,11 @@ describe('AppLayout', () => {
   it.each([
     ['/financas', true],
     ['/lancamentos', true],
-    ['/tetos', true],
+    ['/planejamento', true],
     ['/', false],
     ['/fixas', false],
-    ['/anual', false],
-  ])('a pílula do mês aparece em /financas, /lancamentos e /tetos, e não em /: em %s, %s', (path, shown) => {
+    ['/cartoes', false],
+  ])('a pílula do mês aparece em /financas, /lancamentos e /planejamento, e não em /: em %s, %s', (path, shown) => {
     renderLayout(false, path)
     const pill = screen.queryByRole('group', { name: 'Escolher mês' })
     if (shown) expect(pill).toBeInTheDocument()
@@ -129,7 +130,10 @@ describe('AppLayout', () => {
     expect(within(dock).getByRole('link', { name: 'Finanças' })).toHaveAttribute('href', '/financas?mes=2026-10')
     expect(within(dock).getByRole('link', { name: 'Metas' })).toHaveAttribute('href', '/metas')
     const tabs = screen.getByRole('navigation', { name: 'Finanças' })
-    expect(within(tabs).getByRole('link', { name: 'Tetos' })).toHaveAttribute('href', '/tetos?mes=2026-10')
+    expect(within(tabs).getByRole('link', { name: 'Planejamento' })).toHaveAttribute(
+      'href',
+      '/planejamento?mes=2026-10',
+    )
     expect(within(tabs).getByRole('link', { name: 'Fixas' })).toHaveAttribute('href', '/fixas')
   })
 
@@ -149,7 +153,7 @@ describe('AppLayout', () => {
     ['/Lancamentos/', 'Lançamentos'],
     ['/lancamentos/', 'Lançamentos'],
     ['//financas', 'Resumo'],
-    ['/FATURAS/7', 'Importar'],
+    ['/FATURAS/7', 'Lançamentos'],
   ])(
     'maiúscula, barra no fim ou barra repetida vão para o endereço certo: em %s, as abas aparecem com %s acesa',
     (path, tab) => {
@@ -164,7 +168,10 @@ describe('AppLayout', () => {
   it('o endereço certo mantém o mês, e em // a Hoje abre com a barra do topo da capa', () => {
     renderLayout(false, '/Lancamentos/?mes=2026-10')
     const tabs = screen.getByRole('navigation', { name: 'Finanças' })
-    expect(within(tabs).getByRole('link', { name: 'Tetos' })).toHaveAttribute('href', '/tetos?mes=2026-10')
+    expect(within(tabs).getByRole('link', { name: 'Planejamento' })).toHaveAttribute(
+      'href',
+      '/planejamento?mes=2026-10',
+    )
     cleanup()
     renderLayout(false, '//')
     expect(screen.getByRole('banner')).toHaveClass('today-topbar')

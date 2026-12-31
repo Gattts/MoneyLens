@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { loginAsNewUser, navigate } from './helpers'
+import { loginAsNewUser, navigate, transactionRow } from './helpers'
 
 // A frase é lida pelo servidor de verdade, com as regras padrão de quem acaba de entrar ("UBER" vai para Transporte)
 // e o histórico da própria pessoa. Cada teste entra como uma pessoa nova.
@@ -28,7 +28,7 @@ test('lançar com uma frase na Hoje: ler, conferir, corrigir e salvar', async ({
   await expect(field(page)).toHaveValue('')
   await expect(field(page)).toBeFocused()
   await navigate(page, 'Lançamentos')
-  await expect(page.getByRole('row', { name: /Uber/ })).toHaveCount(1)
+  await expect(transactionRow(page, 'Uber')).toHaveCount(1)
 
   // Sem histórico nem regra para "almoço", a categoria fica para a pessoa escolher.
   await navigate(page, 'Hoje')

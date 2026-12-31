@@ -15,21 +15,26 @@ import { api } from '@/lib/api'
 import { useMonthParam } from '@/hooks/usePeriodParams'
 import { useCategories, useLimits, useRefreshData } from '@/lib/queries'
 import type { LimitInput, SpendingLimit } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 import { LimitBar } from './LimitBar'
 import { LimitForm } from './LimitForm'
 import { limitsSummary } from './limits-summary'
 
-export function LimitsPage() {
+/** Os tetos do mês, uma seção do Planejamento (#tetos). */
+export function LimitsSection() {
   const [month] = useMonthParam()
   const limits = useLimits(month)
   const categories = useCategories()
   const refresh = useRefreshData()
   const editor = useEditor<SpendingLimit>()
   const removal = useRemove<SpendingLimit>(api.limits.remove, 'Teto excluído.')
-  const summary = limits.data && limitsSummary(limits.data)
+  // Trocando de mês, os tetos do mês anterior ficam na tela (esmaecidos) até os do novo chegarem; a frase, os chips e
+  // as categorias livres do Novo teto esperam o novo mês.
+  const settled = limits.data && !limits.isPlaceholderData ? limits.data : null
+  const summary = settled && limitsSummary(settled)
   const counted = summary && summary.inside + summary.near + summary.over > 0 ? summary : null
-  const taken = new Set(limits.data?.map((limit) => limit.category_id))
+  const taken = new Set(settled?.map((limit) => limit.category_id))
   const available = (categories.data ?? []).filter(
     (category) => category.kind === 'expense' && !category.archived && !taken.has(category.id),
   )
@@ -51,13 +56,15 @@ export function LimitsPage() {
   )
 
   return (
-    <>
+    <section aria-labelledby="tetos" className="flex flex-col gap-6">
       <PageHeader
         title="Tetos"
+        level={2}
+        headingId="tetos"
         month={month}
         description="Quanto você quer gastar no máximo em cada categoria, por mês."
         sentence={
-          limits.isPending ? (
+          limits.isPending || limits.isPlaceholderData ? (
             <SentenceSkeleton />
           ) : (
             counted &&
@@ -102,7 +109,10 @@ export function LimitsPage() {
           {newLimit}
         </Empty>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div
+          aria-busy={limits.isPlaceholderData || undefined}
+          className={cn('grid gap-4 md:grid-cols-2 xl:grid-cols-3', limits.isPlaceholderData && 'opacity-60')}
+        >
           {limits.data.map((limit) => (
             <Card key={limit.id} data-limit className={limit.active ? undefined : 'opacity-70'}>
               <CardHeader className="flex flex-row items-center justify-between gap-2">
@@ -153,6 +163,6 @@ export function LimitsPage() {
         pending={removal.pending}
         actions={[{ label: 'Excluir', destructive: true, onConfirm: removal.confirm }]}
       />
-    </>
+    </section>
   )
 }

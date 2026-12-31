@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
-import { PlusIcon } from 'lucide-react'
+import { FileTextIcon, PlusIcon } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { Amount } from '@/components/money-display'
@@ -12,14 +13,14 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useMonthParam } from '@/hooks/usePeriodParams'
 import { api } from '@/lib/api'
-import { currentMonth, formatDate, formatMonthLabel, formatMonthName } from '@/lib/dates'
+import { currentMonth, formatDate, formatMonthLabel, formatMonthName, todayIso } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
 import { useCards, useCategories, useGoals, useMonthSummary, useRefreshData, useTransactions } from '@/lib/queries'
 import type { Transaction } from '@/lib/types'
 
 import { TransactionDialog } from './TransactionDialog'
 import { type FilterValues, TransactionFilters } from './TransactionFilters'
-import { TransactionsTable } from './TransactionsTable'
+import { TransactionsByDay } from './TransactionsByDay'
 import { transactionTotals } from './totals'
 
 type DeleteScope = 'one' | 'installments'
@@ -148,9 +149,16 @@ export function TransactionsPage() {
           )
         }
         actions={
-          <Button onClick={() => openDialog()}>
-            <PlusIcon /> Novo lançamento
-          </Button>
+          <>
+            <Button variant="outline" asChild>
+              <Link to="/faturas">
+                <FileTextIcon aria-hidden /> Importar fatura
+              </Link>
+            </Button>
+            <Button onClick={() => openDialog()}>
+              <PlusIcon /> Novo lançamento
+            </Button>
+          </>
         }
       />
 
@@ -177,11 +185,12 @@ export function TransactionsPage() {
           )}
         </Empty>
       ) : (
-        <TransactionsTable
+        <TransactionsByDay
           rows={rows}
           categories={categories.data ?? []}
           cards={cards.data ?? []}
           goals={goals.data ?? []}
+          today={todayIso()}
           onEdit={openDialog}
           onDelete={setDeleting}
         />

@@ -59,7 +59,8 @@ function MonthRow({ month }: { month: YearMonth }) {
   )
 }
 
-export function AnnualPage() {
+/** O ano mês a mês, uma seção do Planejamento (#anual), com o seletor de ano dela. */
+export function AnnualSection() {
   const [year, setYear] = useYearParam()
   const summary = useYearSummary(year)
   // Ao trocar de ano, a consulta mostra o ano anterior até o novo chegar; a frase e os chips esperam o novo.
@@ -77,9 +78,11 @@ export function AnnualPage() {
   const empty = settled !== null && settled.income.total_cents === 0 && spent === 0 && invested === 0
 
   return (
-    <>
+    <section aria-labelledby="anual" className="flex flex-col gap-6">
       <PageHeader
-        title="Balanço anual"
+        title="Anual"
+        level={2}
+        headingId="anual"
         description="O ano mês a mês."
         sentence={
           summary.isError ? undefined : !settled ? (
@@ -248,6 +251,6 @@ export function AnnualPage() {
           </SectionCard>
         </>
       )}
-    </>
+    </section>
   )
 }
