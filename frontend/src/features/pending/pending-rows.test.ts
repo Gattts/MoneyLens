@@ -107,6 +107,25 @@ describe('pendingRows', () => {
       'fixa:13:2026-11-13',
     ])
   })
+
+  it('com fixa no cartão atrasada, fatura vencida e fatura dos próximos dias juntas: a vencida, as atrasadas, o resto', () => {
+    const lateCard = occurrence({ rule_id: 7, date: '2026-11-10', payment_method: 'credit_card', card_id: 1 })
+    const todayCard = occurrence({ rule_id: 8, date: TODAY, payment_method: 'credit_card', card_id: 1 })
+    const rows = pendingRows(
+      leftover({ items: [PICPAY, OVERDUE], pending_until_today: [fixa({ rule_id: 4, date: TODAY }), fixa({})] }),
+      [todayCard, lateCard],
+      TODAY,
+    )
+    // A fixa no cartão atrasada (10/11) é a mais antiga, e mesmo assim fica atrás da fatura vencida (25/11).
+    expect(rows.map((row) => row.key)).toEqual([
+      'fatura:1:2026-11',
+      'fixaCartao:7:2026-11-10',
+      'fixa:3:2026-11-20',
+      'fixa:4:2026-11-30',
+      'fixaCartao:8:2026-11-30',
+      'fatura:2:2026-11',
+    ])
+  })
 })
 
 describe('invoiceDetail', () => {
