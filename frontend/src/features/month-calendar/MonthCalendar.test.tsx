@@ -143,6 +143,16 @@ describe('MonthCalendar', () => {
     },
   )
 
+  it('o leitor de tela ouve qual dia está escolhido, e só ele', async () => {
+    const { user } = show()
+    await user.click(await day(/^3 de dezembro/))
+    expect(screen.getByRole('button', { name: /^3 de dezembro, escolhido$/ })).toBeInTheDocument()
+    await user.click(await day(/^30 de dezembro/))
+    expect(screen.getByRole('button', { name: /^30 de dezembro, hoje, escolhido/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^3 de dezembro$/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /escolhido/ })).toHaveLength(1)
+  })
+
   it('as setas andam sem escolher; Enter escolhe; o Tab para uma vez só; não sai do mês', async () => {
     const { user } = show()
     await day(/^30 de dezembro/)
@@ -401,7 +411,9 @@ describe('MonthCalendar', () => {
       invoice({ card_id: 1, due_date: TODAY, shown_due_date: TODAY, status: 'closed', remaining_cents: 50_000 }),
     )
     show({ pending: [occurrence({ rule_id: 5, description: 'Internet', date: TODAY })] })
-    expect((await day(/^30 de dezembro/)).getAttribute('aria-label')).toBe('30 de dezembro, hoje: 2 contas a vencer')
+    expect((await day(/^30 de dezembro/)).getAttribute('aria-label')).toBe(
+      '30 de dezembro, hoje, escolhido: 2 contas a vencer',
+    )
     const fatura = within(panel()).getByText('Fatura do Nubank').closest('li')!
     expect(within(fatura).getByText('vence 30/12')).toBeInTheDocument()
     const internet = within(panel()).getByText('Internet').closest('li')!

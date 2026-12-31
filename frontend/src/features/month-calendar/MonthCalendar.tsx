@@ -188,7 +188,14 @@ export function MonthCalendar({
                         }}
                         type="button"
                         tabIndex={day === active ? 0 : -1}
-                        aria-label={dayLabel({ day, today, spentCents: cents, bills: dayBillList, hidden })}
+                        aria-label={dayLabel({
+                          day,
+                          today,
+                          spentCents: cents,
+                          bills: dayBillList,
+                          hidden,
+                          chosen: day === chosen,
+                        })}
                         onClick={() => {
                           setSelected(day)
                           setFocused(day)

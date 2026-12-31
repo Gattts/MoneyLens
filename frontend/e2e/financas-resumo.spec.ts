@@ -89,7 +89,8 @@ test('o calendário mostra o gasto de hoje e o painel do dia', async ({ page }) 
   await navigate(page, 'Resumo')
 
   const grid = page.getByRole('grid', { name: /^Dias de / })
-  await expect(grid.getByRole('button', { name: /, hoje: R\$\s32,00 em gastos/ })).toBeVisible()
+  // No mês atual, hoje já abre escolhido, e o nome do dia diz isso.
+  await expect(grid.getByRole('button', { name: /, hoje, escolhido: R\$\s32,00 em gastos/ })).toBeVisible()
   const panel = page.getByRole('region', { name: /, \d{1,2} de \p{L}+$/u })
   await expect(panel).toContainText('Almoço')
 
