@@ -262,10 +262,10 @@ test('no celular de 360 px, cada dia do calendário e cada botão das Pendência
     )
     .toEqual([])
 
-  const days = await page
-    .getByRole('grid', { name: /^Dias de / })
-    .getByRole('button')
-    .all()
+  // O `all()` não espera: a grade pode ainda ser o esqueleto (os lançamentos e as faturas do mês chegando).
+  const grid = page.getByRole('grid', { name: /^Dias de / })
+  await expect(grid.getByRole('button', { name: /, hoje/ })).toBeVisible()
+  const days = await grid.getByRole('button').all()
   expect(days.length).toBeGreaterThanOrEqual(28)
   expect.soft(await smallTargets(days.map((day, index): [string, Locator] => [`dia ${index + 1}`, day]))).toEqual([])
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)

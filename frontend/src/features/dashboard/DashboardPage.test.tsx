@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -588,6 +588,58 @@ describe('DashboardPage, quanto vai sobrar', () => {
     expect(plain((await chip(/^Receitas/)).textContent)).toBe('Receitas ↑ R$ 5.000,00')
     expect(plain((await chip(/^Gastos/)).textContent)).toBe('Gastos ↓ R$ 420,00 · R$ 300,00 previsto')
     expect(plain((await chip(/^Poupança/)).textContent)).toBe('Poupança R$ 200,00 · R$ 200,00 previsto')
+  })
+
+  it('o previsto das Receitas aparece, e o dos Gastos soma necessidades e desejos', async () => {
+    vi.mocked(api.summary.month).mockResolvedValue({
+      ...SUMMARY,
+      income: { realized_cents: 400_000, pending_cents: 100_000, total_cents: 500_000 },
+      needs: { realized_cents: 10_000, pending_cents: 30_000, total_cents: 40_000 },
+      wants: { realized_cents: 0, pending_cents: 5_000, total_cents: 5_000 },
+    })
+    renderAt('/financas?mes=2026-08')
+    expect(plain((await chip(/^Receitas/)).textContent)).toBe('Receitas ↑ R$ 5.000,00 · R$ 1.000,00 previsto')
+    expect(plain((await chip(/^Gastos/)).textContent)).toBe('Gastos ↓ R$ 450,00 · R$ 350,00 previsto')
+  })
+
+  it('na troca de mês, os chips somem até o resumo do mês novo chegar', async () => {
+    vi.mocked(api.summary.month)
+      .mockReset()
+      .mockResolvedValueOnce({
+        ...SUMMARY,
+        income: { realized_cents: 500_000, pending_cents: 0, total_cents: 500_000 },
+      })
+      .mockReturnValue(new Promise<MonthSummary>(() => {}))
+    const user = userEvent.setup()
+    renderAt('/financas?mes=2026-08')
+    expect(plain((await chip(/^Receitas/)).textContent)).toBe('Receitas ↑ R$ 5.000,00')
+    await user.click(screen.getByRole('button', { name: 'Próximo mês' }))
+    await waitFor(() => expect(screen.queryByText(/^Receitas/, { selector: '[data-slot="chip"]' })).toBeNull())
+  })
+
+  it('quando o Confirmar tira a última pendência, o foco vai para o dia de hoje no calendário', async () => {
+    const academia = { rule_id: 4, description: 'Academia', date: todayIso(), amount_cents: -9_000 }
+    // A lista esvazia só depois da confirmação (o Resumo busca o "Vai sobrar" mais de uma vez ao abrir).
+    let confirmed = false
+    vi.mocked(api.leftover.get).mockImplementation(async () =>
+      leftover({ items: [], pending_until_today: confirmed ? [] : [academia] }),
+    )
+    vi.mocked(api.recurring.confirm)
+      .mockReset()
+      .mockImplementation(async () => {
+        confirmed = true
+        return {} as Transaction
+      })
+    const user = userEvent.setup()
+    renderAt(`/?mes=${currentMonth()}`)
+    const outstanding = await screen.findByRole('region', { name: 'Pendências' })
+    await screen.findByRole('grid')
+    within(outstanding).getByRole('button', { name: 'Confirmar Academia' }).focus()
+    await user.keyboard('{Enter}')
+    expect(api.recurring.confirm).toHaveBeenCalledExactlyOnceWith(4, { month: currentMonth() })
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Pendências' })).toBeNull())
+    await waitFor(() => expect(document.activeElement).toHaveAccessibleName(/, hoje/))
+    expect(document.activeElement?.closest('[role="grid"]')).not.toBeNull()
   })
 
   it('não há mais a fileira de cards de número', async () => {

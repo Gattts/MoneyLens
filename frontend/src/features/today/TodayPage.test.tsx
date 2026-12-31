@@ -247,6 +247,22 @@ describe('TodayPage', () => {
     expect(await screen.findByText('Seu saldo é de 20/11')).toBeInTheDocument()
   })
 
+  it('os avisos esperam também o resumo do mês anterior, que traz as fixas no cartão de lá', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(STALE)
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    vi.mocked(api.summary.month).mockImplementation(async (month: string) => {
+      if (month === '2026-10') await held
+      return monthSummary({ month })
+    })
+    show()
+    expect(await sentence()).toBe('Vai faltar ↓ R$ 150,00 até 24/12.')
+    await act(async () => vi.advanceTimersByTimeAsync(50))
+    expect(screen.queryByRole('region', { name: 'Aviso' })).toBeNull()
+    await act(async () => release())
+    expect(await screen.findByText('Seu saldo é de 20/11')).toBeInTheDocument()
+  })
+
   it('com 2 pendências, o aviso do topo diz Você tem 2 pendências e a seta leva a Finanças', async () => {
     // Uma fixa atrasada do "Vai sobrar" e uma fixa no cartão a confirmar, que vem do resumo do mês.
     vi.mocked(api.leftover.get).mockResolvedValue(

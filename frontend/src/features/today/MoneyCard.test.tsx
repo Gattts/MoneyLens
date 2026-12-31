@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -154,6 +154,15 @@ describe('MoneyCard', () => {
     vi.mocked(api.transactions.list).mockImplementation(() => new Promise<Transaction[]>(() => {}))
     show()
     expect(await screen.findByRole('heading', { level: 2, name: 'Dinheiro' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Carregando')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText('Saldo de hoje')).toBeNull()
+  })
+
+  it('com o Vai sobrar já aqui e os lançamentos ainda chegando, o card segue no esqueleto', async () => {
+    vi.mocked(api.transactions.list).mockImplementation(() => new Promise<Transaction[]>(() => {}))
+    show()
+    await waitFor(() => expect(api.leftover.get).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.getByLabelText('Carregando')).toHaveAttribute('aria-busy', 'true')
     expect(screen.queryByText('Saldo de hoje')).toBeNull()
   })

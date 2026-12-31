@@ -148,6 +148,12 @@ describe('as fixas no cartão', () => {
     expect(cardFixasUntil(TODAY, [[prev, pix, later], [prev]])).toEqual([prev])
   })
 
+  it('cardFixasUntil traz a de hoje, e a mesma regra a confirmar em dois meses entra duas vezes', () => {
+    const today = occurrence({ rule_id: 7, date: TODAY, payment_method: 'credit_card', card_id: 1 })
+    const october = occurrence({ rule_id: 7, date: '2026-10-30', payment_method: 'credit_card', card_id: 1 })
+    expect(cardFixasUntil(TODAY, [[today], [october]])).toEqual([today, october])
+  })
+
   it('signedCents deixa a saída negativa e a entrada positiva', () => {
     expect(signedCents({ kind: 'expense', amount_cents: 4_500 })).toBe(-4_500)
     expect(signedCents({ kind: 'income', amount_cents: 4_500 })).toBe(4_500)

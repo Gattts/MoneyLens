@@ -32,11 +32,15 @@ test('as Pendências confirmam a fixa atrasada, e ela some', async ({ page }) =>
   const outstanding = page.getByRole('region', { name: 'Pendências', exact: true })
   const late = outstanding.getByRole('listitem').filter({ hasText: /era para \d\d\/\d\d/ })
   await expect(late).toHaveCount(1)
+  // A mesma regra também vence hoje: as duas linhas têm o mesmo Confirmar.
+  await expect(outstanding.getByRole('button', { name: `Confirmar ${description}` })).toHaveCount(2)
   await late.getByRole('button', { name: `Confirmar ${description}` }).click()
   await expect(late.getByLabel('Dia em que o dinheiro saiu')).toBeVisible()
   await late.getByRole('button', { name: `Confirmar ${description}` }).click()
   await expect(page.getByText(`“${description}” confirmada.`)).toBeVisible()
   await expect(outstanding.getByRole('listitem').filter({ hasText: /era para \d\d\/\d\d/ })).toHaveCount(0)
+  // Só a atrasada saiu: a de hoje continua no bloco.
+  await expect(outstanding.getByRole('button', { name: `Confirmar ${description}` })).toHaveCount(1)
 })
 
 test('a fixa de hoje confirma num clique nas Pendências, e some também do painel do dia', async ({ page }) => {
@@ -58,9 +62,14 @@ test('a fixa de hoje confirma num clique nas Pendências, e some também do pain
   await navigate(page, 'Resumo')
 
   const outstanding = page.getByRole('region', { name: 'Pendências', exact: true })
+  // Antes: a fixa de hoje está nas Pendências e no painel do dia (hoje vem escolhido).
+  const panel = page.getByRole('region', { name: /, \d{1,2} de \p{L}+$/u })
+  await expect(panel.getByRole('button', { name: `Confirmar ${description}` })).toBeVisible()
   await outstanding.getByRole('button', { name: `Confirmar ${description}` }).click()
   await expect(page.getByText(`“${description}” confirmada.`)).toBeVisible()
   await expect(page.getByRole('button', { name: `Confirmar ${description}` })).toHaveCount(0)
+  // Depois: o painel do dia mostra a fixa confirmada entre os lançamentos de hoje.
+  await expect(panel.getByRole('list', { name: 'Lançamentos' })).toContainText(description)
 })
 
 test('o calendário mostra o gasto de hoje e o painel do dia', async ({ page }) => {

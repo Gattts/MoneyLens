@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,9 @@ import { card, entry, invoice } from '@/features/today/test-data'
 import { api, ApiError } from '@/lib/api'
 import { setValuesHidden } from '@/lib/hidden-values'
 import type { PendingOccurrence, Transaction } from '@/lib/types'
+import { spokenText } from '@/test/spoken-text'
 
+import { SPEND_MIX } from './calendar'
 import { MonthCalendar } from './MonthCalendar'
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }))
@@ -233,6 +235,8 @@ describe('MonthCalendar', () => {
       .mockRejectedValueOnce(new ApiError(500, 'Erro no servidor.'))
       .mockResolvedValue(invoice({ card_id: 1, shown_due_date: '2026-12-31', due_date: '2026-12-31' }))
     const { user } = show()
+    // O aviso diz o erro da fatura, e não uma mensagem genérica.
+    expect(await screen.findByRole('alert')).toHaveTextContent('Erro no servidor.')
     await user.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
     expect((await day(/^31 de dezembro/)).getAttribute('aria-label')).toBe('31 de dezembro: 1 conta a vencer')
     expect(api.transactions.list).toHaveBeenCalledTimes(1)
@@ -251,6 +255,135 @@ describe('MonthCalendar', () => {
     show()
     await screen.findByRole('heading', { level: 3, name: 'Quarta-feira, 30 de dezembro' })
     expect(within(panel()).getByText('Nada neste dia.')).toBeInTheDocument()
+  })
+
+  it('o tom do dia segue o nível do gasto, e os pontos marcam a conta a vencer e a vencida', async () => {
+    vi.mocked(api.transactions.list).mockResolvedValue([
+      entry({ id: 1, date: '2026-12-14', amount_cents: 12_000 }),
+      entry({ id: 2, date: '2026-12-15', amount_cents: 1_000 }),
+    ])
+    show({
+      pending: [
+        occurrence({ rule_id: 5, description: 'Internet', date: '2026-12-02' }),
+        occurrence({ rule_id: 6, description: 'Seguro', date: '2026-12-31' }),
+      ],
+    })
+    const tone = async (name: RegExp) =>
+      (await day(name)).querySelector<HTMLElement>('[data-spend]')!.style.backgroundColor
+    expect(await tone(/^14 de dezembro/)).toContain(`var(--expense) ${SPEND_MIX[2] * 100}%`)
+    expect(await tone(/^15 de dezembro/)).toContain(`var(--expense) ${SPEND_MIX[0] * 100}%`)
+    expect(await tone(/^16 de dezembro/)).toBe('')
+    // Os pontos ficam escondidos do leitor de tela (o nome do dia já diz as contas); a cor diz qual é qual.
+    const dots = async (name: RegExp) =>
+      Array.from((await day(name)).querySelectorAll('[aria-hidden="true"] > span'), (dot) =>
+        dot.classList.contains('bg-expense') ? 'vencida' : dot.classList.contains('bg-primary') ? 'a vencer' : '?',
+      )
+    expect(await dots(/^2 de dezembro/)).toEqual(['vencida'])
+    expect(await dots(/^31 de dezembro/)).toEqual(['a vencer'])
+    expect(await dots(/^16 de dezembro/)).toEqual([])
+  })
+
+  it('a fixa e a fatura de hoje são contas a vencer, e não vencidas', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK])
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({ card_id: 1, due_date: TODAY, shown_due_date: TODAY, status: 'closed', remaining_cents: 50_000 }),
+    )
+    show({ pending: [occurrence({ rule_id: 5, description: 'Internet', date: TODAY })] })
+    expect((await day(/^30 de dezembro/)).getAttribute('aria-label')).toBe('30 de dezembro, hoje: 2 contas a vencer')
+    const fatura = within(panel()).getByText('Fatura do Nubank').closest('li')!
+    expect(within(fatura).getByText('vence 30/12')).toBeInTheDocument()
+    const internet = within(panel()).getByText('Internet').closest('li')!
+    expect(within(internet).getByText('a confirmar')).toBeInTheDocument()
+  })
+
+  it('a fixa atrasada confirma pelo painel com o dia que a pessoa escolheu', async () => {
+    const { user } = show({ pending: [occurrence({ rule_id: 5, description: 'Internet', date: '2026-12-02' })] })
+    await user.click(await day(/^2 de dezembro/))
+    expect(within(panel()).queryByText('Nada neste dia.')).toBeNull()
+    const internet = within(panel()).getByText('Internet').closest('li')!
+    expect(spokenText(internet)).toContain('saída, R$ 45,90')
+    await user.click(within(internet).getByRole('button', { name: 'Confirmar Internet' }))
+    fireEvent.change(within(internet).getByLabelText('Dia em que o dinheiro saiu'), { target: { value: '2026-12-04' } })
+    await user.click(within(internet).getByRole('button', { name: 'Confirmar Internet' }))
+    expect(api.recurring.confirm).toHaveBeenCalledExactlyOnceWith(5, { month: '2026-12', date: '2026-12-04' })
+  })
+
+  it('a fatura do painel é uma saída, e Marcar como paga abre a janela no mês dela', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK])
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({
+        card_id: 1,
+        month: '2026-11',
+        shown_due_date: '2026-12-10',
+        status: 'overdue',
+        remaining_cents: 50_000,
+      }),
+    )
+    const { user } = show()
+    await user.click(await day(/^10 de dezembro/))
+    const row = within(panel()).getByText('Fatura do Nubank').closest('li')!
+    expect(spokenText(row)).toContain('saída, R$ 500,00')
+    await user.click(within(row).getByRole('button', { name: 'Marcar como paga' }))
+    // O Nubank das fixtures tem a fatura de outubro aberta; a do dia 10 é a de novembro.
+    const dialog = await screen.findByRole('dialog', { name: 'Fatura Nubank' })
+    expect(within(dialog).getByText('Fatura de novembro de 2026')).toBeInTheDocument()
+  })
+
+  it('a fatura paga em parte diz isso no painel', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK])
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({ card_id: 1, shown_due_date: '2026-12-10', status: 'partially_paid', remaining_cents: 20_000 }),
+    )
+    const { user } = show()
+    await user.click(await day(/^10 de dezembro/))
+    const row = within(panel()).getByText('Fatura do Nubank').closest('li')!
+    expect(within(row).getByText('venceu em 10/12, paga em parte')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['os lançamentos', () => vi.mocked(api.transactions.list).mockRejectedValueOnce(new ApiError(500, 'Erro.'))],
+    ['os cartões', () => vi.mocked(api.cards.list).mockRejectedValueOnce(new ApiError(500, 'Erro.'))],
+  ])('se %s falham, Tentar de novo busca outra vez e o calendário aparece', async (_, fail) => {
+    fail()
+    const { user } = show()
+    await user.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
+    expect(await day(/^30 de dezembro/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['os cartões', () => vi.mocked(api.cards.list).mockImplementation(() => new Promise(() => {}))],
+    [
+      'a fatura do mês',
+      () => {
+        vi.mocked(api.cards.list).mockResolvedValue([NUBANK])
+        vi.mocked(api.cards.invoice).mockImplementation(() => new Promise(() => {}))
+      },
+    ],
+  ])('enquanto espera %s, o calendário é o esqueleto, e não uma grade sem as contas', async (_, hold) => {
+    hold()
+    show()
+    await waitFor(() => expect(api.transactions.list).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('grid')).toBeNull()
+  })
+
+  it('o cartão arquivado fica fora do calendário', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK, card({ id: 3, name: 'Inter', archived: true })])
+    vi.mocked(api.cards.invoice).mockImplementation((id: number) =>
+      id === 3
+        ? Promise.resolve(invoice({ card_id: 3, shown_due_date: '2026-12-31', due_date: '2026-12-31' }))
+        : Promise.reject(new ApiError(404, 'Nenhuma fatura vence neste mês.')),
+    )
+    show()
+    expect((await day(/^31 de dezembro/)).getAttribute('aria-label')).toBe('31 de dezembro')
+    expect(api.cards.invoice).not.toHaveBeenCalledWith(3, expect.anything())
+  })
+
+  it('as setas e o Home não rolam a página', async () => {
+    show()
+    const today = await day(/^30 de dezembro/)
+    expect(fireEvent.keyDown(today, { key: 'ArrowDown' })).toBe(false)
+    expect(fireEvent.keyDown(today, { key: 'Home' })).toBe(false)
   })
 
   it('a legenda explica o ponto, o ponto vermelho e o tom', async () => {

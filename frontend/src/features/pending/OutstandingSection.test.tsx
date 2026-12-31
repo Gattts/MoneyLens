@@ -10,6 +10,7 @@ import { useConfirmFixa } from '@/features/recurring/useConfirmFixa'
 import { card, invoice } from '@/features/today/test-data'
 import { api } from '@/lib/api'
 import type { Invoice, PendingFixa, Transaction } from '@/lib/types'
+import { spokenText } from '@/test/spoken-text'
 
 import { OutstandingSection } from './OutstandingSection'
 
@@ -349,6 +350,87 @@ describe('OutstandingSection', () => {
     vi.mocked(api.summary.month).mockRejectedValue(new Error('falhou'))
     show()
     expect(await screen.findByRole('button', { name: 'Confirmar Aluguel' })).toBeInTheDocument()
+  })
+
+  it('cada linha diz a direção do dinheiro: a fixa de saída, a de entrada e a no cartão', async () => {
+    const streaming = occurrence({
+      rule_id: 7,
+      description: 'Streaming',
+      date: '2026-11-29',
+      payment_method: 'credit_card',
+      card_id: 1,
+      payment_month: '2026-12',
+    })
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        items: [],
+        pending_until_today: [fixa({}), fixa({ rule_id: 5, description: 'Salário', amount_cents: 300_000 })],
+      }),
+    )
+    vi.mocked(api.summary.month).mockImplementation((month: string) =>
+      Promise.resolve(monthSummary({ month, pending: month === '2026-11' ? [streaming] : [] })),
+    )
+    show()
+    const region = await screen.findByRole('region', { name: 'Pendências' })
+    const line = (name: string) => within(region).getByText(name).closest('li')!
+    expect(spokenText(line('Internet'))).toContain('saída, R$ 99,90')
+    expect(spokenText(line('Salário'))).toContain('entrada, R$ 3.000,00')
+    expect(spokenText(line('Streaming'))).toContain('saída, R$ 45,90')
+  })
+
+  it.each([
+    ['vencida', OVERDUE, { name: 'Marcar como paga' }],
+    ['dos próximos dias', { ...PICPAY, card_id: 1 }, { name: /Fatura do PicPay/ }],
+  ])('a fatura %s abre a janela no mês da linha, e não na fatura aberta do cartão', async (_, item, target) => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [item] }))
+    vi.mocked(api.cards.invoice).mockResolvedValue(invoice({ card_id: 1, status: 'overdue' }))
+    const { user } = show()
+    await user.click(await screen.findByRole('button', target))
+    // O Nubank das fixtures tem a fatura de outubro aberta; as duas linhas são da fatura de novembro.
+    const dialog = await screen.findByRole('dialog', { name: 'Fatura Nubank' })
+    expect(within(dialog).getByText('Fatura de novembro de 2026')).toBeInTheDocument()
+  })
+
+  it('se a pessoa põe o foco em outro lugar antes de a lista nova chegar, o foco fica onde ela pôs', async () => {
+    const both = [
+      fixa({ rule_id: 4, description: 'Academia', date: TODAY }),
+      fixa({ rule_id: 6, description: 'Seguro', date: TODAY }),
+    ]
+    let release: () => void = () => {}
+    vi.mocked(api.leftover.get)
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve(leftover({ items: [], pending_until_today: both.slice(1) }))
+          }),
+      )
+      .mockResolvedValueOnce(leftover({ items: [], pending_until_today: both }))
+    const { user } = show()
+    ;(await screen.findByRole('button', { name: 'Confirmar Academia' })).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(api.leftover.get).toHaveBeenCalledTimes(2))
+    screen.getByRole('button', { name: 'Depois' }).focus()
+    await act(async () => release())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirmar Seguro' })).toBeEnabled())
+    expect(screen.getByRole('button', { name: 'Depois' })).toHaveFocus()
+  })
+
+  it('o bloco espera também os resumos do mês, para a fixa no cartão não entrar depois das outras', async () => {
+    const streaming = occurrence({ rule_id: 7, date: '2026-11-28', payment_method: 'credit_card', card_id: 1 })
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [], pending_until_today: [fixa({})] }))
+    vi.mocked(api.summary.month).mockImplementation(async (month: string) => {
+      await held
+      return monthSummary({ month, pending: month === '2026-11' ? [streaming] : [] })
+    })
+    show()
+    await waitFor(() => expect(api.leftover.get).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('region', { name: 'Pendências' })).toBeNull()
+    await act(async () => release())
+    const region = await screen.findByRole('region', { name: 'Pendências' })
+    expect(within(region).getAllByRole('listitem')).toHaveLength(2)
   })
 
   it('com erro no Vai sobrar, Tentar de novo busca outra vez', async () => {
