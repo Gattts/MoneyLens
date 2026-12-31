@@ -92,13 +92,20 @@ test('fixa aparece prevista no painel e é confirmada uma única vez', async ({ 
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByText('Fixa criada.')).toBeVisible()
 
+  // No mês atual, a fixa que ainda vai vencer se confirma pelo dia dela no calendário do Resumo.
   await navigate(page, 'Resumo')
+  await page
+    .getByRole('grid', { name: /^Dias de / })
+    .getByRole('button')
+    .last()
+    .click()
+  const panel = page.getByRole('region', { name: /, \d{1,2} de \p{L}+$/u })
   const confirmRequests: string[] = []
   page.on('request', (request) => request.url().includes('/confirm') && confirmRequests.push(request.url()))
-  const confirm = page.getByRole('button', { name: `Confirmar ${description}` })
+  const confirm = panel.getByRole('button', { name: `Confirmar ${description}` })
   await confirm.dblclick()
   await expect(page.getByText(`“${description}” confirmada.`)).toBeVisible()
-  await expect(confirm).toHaveCount(0)
+  await expect(page.getByRole('button', { name: `Confirmar ${description}` })).toHaveCount(0)
   await expect(page.getByText(/conflita|já foi confirmada/)).toHaveCount(0)
   expect(confirmRequests).toHaveLength(1)
   await navigate(page, 'Lançamentos')
