@@ -137,6 +137,8 @@ export function MonthCalendar({
   const bills = dayBills(month, pending, invoices.data, today)
 
   function onKeyDown(event: KeyboardEvent<HTMLTableElement>) {
+    // Alt+← volta a página, Ctrl+End vai ao fim dela: com um modificador, a tecla é do navegador.
+    if (event.altKey || event.ctrlKey || event.metaKey) return
     const offset = offsetOf(event.key, active)
     if (offset === null) return
     event.preventDefault()

@@ -121,6 +121,28 @@ describe('MonthCalendar', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Terça-feira, 3 de novembro' })).toBeInTheDocument()
   })
 
+  it.each(['Alt', 'Control', 'Meta'])(
+    'com o %s apertado, as setas e o End são do navegador: o foco fica no dia, e o evento não é barrado',
+    async (modifier) => {
+      show()
+      const today = await day(/^30 de dezembro/)
+      today.focus()
+      for (const key of ['ArrowLeft', 'End']) {
+        const event = new KeyboardEvent('keydown', {
+          key,
+          bubbles: true,
+          cancelable: true,
+          altKey: modifier === 'Alt',
+          ctrlKey: modifier === 'Control',
+          metaKey: modifier === 'Meta',
+        })
+        act(() => void today.dispatchEvent(event))
+        expect(event.defaultPrevented, key).toBe(false)
+        expect(document.activeElement, key).toBe(today)
+      }
+    },
+  )
+
   it('as setas andam sem escolher; Enter escolhe; o Tab para uma vez só; não sai do mês', async () => {
     const { user } = show()
     await day(/^30 de dezembro/)
