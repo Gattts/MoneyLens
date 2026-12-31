@@ -58,7 +58,7 @@ function thermometerText({ status, spending_pct, limit_pct }: Thermometer): stri
 }
 
 /** " · R$ 300,00 previsto", quando parte do valor do chip ainda é prevista. */
-function Pending({ cents }: { cents: number }) {
+function ForecastSuffix({ cents }: { cents: number }) {
   if (cents <= 0) return null
   return (
     <>
@@ -84,15 +84,15 @@ function SummaryChips({ summary, stat }: { summary: MonthSummary; stat: Leftover
           tone={summary.income.total_cents > 0 ? 'income' : undefined}
           spoken={false}
         />
-        <Pending cents={summary.income.pending_cents} />
+        <ForecastSuffix cents={summary.income.pending_cents} />
       </Chip>
       <Chip>
         Gastos <Amount cents={spending} tone={spending > 0 ? 'expense' : undefined} spoken={false} />
-        <Pending cents={spendingPending} />
+        <ForecastSuffix cents={spendingPending} />
       </Chip>
       <Chip>
         Poupança <Amount cents={summary.savings.total_cents} tone="savings" spoken={false} />
-        <Pending cents={summary.savings.pending_cents} />
+        <ForecastSuffix cents={summary.savings.pending_cents} />
       </Chip>
       <Chip tone={stat.hintDanger ? 'expense' : undefined}>
         {stat.hint}
@@ -162,7 +162,7 @@ function BudgetSection({ summary }: { summary: MonthSummary }) {
 const occurrenceKey = (occurrence: PendingOccurrence) => `${occurrence.rule_id}-${occurrence.date}`
 
 /** As fixas a confirmar de um mês que não é o atual (no mês atual, elas ficam nas Pendências e no calendário). */
-function PendingSection({ pending }: { pending: PendingOccurrence[] }) {
+function FixasToConfirmSection({ pending }: { pending: PendingOccurrence[] }) {
   const refresh = useRefreshData()
   const confirm = useMutation({
     mutationFn: ({ occurrence, date }: { occurrence: PendingOccurrence; date?: string }) => {
@@ -522,7 +522,7 @@ export function DashboardPage() {
               <CategoriesSection summary={summary.data} />
             </div>
             <div data-dashboard-column className="flex flex-col gap-4">
-              {isCurrent ? <LeftoverCard /> : <PendingSection pending={summary.data.pending} />}
+              {isCurrent ? <LeftoverCard /> : <FixasToConfirmSection pending={summary.data.pending} />}
               {isCurrent && <ForecastCard />}
               <CardsSection month={month} />
               <DeferredSection deferred={summary.data.deferred} />
