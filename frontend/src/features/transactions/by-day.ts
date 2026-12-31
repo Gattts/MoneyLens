@@ -23,7 +23,11 @@ function dayLabel(date: string, today: string): string {
  */
 export function groupByDay(rows: Transaction[], today: string): DayGroup[] {
   const byDate = new Map<string, Transaction[]>()
-  for (const row of rows) byDate.set(row.date, [...(byDate.get(row.date) ?? []), row])
+  for (const row of rows) {
+    const day = byDate.get(row.date)
+    if (day) day.push(row)
+    else byDate.set(row.date, [row])
+  }
   return [...byDate].map(([date, dayRows]) => {
     const sum = (tone: 'expense' | 'income') =>
       dayRows.filter((row) => entryTone(row) === tone).reduce((total, row) => total + row.amount_cents, 0)

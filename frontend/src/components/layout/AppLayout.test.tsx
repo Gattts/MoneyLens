@@ -115,7 +115,7 @@ describe('AppLayout', () => {
     ['/planejamento', true],
     ['/', false],
     ['/fixas', false],
-    ['/anual', false],
+    ['/cartoes', false],
   ])('a pílula do mês aparece em /financas, /lancamentos e /planejamento, e não em /: em %s, %s', (path, shown) => {
     renderLayout(false, path)
     const pill = screen.queryByRole('group', { name: 'Escolher mês' })

@@ -4,7 +4,7 @@ import { login, navigate } from './helpers'
 
 const pad = (value: number) => String(value).padStart(2, '0')
 
-test('a previsão do mês aparece resumida no Resumo e completa na página Previsão, com o modelo base', async ({
+test('a previsão do mês aparece resumida no Resumo e completa na seção Previsão do Planejamento, com o modelo base', async ({
   page,
 }) => {
   await login(page)

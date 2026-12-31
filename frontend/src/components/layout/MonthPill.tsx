@@ -9,8 +9,9 @@ function capitalize(text: string) {
 }
 
 /**
- * O mês das páginas com mês, no centro da barra do topo. Troca só o ?mes= do endereço (o resto fica). No celular, o
- * mês aparece abreviado e o "Mês atual" vira ícone, para a barra caber em 390px; o leitor de tela ouve o nome inteiro.
+ * O mês das páginas com mês, no centro da barra do topo. Troca só o ?mes= do endereço: o resto do ? fica, e o # sai
+ * (o setSearchParams navega para "?…"). No celular, o mês aparece abreviado e o "Mês atual" vira ícone, para a barra
+ * caber em 390px; o leitor de tela ouve o nome inteiro.
  */
 export function MonthPill() {
   const [month, setMonth] = useMonthParam()

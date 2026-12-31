@@ -898,3 +898,35 @@ test('no celular de 360 × 740, chegando pelo endereço antigo /previsao, o tít
   const barTop = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop))
   await expect.poll(async () => Math.abs((await heading.boundingBox())!.y - barTop)).toBeLessThanOrEqual(8)
 })
+
+test('no celular de 360 px, o total do dia fica inteiro numa linha: "saiu" não se separa do valor', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await loginAsNewUser(page)
+  // Um mês passado, só desta conta: o dia de nome mais comprido ("Segunda-feira, 29 de setembro") com um valor de 5
+  // dígitos, que no celular de 360 px não cabe na mesma linha do nome.
+  const created = await page.request.post('/api/transactions', {
+    data: {
+      description: unique('Notebook'),
+      kind: 'expense',
+      amount_cents: 1_253_499,
+      date: '2025-09-29',
+      category_id: await expenseCategory(page),
+      payment_method: 'pix',
+    },
+  })
+  expect(created.ok()).toBe(true)
+  await page.goto('/lancamentos?mes=2025-09')
+  const day = page.getByRole('region', { name: 'Segunda-feira, 29 de setembro' })
+  await expect(day).toContainText('saiu R$ 12.534,99')
+  const total = day.locator('span').filter({ hasText: /^saiu/ }).first()
+  // A palavra e o valor na mesma linha: o topo de "saiu" é o topo do valor.
+  const tops = await total.evaluate((node) => {
+    const word = document.createRange()
+    word.setStart(node.firstChild!, 0)
+    word.setEnd(node.firstChild!, 'saiu'.length)
+    return [word.getBoundingClientRect().top, node.lastElementChild!.getBoundingClientRect().top].map(Math.round)
+  })
+  expect(tops[0]).toBe(tops[1])
+})

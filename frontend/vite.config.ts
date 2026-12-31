@@ -13,7 +13,7 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         // React num arquivo próprio: mudar o código do app não invalida o cache dele no navegador.
-        // As demais bibliotecas ficam com a divisão automática (o Recharts só baixa no balanço anual).
+        // As demais bibliotecas ficam com a divisão automática (o Recharts baixa com o Planejamento, por causa do gráfico do Anual).
         codeSplitting: {
           groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/ }],
         },

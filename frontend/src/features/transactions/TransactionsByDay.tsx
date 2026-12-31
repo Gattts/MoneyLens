@@ -47,7 +47,8 @@ export function TransactionsByDay({ rows, categories, cards, goals, today, onEdi
                 {day.label}
               </h2>
               {day.total && (
-                <span className="text-sm text-muted-foreground">
+                // Inteiro numa linha: no celular estreito, quem quebra é o nome do dia, e não "saiu" longe do valor.
+                <span className="shrink-0 text-sm whitespace-nowrap text-muted-foreground">
                   {day.total.kind === 'expense' ? 'saiu' : 'entrou'} <Amount cents={day.total.cents} spoken={false} />
                 </span>
               )}

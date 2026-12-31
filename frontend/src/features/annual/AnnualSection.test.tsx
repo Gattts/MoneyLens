@@ -70,7 +70,7 @@ beforeAll(() => {
 })
 
 describe('AnnualSection', () => {
-  it('Balanço anual: o saldo negativo de um mês sai com ↓ e sem "-"', async () => {
+  it('Anual: o saldo negativo de um mês sai com ↓ e sem "-"', async () => {
     vi.mocked(api.summary.year).mockResolvedValue(summary())
     renderPage()
     const february = (await screen.findByText('fevereiro')).closest('tr')!
