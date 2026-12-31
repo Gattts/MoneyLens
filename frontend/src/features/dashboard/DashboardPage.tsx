@@ -57,13 +57,15 @@ function thermometerText({ status, spending_pct, limit_pct }: Thermometer): stri
   return `Necessidades e desejos somam ${pct}% da renda prevista. Seu plano é gastar até ${limit_pct}%.`
 }
 
-/** " · R$ 300,00 previsto", quando parte do valor do chip ainda é prevista. */
+/**
+ * ", dos quais R$ 300,00 previstos", quando parte do valor do chip ainda é prevista. O "dos quais" diz que é uma parte
+ * do valor: com o "·" de antes, o chip era lido como uma soma.
+ */
 function ForecastSuffix({ cents }: { cents: number }) {
   if (cents <= 0) return null
   return (
     <>
-      {' '}
-      · <Amount cents={cents} /> previsto
+      , dos quais <Amount cents={cents} /> previstos
     </>
   )
 }
