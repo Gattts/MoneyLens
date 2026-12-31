@@ -561,6 +561,20 @@ describe('OutstandingSection', () => {
     expect(screen.queryByRole('button', { name: /Ver mais/ })).toBeNull()
   })
 
+  it('depois do Ver mais, o foco vai para a 1ª linha nova, e não cai no começo da página', async () => {
+    const pending = [1, 2, 3, 4, 5, 6].map((id) => fixa({ rule_id: id, description: `Fixa ${id}`, date: TODAY }))
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [], pending_until_today: pending }))
+    const { user } = show()
+    const more = await screen.findByRole('button', { name: 'Ver mais 2 pendências' })
+    more.focus()
+    await user.keyboard('{Enter}')
+    const fifth = screen.getByText('Fixa 5').closest('li')!
+    await waitFor(() => expect(fifth).toHaveFocus())
+    // Daí, o Tab segue para o Confirmar da própria linha.
+    await user.tab()
+    expect(within(fifth).getByRole('button', { name: 'Confirmar Fixa 5' })).toHaveFocus()
+  })
+
   it('com uma linha escondida, o Ver mais fala no singular', async () => {
     const pending = [1, 2, 3, 4, 5].map((id) => fixa({ rule_id: id, description: `Fixa ${id}`, date: TODAY }))
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [], pending_until_today: pending }))

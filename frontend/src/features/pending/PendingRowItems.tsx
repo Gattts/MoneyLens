@@ -11,6 +11,12 @@ import type { Bucket, Card, LeftoverItem, PendingFixa, PendingOccurrence } from 
 
 import { fixaDetail, invoiceDetail, signedCents } from './pending-rows'
 
+/**
+ * Cada linha pode receber o foco (fora da ordem do Tab): depois do "Ver mais", o foco vai para a 1ª linha nova, e o
+ * leitor de tela lê a linha inteira antes dos botões dela.
+ */
+const ROW = 'rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+
 // No celular, alvo de toque de pelo menos 44px (spec 8.11): os botões crescem até 44px de altura.
 const TOUCH = 'max-md:min-h-11'
 
@@ -57,7 +63,7 @@ export function FixaRow({
 }) {
   const kind = fixa.amount_cents > 0 ? 'income' : 'expense'
   return (
-    <li className="flex flex-col gap-2 py-2.5">
+    <li tabIndex={-1} className={`flex flex-col gap-2 py-2.5 ${ROW}`}>
       <RowText
         name={fixa.description}
         detail={fixaDetail(fixa, today)}
@@ -91,7 +97,7 @@ export function CardFixaRow({
   onConfirm: (date?: string) => void
 }) {
   return (
-    <li className="flex flex-col gap-2 py-2.5">
+    <li tabIndex={-1} className={`flex flex-col gap-2 py-2.5 ${ROW}`}>
       <RowText
         name={occurrence.description}
         detail={fixaDetail(occurrence, today)}
@@ -134,7 +140,7 @@ export function InvoiceRow({
   const invoice = useInvoice(item.card_id ?? 0, { month: item.invoice_month ?? undefined })
   if (invoice.isPending) {
     return (
-      <li className="py-2.5">
+      <li tabIndex={-1} className={`py-2.5 ${ROW}`}>
         <Skeleton className="h-9 w-full" />
       </li>
     )
@@ -150,7 +156,7 @@ export function InvoiceRow({
   if (kind === 'upcoming' && !(card && month)) {
     // Sem o cartão carregado, a próxima fatura fica com o caminho para Cartões.
     return (
-      <li>
+      <li tabIndex={-1} className={ROW}>
         <Link
           to="/cartoes"
           className="-mx-2 block rounded-lg px-2 py-2.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -161,7 +167,7 @@ export function InvoiceRow({
     )
   }
   return (
-    <li className="flex flex-col gap-2 py-2.5">
+    <li tabIndex={-1} className={`flex flex-col gap-2 py-2.5 ${ROW}`}>
       {text}
       {card && month && (
         <Button
