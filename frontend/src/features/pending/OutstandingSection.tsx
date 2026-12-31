@@ -43,8 +43,9 @@ export function OutstandingSection({
     if (first instanceof HTMLElement) first.focus()
   }, [expanded])
   const [paying, setPaying] = useState<{ card: CardType; month: string } | null>(null)
-  // O que abriu a janela da fatura. Pagar tira a linha da lista; ao fechar a janela, sem o botão para onde voltar, o
-  // foco cairia no body e vai para o título, como depois de confirmar.
+  // O botão que abriu a janela da fatura: ao fechar, o foco volta para ele (`returnFocusTo`). Se ele saiu da tela (a
+  // fatura foi paga), o foco volta a quem o tinha quando a janela abriu, se ainda estiver na tela; se não, vai para o
+  // título, como depois de confirmar.
   const payer = useRef<HTMLElement | null>(null)
   // Confirmar tira a linha da lista, e o foco do teclado cairia no body. Quando a lista nova chega, ele vai para o
   // título "Pendências", ou para `afterEmpty` quando a lista acabou; só se o foco se perdeu.

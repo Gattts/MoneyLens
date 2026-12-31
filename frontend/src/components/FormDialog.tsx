@@ -14,8 +14,9 @@ interface FormDialogProps {
    */
   returnFocus?: boolean
   /**
-   * Ao fechar, o foco volta a este elemento, se ele ainda estiver na tela (sem ele, vale o `returnFocus`). É para quem
-   * guarda o botão tocado: no Safari, o toque não foca o botão, e o que tinha o foco quando a janela abriu é o `body`.
+   * Ao fechar, o foco volta a este elemento, se ele ainda estiver na tela; se ele saiu, volta a quem tinha o foco quando
+   * a janela abriu, como no `returnFocus`. É para quem guarda o botão tocado: no Safari, o toque não foca o botão, e o
+   * que tinha o foco quando a janela abriu é o `body`.
    */
   returnFocusTo?: RefObject<HTMLElement | null>
   children: ReactNode

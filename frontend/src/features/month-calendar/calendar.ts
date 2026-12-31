@@ -98,7 +98,7 @@ export function dayBills(
 
 /**
  * O nome do dia para o leitor de tela: "14 de dezembro, hoje, escolhido: R$ 120,00 em gastos, 1 conta a vencer,
- * 1 conta vencida". A fixa de entrada (o salário) não é conta: fica "1 entrada a receber", ou "1 entrada atrasada"
+ * 1 entrada a receber". A fixa de entrada (o salário) não é conta: fica "1 entrada a receber", ou "1 entrada atrasada"
  * depois do dia. Com o olho fechado (`hidden`), o valor sai e fica "com gastos".
  */
 export function dayLabel({
