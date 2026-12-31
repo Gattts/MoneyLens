@@ -497,13 +497,14 @@ export function DashboardPage() {
         }
       />
       {isCurrent && <AlertBanner />}
+      {/* As Pendências não dependem do resumo do mês: com ele em erro, a lista que a Hoje anuncia continua aqui. */}
+      {isCurrent && <OutstandingSection today={today} confirming={confirming} afterEmpty={calendarFocus} />}
       {summary.isError ? (
         <QueryError error={summary.error} onRetry={() => void summary.refetch()} />
       ) : summary.isPending ? (
         <LoadingBlock rows={6} />
       ) : (
         <>
-          {isCurrent && <OutstandingSection today={today} confirming={confirming} afterEmpty={calendarFocus} />}
           <StandbyNotice />
           <MonthCalendar
             key={month}

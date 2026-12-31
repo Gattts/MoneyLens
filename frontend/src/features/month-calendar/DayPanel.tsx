@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { Amount } from '@/components/money-display'
 import { Button } from '@/components/ui/button'
@@ -43,10 +43,20 @@ export function DayPanel({
   const entriesHeading = useId()
   const billsHeading = useId()
   const [paying, setPaying] = useState<{ card: Card; month: string } | null>(null)
+  // Confirmar tira a linha da lista, e o foco do teclado cairia no body. Quando a lista nova chega, ele vai para o
+  // título do dia, como nas Pendências; só se o foco se perdeu.
+  const title = useRef<HTMLHeadingElement>(null)
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (!refocus.current || confirming.pending) return
+    refocus.current = false
+    if (document.activeElement && document.activeElement !== document.body) return
+    title.current?.focus()
+  })
 
   return (
     <section aria-labelledby={heading} className="flex min-w-0 flex-col gap-3">
-      <h3 id={heading} className="text-sm font-semibold">
+      <h3 ref={title} id={heading} tabIndex={-1} className="text-sm font-semibold">
         {formatWeekdayDayMonth(day)}
       </h3>
       {entries.length === 0 && bills.length === 0 && <p className="text-sm text-muted-foreground">Nada neste dia.</p>}
@@ -89,12 +99,13 @@ export function DayPanel({
                         askDate={occurrence.payment_method !== 'credit_card'}
                         disabled={confirming.pending}
                         controlClassName={TOUCH}
-                        onConfirm={(date) =>
+                        onConfirm={(date) => {
+                          refocus.current = true
                           void confirming.confirm(
                             { ruleId: occurrence.rule_id, name: occurrence.description, scheduled: occurrence.date },
                             date,
                           )
-                        }
+                        }}
                       />
                     </span>
                   </li>

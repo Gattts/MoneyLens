@@ -171,13 +171,16 @@ describe('dayLabel', () => {
       '14 de dezembro: R$ 120,00 em gastos',
     )
     expect(plain(dayLabel({ ...base, day: '2026-12-30', spentCents: 12_000, bills: [fixaBill(false)] }))).toBe(
-      '30 de dezembro, hoje: R$ 120,00 em gastos, 1 a vencer',
+      '30 de dezembro, hoje: R$ 120,00 em gastos, 1 conta a vencer',
     )
     expect(dayLabel({ ...base, day: '2026-12-14', spentCents: 0, bills: [fixaBill(true), fixaBill(true, 2)] })).toBe(
-      '14 de dezembro: 2 vencidas',
+      '14 de dezembro: 2 contas vencidas',
+    )
+    expect(dayLabel({ ...base, day: '2026-12-31', spentCents: 0, bills: [fixaBill(false), fixaBill(false, 2)] })).toBe(
+      '31 de dezembro: 2 contas a vencer',
     )
     expect(dayLabel({ ...base, day: '2026-12-14', spentCents: 0, bills: [fixaBill(true), fixaBill(false, 2)] })).toBe(
-      '14 de dezembro: 1 a vencer, 1 vencida',
+      '14 de dezembro: 1 conta a vencer, 1 conta vencida',
     )
     expect(dayLabel({ ...base, day: '2026-12-14', spentCents: 12_000, bills: [], hidden: true })).toBe(
       '14 de dezembro: com gastos',

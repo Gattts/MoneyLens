@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -158,8 +158,8 @@ describe('MonthCalendar', () => {
     ]
     const { user } = show({ pending })
     const second = await day(/^2 de dezembro/)
-    expect(second.getAttribute('aria-label')).toBe('2 de dezembro: 2 vencidas')
-    expect((await day(/^31 de dezembro/)).getAttribute('aria-label')).toBe('31 de dezembro: 1 a vencer')
+    expect(second.getAttribute('aria-label')).toBe('2 de dezembro: 2 contas vencidas')
+    expect((await day(/^31 de dezembro/)).getAttribute('aria-label')).toBe('31 de dezembro: 1 conta a vencer')
     await user.click(second)
     await user.click(within(panel()).getByRole('button', { name: 'Confirmar Streaming' }))
     expect(api.recurring.confirm).toHaveBeenCalledExactlyOnceWith(7, { month: '2026-12' })
@@ -168,6 +168,27 @@ describe('MonthCalendar', () => {
     expect(within(panel()).getByLabelText('Dia em que o dinheiro saiu')).toHaveValue('2026-12-02')
     const internet = within(panel()).getByText('Internet').closest('li')!
     expect(within(internet).getByText('era para 02/12')).toBeInTheDocument()
+  })
+
+  it('depois de confirmar pelo teclado no painel, o foco vai para o título do dia, e não para o body', async () => {
+    let finish: (value: Transaction) => void = () => {}
+    vi.mocked(api.recurring.confirm).mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    const streaming = occurrence({
+      rule_id: 7,
+      description: 'Streaming',
+      date: '2026-12-31',
+      payment_method: 'credit_card',
+      card_id: 1,
+    })
+    const { user, rerender } = show({ pending: [streaming] })
+    await user.click(await day(/^31 de dezembro/))
+    within(panel()).getByRole('button', { name: 'Confirmar Streaming' }).focus()
+    await user.keyboard('{Enter}')
+    expect(api.recurring.confirm).toHaveBeenCalledOnce()
+    // A lista nova chega antes de o Confirmar terminar (ele espera a atualização), já sem a fixa: o botão some.
+    rerender({ month: '2026-12', pending: [] })
+    await act(async () => finish({} as Transaction))
+    await waitFor(() => expect(within(panel()).getByRole('heading', { level: 3 })).toHaveFocus())
   })
 
   it('a fatura vencida tem Marcar como paga, que abre a janela dela', async () => {
@@ -184,7 +205,7 @@ describe('MonthCalendar', () => {
     )
     const { user } = show()
     const tenth = await day(/^10 de dezembro/)
-    expect(tenth.getAttribute('aria-label')).toBe('10 de dezembro: 1 vencida')
+    expect(tenth.getAttribute('aria-label')).toBe('10 de dezembro: 1 conta vencida')
     expect(api.cards.invoice).toHaveBeenCalledWith(1, { paidIn: '2026-12' })
     await user.click(tenth)
     const row = within(panel()).getByText('Fatura do Nubank').closest('li')!
@@ -202,7 +223,7 @@ describe('MonthCalendar', () => {
         : Promise.reject(new ApiError(404, 'Nenhuma fatura vence neste mês.')),
     )
     show()
-    expect((await day(/^31 de dezembro/)).getAttribute('aria-label')).toBe('31 de dezembro: 1 a vencer')
+    expect((await day(/^31 de dezembro/)).getAttribute('aria-label')).toBe('31 de dezembro: 1 conta a vencer')
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -213,7 +234,7 @@ describe('MonthCalendar', () => {
       .mockResolvedValue(invoice({ card_id: 1, shown_due_date: '2026-12-31', due_date: '2026-12-31' }))
     const { user } = show()
     await user.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
-    expect((await day(/^31 de dezembro/)).getAttribute('aria-label')).toBe('31 de dezembro: 1 a vencer')
+    expect((await day(/^31 de dezembro/)).getAttribute('aria-label')).toBe('31 de dezembro: 1 conta a vencer')
     expect(api.transactions.list).toHaveBeenCalledTimes(1)
   })
 

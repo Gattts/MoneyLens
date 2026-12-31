@@ -609,6 +609,21 @@ describe('DashboardPage, quanto vai sobrar', () => {
     expect(screen.queryByText('Fixas a confirmar', { selector: '[data-slot="card-title"]' })).toBeNull()
   })
 
+  it('se o resumo do mês falha, as Pendências continuam no alto, acima do erro', async () => {
+    vi.mocked(api.summary.month).mockRejectedValue(new Error('Sem conexão com o servidor.'))
+    vi.mocked(api.leftover.get).mockResolvedValue(
+      leftover({
+        pending_until_today: [{ rule_id: 4, description: 'Academia', date: todayIso(), amount_cents: -9_000 }],
+      }),
+    )
+    renderAt(`/?mes=${currentMonth()}`)
+    expect(await screen.findByText('Sem conexão com o servidor.')).toBeInTheDocument()
+    const outstanding = await screen.findByRole('region', { name: 'Pendências' })
+    expect(within(outstanding).getByRole('button', { name: 'Confirmar Academia' })).toBeInTheDocument()
+    const error = screen.getByText('Sem conexão com o servidor.')
+    expect(outstanding.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('em outro mês, Fixas a confirmar volta e Pendências some', async () => {
     vi.mocked(api.leftover.get).mockResolvedValue(
       leftover({

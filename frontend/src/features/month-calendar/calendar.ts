@@ -97,8 +97,8 @@ export function dayBills(
 }
 
 /**
- * O nome do dia para o leitor de tela: "14 de dezembro, hoje: R$ 120,00 em gastos, 1 a vencer, 1 vencida". Com o
- * olho fechado (`hidden`), o valor sai e fica "com gastos".
+ * O nome do dia para o leitor de tela: "14 de dezembro, hoje: R$ 120,00 em gastos, 1 conta a vencer, 1 conta vencida".
+ * Com o olho fechado (`hidden`), o valor sai e fica "com gastos".
  */
 export function dayLabel({
   day,
@@ -119,8 +119,8 @@ export function dayLabel({
   if (spentCents > 0) parts.push(hidden ? 'com gastos' : `${formatCentsVisible(spentCents)} em gastos`)
   const late = bills.filter((bill) => bill.overdue).length
   const coming = bills.length - late
-  if (coming > 0) parts.push(`${coming} a vencer`)
-  if (late > 0) parts.push(late === 1 ? '1 vencida' : `${late} vencidas`)
+  if (coming > 0) parts.push(coming === 1 ? '1 conta a vencer' : `${coming} contas a vencer`)
+  if (late > 0) parts.push(late === 1 ? '1 conta vencida' : `${late} contas vencidas`)
   return parts.length > 0 ? `${name}: ${parts.join(', ')}` : name
 }
 
