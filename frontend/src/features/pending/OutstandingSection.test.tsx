@@ -222,7 +222,7 @@ describe('OutstandingSection', () => {
     expect(await within(row).findByText('venceu em 25/11, sem pagamento registrado')).toBeInTheDocument()
     expect(within(row).getByText('Fatura do Nubank')).toBeInTheDocument()
     expect(api.cards.invoice).toHaveBeenCalledWith(1, { month: '2026-11' })
-    await user.click(await within(row).findByRole('button', { name: 'Marcar como paga' }))
+    await user.click(await within(row).findByRole('button', { name: 'Marcar como paga a fatura do Nubank' }))
     expect(await screen.findByRole('dialog', { name: 'Fatura Nubank' })).toBeInTheDocument()
   })
 
@@ -375,7 +375,7 @@ describe('OutstandingSection', () => {
     )
     const { user } = show()
     const [row] = await screen.findAllByRole('listitem')
-    await user.click(await within(row).findByRole('button', { name: 'Marcar como paga' }))
+    await user.click(await within(row).findByRole('button', { name: 'Marcar como paga a fatura do Nubank' }))
     expect(await screen.findByRole('dialog', { name: 'Fatura Nubank' })).toBeInTheDocument()
   })
 
@@ -388,7 +388,7 @@ describe('OutstandingSection', () => {
     show()
     const [row] = await screen.findAllByRole('listitem')
     expect(await within(row).findByText('venceu em 25/11, sem pagamento registrado')).toBeInTheDocument()
-    expect(within(row).queryByRole('button', { name: 'Marcar como paga' })).toBeNull()
+    expect(within(row).queryByRole('button', { name: /^Marcar como paga/ })).toBeNull()
   })
 
   it('tocar na fatura dos próximos dias abre a janela dessa fatura', async () => {
@@ -449,6 +449,20 @@ describe('OutstandingSection', () => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [{ ...PICPAY, paid_by_other: true }] }))
     show()
     expect(await screen.findByText('Sua parte da fatura do PicPay')).toBeInTheDocument()
+  })
+
+  it.each([
+    [false, 'Marcar como paga a fatura do Nubank'],
+    [true, 'Marcar como paga a sua parte da fatura do Nubank'],
+  ])('o Marcar como paga diz de qual fatura é (paga por outra pessoa: %s)', async (paidByOther, name) => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [{ ...OVERDUE, paid_by_other: paidByOther }] }))
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({ card_id: 1, due_date: '2026-11-25', shown_due_date: '2026-11-25', status: 'overdue' }),
+    )
+    show()
+    const section = await screen.findByRole('region', { name: 'Pendências' })
+    const button = await within(section).findByRole('button', { name })
+    expect(button).toHaveTextContent(/^Marcar como paga$/)
   })
 
   it('a fixa no cartão do mês anterior confirma num clique, sem perguntar o dia', async () => {
@@ -516,7 +530,7 @@ describe('OutstandingSection', () => {
   })
 
   it.each([
-    ['vencida', OVERDUE, { name: 'Marcar como paga' }],
+    ['vencida', OVERDUE, { name: 'Marcar como paga a fatura do Nubank' }],
     ['dos próximos dias', { ...PICPAY, card_id: 1 }, { name: /Fatura do PicPay/ }],
   ])('a fatura %s abre a janela no mês da linha, e não na fatura aberta do cartão', async (_, item, target) => {
     vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [item] }))

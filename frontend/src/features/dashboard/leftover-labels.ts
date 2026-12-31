@@ -14,6 +14,16 @@ export function invoiceName(cardName: string, paidByOther: boolean | null | unde
   return paidByOther ? `Sua parte da fatura do ${cardName}` : `Fatura do ${cardName}`
 }
 
+/**
+ * O nome que o leitor de tela ouve no "Marcar como paga": diz de qual fatura é, porque o botão fica longe do nome da
+ * linha. Começa pelo texto visível, para quem usa comando de voz.
+ */
+export function payInvoiceLabel(cardName: string, paidByOther: boolean | null | undefined): string {
+  return paidByOther
+    ? `Marcar como paga a sua parte da fatura do ${cardName}`
+    : `Marcar como paga a fatura do ${cardName}`
+}
+
 export function itemName(item: LeftoverItem): string {
   if (item.kind === 'invoice') return invoiceName(item.name, item.paid_by_other)
   if (item.kind === 'payment') return `Pagamento da fatura do ${item.name}`

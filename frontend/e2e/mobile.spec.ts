@@ -249,13 +249,13 @@ test('no celular de 360 px, cada dia do calendário e cada botão das Pendência
     .getByRole('listitem')
     .filter({ hasText: /vence \d/ })
     .getByRole('button')
-  await expect(outstanding.getByRole('button', { name: 'Marcar como paga' })).toBeVisible()
+  await expect(outstanding.getByRole('button', { name: /^Marcar como paga/ })).toBeVisible()
   await expect(upcoming).toBeVisible()
   expect
     .soft(
       await smallTargets([
         ['Confirmar da fixa atrasada', outstanding.getByRole('button', { name: 'Confirmar Fixa atrasada' })],
-        ['Marcar como paga', outstanding.getByRole('button', { name: 'Marcar como paga' })],
+        ['Marcar como paga', outstanding.getByRole('button', { name: /^Marcar como paga/ })],
         ['Confirmar da fixa de hoje', outstanding.getByRole('button', { name: 'Confirmar Fixa de hoje' })],
         ['fatura dos próximos dias', upcoming],
         ['Ver mais', outstanding.getByRole('button', { name: 'Ver mais 1' })],

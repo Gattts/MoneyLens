@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Amount } from '@/components/money-display'
 import { Button } from '@/components/ui/button'
 import { InvoiceDialog } from '@/features/cards/InvoiceDialog'
-import { invoiceName } from '@/features/dashboard/leftover-labels'
+import { invoiceName, payInvoiceLabel } from '@/features/dashboard/leftover-labels'
 import { RowText } from '@/features/pending/PendingRowItems'
 import { signedCents } from '@/features/pending/pending-rows'
 import { ConfirmFixa } from '@/features/recurring/ConfirmFixa'
@@ -127,6 +127,7 @@ export function DayPanel({
                     size="sm"
                     variant="outline"
                     className={`self-start ${TOUCH}`}
+                    aria-label={payInvoiceLabel(bill.card.name, bill.card.paid_by_other)}
                     onClick={(event) => {
                       payer.current = event.currentTarget
                       setPaying({ card: bill.card, month: bill.invoice.month })

@@ -224,6 +224,9 @@ describe('MonthCalendar', () => {
     show()
     await day(/^30 de dezembro/)
     expect(await within(panel()).findByText('Sua parte da fatura do Nubank')).toBeInTheDocument()
+    expect(
+      within(panel()).getByRole('button', { name: 'Marcar como paga a sua parte da fatura do Nubank' }),
+    ).toHaveTextContent(/^Marcar como paga$/)
   })
 
   it('a fatura vencida tem Marcar como paga, que abre a janela dela', async () => {
@@ -246,7 +249,7 @@ describe('MonthCalendar', () => {
     const row = within(panel()).getByText('Fatura do Nubank').closest('li')!
     expect(within(row).getByText('venceu em 10/12, sem pagamento registrado')).toBeInTheDocument()
     expect(plain(within(row).getByText(/R\$/).textContent)).toBe('R$ 500,00')
-    await user.click(within(row).getByRole('button', { name: 'Marcar como paga' }))
+    await user.click(within(row).getByRole('button', { name: 'Marcar como paga a fatura do Nubank' }))
     expect(await screen.findByRole('dialog', { name: 'Fatura Nubank' })).toBeInTheDocument()
   })
 
@@ -410,7 +413,7 @@ describe('MonthCalendar', () => {
     await user.click(await day(/^10 de dezembro/))
     const row = within(panel()).getByText('Fatura do Nubank').closest('li')!
     expect(spokenText(row)).toContain('saída, R$ 500,00')
-    await user.click(within(row).getByRole('button', { name: 'Marcar como paga' }))
+    await user.click(within(row).getByRole('button', { name: 'Marcar como paga a fatura do Nubank' }))
     // O Nubank das fixtures tem a fatura de outubro aberta; a do dia 10 é a de novembro.
     const dialog = await screen.findByRole('dialog', { name: 'Fatura Nubank' })
     expect(within(dialog).getByText('Fatura de novembro de 2026')).toBeInTheDocument()

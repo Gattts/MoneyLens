@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { Amount, type MoneyTone } from '@/components/money-display'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { itemName } from '@/features/dashboard/leftover-labels'
+import { itemName, payInvoiceLabel } from '@/features/dashboard/leftover-labels'
 import { ConfirmFixa } from '@/features/recurring/ConfirmFixa'
 import { directionOf, entryTone } from '@/lib/money'
 import { useInvoice } from '@/lib/queries'
@@ -168,7 +168,13 @@ export function InvoiceRow({
     <li className="flex flex-col gap-2 py-2.5">
       {text}
       {card && month && (
-        <Button size="sm" variant="outline" className={`self-start ${TOUCH}`} onClick={() => onPay(card, month)}>
+        <Button
+          size="sm"
+          variant="outline"
+          className={`self-start ${TOUCH}`}
+          aria-label={payInvoiceLabel(item.name, item.paid_by_other)}
+          onClick={() => onPay(card, month)}
+        >
           Marcar como paga
         </Button>
       )}
