@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { Amount, MaskedText, ProgressBar } from '@/components/money-display'
-import { Chip, PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
+import { Chip, ChipsSkeleton, PageHeader, SectionCard, SentenceSkeleton } from '@/components/page'
 import { LoadingBlock, QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -70,7 +70,7 @@ function ForecastSuffix({ cents }: { cents: number }) {
 
 /**
  * Os chips do alto do Resumo: o mês em números e, no 4º, o rodapé do "Vai sobrar" (ou o Resultado do mês). Entram
- * juntos, com a frase: um chip que chegasse depois empurraria a página.
+ * juntos, com a frase; até lá, o `ChipsSkeleton` guarda o lugar deles, para a fileira não empurrar a página.
  */
 function SummaryChips({ summary, stat }: { summary: MonthSummary; stat: LeftoverStat }) {
   const spending = summary.needs.total_cents + summary.wants.total_cents
@@ -490,7 +490,7 @@ export function DashboardPage() {
             <SentenceSkeleton />
           )
         }
-        chips={current && stat && <SummaryChips summary={current} stat={stat} />}
+        chips={current && (stat ? <SummaryChips summary={current} stat={stat} /> : <ChipsSkeleton count={4} />)}
         actions={
           <Button onClick={() => setCreating(true)}>
             <PlusIcon /> Novo lançamento

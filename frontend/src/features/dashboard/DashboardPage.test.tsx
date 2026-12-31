@@ -564,10 +564,15 @@ describe('DashboardPage, quanto vai sobrar', () => {
     expect(document.querySelectorAll('[data-slot="chip"]')).toHaveLength(0)
     expect(screen.queryByText(/^Vai (sobrar|faltar)/)).not.toBeInTheDocument()
     expect(document.querySelector('header .animate-pulse')).not.toBeNull()
+    // O lugar dos chips fica guardado, para a fileira não empurrar a página quando chegar; o leitor de tela não o ouve.
+    const placeholders = document.querySelectorAll('header [data-slot="chip-skeleton"]')
+    expect(placeholders).toHaveLength(4)
+    expect(placeholders[0].closest('[aria-hidden="true"]')).not.toBeNull()
 
     release(leftover({ end_cents: 5_000, first_negative: null }))
     expect(await chip(/^Resultado do mês/)).toBeInTheDocument()
     expect(document.querySelectorAll('[data-slot="chip"]')).toHaveLength(4)
+    expect(document.querySelector('header [data-slot="chip-skeleton"]')).toBeNull()
     expect(document.querySelector('header .animate-pulse')).toBeNull()
   })
 
