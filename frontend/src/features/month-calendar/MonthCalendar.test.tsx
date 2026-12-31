@@ -23,7 +23,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     api: {
       ...original.api,
       transactions: { ...original.api.transactions, list: vi.fn() },
-      cards: { ...original.api.cards, list: vi.fn(), invoice: vi.fn() },
+      cards: { ...original.api.cards, list: vi.fn(), invoice: vi.fn(), pay: vi.fn() },
       recurring: { ...original.api.recurring, confirm: vi.fn() },
     },
   }
@@ -248,6 +248,60 @@ describe('MonthCalendar', () => {
     expect(plain(within(row).getByText(/R\$/).textContent)).toBe('R$ 500,00')
     await user.click(within(row).getByRole('button', { name: 'Marcar como paga' }))
     expect(await screen.findByRole('dialog', { name: 'Fatura Nubank' })).toBeInTheDocument()
+  })
+
+  it('pelo teclado, pagar a fatura do painel e apertar Esc: a linha sumiu, e o foco vai ao título do dia', async () => {
+    let paid = false
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK])
+    const due = { card_id: 1, month: '2026-11', due_date: '2026-12-10', shown_due_date: '2026-12-10' }
+    vi.mocked(api.cards.invoice).mockImplementation(() =>
+      Promise.resolve(
+        paid
+          ? invoice({ ...due, status: 'paid', remaining_cents: 0 })
+          : invoice({ ...due, status: 'overdue', remaining_cents: 50_000 }),
+      ),
+    )
+    vi.mocked(api.cards.pay).mockImplementation(() => {
+      paid = true
+      return Promise.resolve(invoice({ ...due, status: 'paid', remaining_cents: 0 }))
+    })
+    const { user } = show()
+    await user.click(await day(/^10 de dezembro/))
+    const dayPanel = panel() // com a janela aberta, o resto da página sai da árvore de acessibilidade
+    within(dayPanel)
+      .getByRole('button', { name: /^Marcar como paga/ })
+      .focus()
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('dialog', { name: 'Fatura Nubank' })
+    await user.click(await within(dialog).findByRole('button', { name: 'Marcar como paga' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar pagamento' }))
+    await waitFor(() => expect(within(dayPanel).queryByText('Fatura do Nubank')).toBeNull())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(within(panel()).getByRole('heading', { level: 3 })).toHaveFocus())
+  })
+
+  it('fechar a janela do painel sem pagar devolve o foco ao Marcar como paga', async () => {
+    vi.mocked(api.cards.list).mockResolvedValue([NUBANK])
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({
+        card_id: 1,
+        month: '2026-11',
+        due_date: '2026-12-10',
+        shown_due_date: '2026-12-10',
+        status: 'overdue',
+        remaining_cents: 50_000,
+      }),
+    )
+    const { user } = show()
+    await user.click(await day(/^10 de dezembro/))
+    const pay = within(panel()).getByRole('button', { name: /^Marcar como paga/ })
+    pay.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('dialog', { name: 'Fatura Nubank' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(pay).toHaveFocus())
   })
 
   it('um cartão sem fatura no mês (404) não impede o calendário', async () => {

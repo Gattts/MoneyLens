@@ -23,7 +23,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       ...original.api,
       leftover: { get: vi.fn() },
       summary: { ...original.api.summary, month: vi.fn() },
-      cards: { ...original.api.cards, list: vi.fn(), invoice: vi.fn() },
+      cards: { ...original.api.cards, list: vi.fn(), invoice: vi.fn(), pay: vi.fn() },
       recurring: { ...original.api.recurring, confirm: vi.fn() },
     },
   }
@@ -224,6 +224,51 @@ describe('OutstandingSection', () => {
     expect(api.cards.invoice).toHaveBeenCalledWith(1, { month: '2026-11' })
     await user.click(await within(row).findByRole('button', { name: 'Marcar como paga' }))
     expect(await screen.findByRole('dialog', { name: 'Fatura Nubank' })).toBeInTheDocument()
+  })
+
+  it('pelo teclado, pagar a fatura e apertar Esc: a linha sumiu, e o foco vai ao título Pendências', async () => {
+    let paid = false
+    vi.mocked(api.leftover.get).mockImplementation(() =>
+      Promise.resolve(leftover({ items: paid ? [] : [OVERDUE], pending_until_today: [fixa({})] })),
+    )
+    vi.mocked(api.cards.invoice).mockImplementation(() =>
+      Promise.resolve(
+        paid
+          ? invoice({ card_id: 1, status: 'paid', remaining_cents: 0 })
+          : invoice({ card_id: 1, due_date: '2026-11-25', shown_due_date: '2026-11-25', status: 'overdue' }),
+      ),
+    )
+    vi.mocked(api.cards.pay).mockImplementation(() => {
+      paid = true
+      return Promise.resolve(invoice({ card_id: 1, status: 'paid', remaining_cents: 0 }))
+    })
+    const { user } = show()
+    const section = await screen.findByRole('region', { name: 'Pendências' })
+    ;(await within(section).findByRole('button', { name: /^Marcar como paga/ })).focus()
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('dialog', { name: 'Fatura Nubank' })
+    await user.click(await within(dialog).findByRole('button', { name: 'Marcar como paga' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar pagamento' }))
+    await waitFor(() => expect(within(section).queryByText('Fatura do Nubank')).toBeNull())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Pendências' })).toHaveFocus())
+  })
+
+  it('fechar a janela sem pagar devolve o foco ao Marcar como paga', async () => {
+    vi.mocked(api.leftover.get).mockResolvedValue(leftover({ items: [OVERDUE], pending_until_today: [fixa({})] }))
+    vi.mocked(api.cards.invoice).mockResolvedValue(
+      invoice({ card_id: 1, due_date: '2026-11-25', shown_due_date: '2026-11-25', status: 'overdue' }),
+    )
+    const { user } = show()
+    const section = await screen.findByRole('region', { name: 'Pendências' })
+    const pay = await within(section).findByRole('button', { name: /^Marcar como paga/ })
+    pay.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('dialog', { name: 'Fatura Nubank' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(pay).toHaveFocus())
   })
 
   it('fixa de entrada atrasada pede o dia em que o dinheiro entrou', async () => {

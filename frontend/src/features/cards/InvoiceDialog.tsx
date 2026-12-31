@@ -183,16 +183,24 @@ export function InvoiceDialog({
   card,
   month: initialMonth,
   onClose,
+  returnFocus,
 }: {
   card: Card
   month?: string
   onClose: () => void
+  /** Ao fechar, o foco volta ao botão que abriu a janela, se ele ainda estiver na tela (ver `FormDialog`). */
+  returnFocus?: boolean
 }) {
   const [month, setMonth] = useState(initialMonth ?? card.current_invoice.month)
   const invoice = useInvoice(card.id, { month })
 
   return (
-    <FormDialog open onOpenChange={(open) => !open && onClose()} title={`Fatura ${card.name}`}>
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`Fatura ${card.name}`}
+      returnFocus={returnFocus}
+    >
       <div className="flex items-center justify-between gap-2">
         <Button
           variant="outline"
