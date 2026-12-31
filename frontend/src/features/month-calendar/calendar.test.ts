@@ -13,10 +13,10 @@ const INTER = card({ id: 3, name: 'Inter' })
 
 const expense = (date: string, amount_cents: number) => entry({ date, amount_cents })
 const savings = (date: string, amount_cents: number) => entry({ date, amount_cents, bucket: 'savings' })
-const fixaBill = (overdue: boolean, rule_id = 1): Bill => ({
+const fixaBill = (overdue: boolean, rule_id = 1, kind: 'expense' | 'income' = 'expense'): Bill => ({
   kind: 'fixa',
   key: `fixa:${rule_id}:2026-12-14`,
-  occurrence: occurrence({ rule_id, date: '2026-12-14' }),
+  occurrence: occurrence({ rule_id, date: '2026-12-14', kind }),
   overdue,
 })
 
@@ -188,6 +188,22 @@ describe('dayLabel', () => {
     expect(dayLabel({ ...base, day: '2026-12-14', spentCents: 0, bills: [] })).toBe('14 de dezembro')
     expect(dayLabel({ ...base, day: '2026-12-30', spentCents: 0, bills: [] })).toBe('30 de dezembro, hoje')
     expect(dayLabel({ ...base, day: '2026-12-01', spentCents: 0, bills: [] })).toBe('1 de dezembro')
+  })
+
+  it('a fixa de entrada (o salário) não conta como conta: é "entrada a receber", ou "atrasada" depois do dia', () => {
+    const base = { today: '2026-12-10', hidden: false, day: '2026-12-14', spentCents: 0 }
+    expect(dayLabel({ ...base, bills: [fixaBill(false), fixaBill(false, 2, 'income')] })).toBe(
+      '14 de dezembro: 1 conta a vencer, 1 entrada a receber',
+    )
+    expect(dayLabel({ ...base, bills: [fixaBill(false, 2, 'income'), fixaBill(false, 3, 'income')] })).toBe(
+      '14 de dezembro: 2 entradas a receber',
+    )
+    expect(dayLabel({ ...base, bills: [fixaBill(true), fixaBill(true, 2, 'income')] })).toBe(
+      '14 de dezembro: 1 conta vencida, 1 entrada atrasada',
+    )
+    expect(dayLabel({ ...base, bills: [fixaBill(true, 2, 'income'), fixaBill(true, 3, 'income')] })).toBe(
+      '14 de dezembro: 2 entradas atrasadas',
+    )
   })
 
   it('o dia escolhido diz ", escolhido", depois do "hoje" e antes do gasto', () => {

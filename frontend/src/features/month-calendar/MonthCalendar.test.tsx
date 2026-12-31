@@ -260,7 +260,8 @@ describe('MonthCalendar', () => {
     const { user } = show({ pending })
     const second = await day(/^2 de dezembro/)
     expect(second.getAttribute('aria-label')).toBe('2 de dezembro: 2 contas vencidas')
-    expect((await day(/^31 de dezembro/)).getAttribute('aria-label')).toBe('31 de dezembro: 1 conta a vencer')
+    // O salário não é conta: é entrada a receber (Q-41).
+    expect((await day(/^31 de dezembro/)).getAttribute('aria-label')).toBe('31 de dezembro: 1 entrada a receber')
     await user.click(second)
     await user.click(within(panel()).getByRole('button', { name: 'Confirmar Streaming' }))
     expect(api.recurring.confirm).toHaveBeenCalledExactlyOnceWith(7, { month: '2026-12' })

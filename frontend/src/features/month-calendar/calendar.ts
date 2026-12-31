@@ -98,7 +98,8 @@ export function dayBills(
 
 /**
  * O nome do dia para o leitor de tela: "14 de dezembro, hoje, escolhido: R$ 120,00 em gastos, 1 conta a vencer,
- * 1 conta vencida". Com o olho fechado (`hidden`), o valor sai e fica "com gastos".
+ * 1 conta vencida". A fixa de entrada (o salário) não é conta: fica "1 entrada a receber", ou "1 entrada atrasada"
+ * depois do dia. Com o olho fechado (`hidden`), o valor sai e fica "com gastos".
  */
 export function dayLabel({
   day,
@@ -120,10 +121,17 @@ export function dayLabel({
   const name = `${date} de ${monthName.format(new Date(Date.UTC(year, month - 1, 1)))}${day === today ? ', hoje' : ''}${chosen ? ', escolhido' : ''}`
   const parts: string[] = []
   if (spentCents > 0) parts.push(hidden ? 'com gastos' : `${formatCentsVisible(spentCents)} em gastos`)
-  const late = bills.filter((bill) => bill.overdue).length
-  const coming = bills.length - late
-  if (coming > 0) parts.push(coming === 1 ? '1 conta a vencer' : `${coming} contas a vencer`)
-  if (late > 0) parts.push(late === 1 ? '1 conta vencida' : `${late} contas vencidas`)
+  const isIncome = (bill: Bill) => bill.kind === 'fixa' && bill.occurrence.kind === 'income'
+  const counts: [boolean, boolean, string, string][] = [
+    [false, false, 'conta a vencer', 'contas a vencer'],
+    [true, false, 'conta vencida', 'contas vencidas'],
+    [false, true, 'entrada a receber', 'entradas a receber'],
+    [true, true, 'entrada atrasada', 'entradas atrasadas'],
+  ]
+  for (const [overdue, income, one, many] of counts) {
+    const total = bills.filter((bill) => bill.overdue === overdue && isIncome(bill) === income).length
+    if (total > 0) parts.push(`${total} ${total === 1 ? one : many}`)
+  }
   return parts.length > 0 ? `${name}: ${parts.join(', ')}` : name
 }
 
